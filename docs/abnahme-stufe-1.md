@@ -8,12 +8,12 @@ Alles in diesem Abschnitt lief in Google Chrome auf dem Mac, nicht in Safari und
 
 | Prüfung | Ergebnis |
 |---|---|
-| Alle Tests | 572 bestanden, aber nur mit einer zusätzlichen Chrome-Einstellung zuverlässig |
+| Alle Tests | 578 bestanden, dreimal hintereinander |
 | Offline starten, ausfüllen, speichern, neue Version erhalten | 19 von 19 Punkten bestanden |
 | Ein Dokument durch alle Werkzeuge, Fenster 1000 × 1700, mit der Maus | bestanden |
 | Dasselbe in Telefongrösse 390 × 844, mit nachgestelltem Finger | bestanden |
 
-Ohne diese Einstellung blieben vier von fünf Läufen an verschiedenen Stellen stehen, im fünften scheiterten drei Tests an Wartezeiten. Alle diese Tests bestanden in anderen Läufen. Siehe „Gefunden und noch offen“, Punkt 5.
+Vorher war kein einziger von fünf Läufen fehlerfrei: Chrome hielt das Testfenster zeitweise für verdeckt und zeichnete nicht weiter. Seit Chrome mit zwei zusätzlichen Einstellungen startet, trat das nicht mehr auf. Zwei Fehler aus der ersten Prüfung sind ebenfalls behoben: Die erste Seite ist auch bei gemischtem Hoch- und Querformat ganz zu sehen, und alle Anmerkungen tragen den Autor „PDF-Werk“.
 
 **Der Durchlauf:** Formular öffnen, alle Felder ausfüllen, Datum mit „Heute“, unterschreiben, Text, Häkchen, Leuchtstift, Bemerkung, Pfeil, Rechteck, Oval und Freihand setzen, vier Schritte zurück und wieder vor. Dann eine Wolke mit Beschriftung, ein Foto auf der Seite, vier Fotos als Fotoseite, ein zweites PDF anhängen, eine Seite drehen, Seiten umsortieren und auf der gedrehten und der angehängten Seite weiterarbeiten. Danach wurde die App geschlossen, neu gestartet und der Arbeitsstand wiederhergestellt. Erst dann wurde gespeichert, einmal ohne und einmal mit „Endgültig einbetten“.
 
@@ -28,11 +28,9 @@ Ohne diese Einstellung blieben vier von fünf Läufen an verschiedenen Stellen s
 
 ### Gefunden und noch offen
 
-1. **Hoch- und Querformat gemischt:** Enthält ein PDF Seiten beider Art, ist die erste Seite nach dem Öffnen rechts abgeschnitten, bis man seitlich schiebt oder kleiner zoomt. Das trifft auch ein PDF, in dem man eine Seite gedreht hat.
-2. **Autor fehlt:** Nur Bemerkungen tragen den Autor „PDF-Werk“. Bei Wolken, Text, Formen und Leuchtstift bleibt er leer.
-3. **Euro-Zeichen in freiem Text:** Die App zeigt eine Zeile mit „€“ etwas enger als die gespeicherte Datei (im Test rund 2 Punkt, knapp 1 mm). Die Datei ist richtig.
-4. **Mehrzeilige Formularfelder:** Der Text steht in der App etwas höher im Feld als in der Datei.
-5. **Testlauf bleibt oft stehen:** betrifft nur die Prüfung. Chrome hielt dabei das Fenster der Tests für verdeckt und zeichnete nicht weiter; die Tests warten dann vergeblich. Mit einer zusätzlichen Einstellung für Chrome liefen viermal hintereinander alle Tests durch. Sie ist noch nicht eingebaut.
+1. **Euro-Zeichen in freiem Text:** Die App zeigt eine Zeile mit „€“ etwas enger als die gespeicherte Datei (im Test rund 2 Punkt, knapp 1 mm). Die Datei ist richtig.
+2. **Mehrzeilige Formularfelder:** Der Text steht in der App etwas höher im Feld als in der Datei.
+3. **Leuchtstift:** In der App ist er blasser als in der Datei. Siehe „Offene Entscheidungen“, Punkt 4.
 
 ## 2. Bitte am iPhone prüfen
 
@@ -98,7 +96,7 @@ Ein Dokument mit allen Werkzeugen bearbeiten und zweimal speichern: einmal ohne 
 - [ ] Unterschrift und Fotos sind in beiden Dateien fest.
 - [ ] Der Text der Bemerkung lässt sich in beiden Dateien lesen.
 - [ ] Liste der Kommentare: Steht die Beschriftung der Wolke einmal oder zweimal da? Bitte notieren, beides ist möglich.
-- [ ] **Safari:** <https://claudius130381.github.io/PDF_Tool/tests/> öffnen und im Vordergrund lassen, bis oben ein Ergebnis steht (rund drei Minuten). → „ALLE BESTANDEN: 572“. Sonst bitte den angezeigten Text schicken. Ausserdem ein eigenes PDF in Safari ausfüllen und speichern.
+- [ ] **Safari:** <https://claudius130381.github.io/PDF_Tool/tests/> öffnen und im Vordergrund lassen, bis oben ein Ergebnis steht (rund drei Minuten). → „ALLE BESTANDEN: 578“. Sonst bitte den angezeigten Text schicken. Ausserdem ein eigenes PDF in Safari ausfüllen und speichern.
 
 Hilfreich wären auch einige echte Formulare und Pläne. Bisher wurde nur mit selbst erzeugten PDFs geprüft.
 
