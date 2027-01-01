@@ -209,10 +209,15 @@ function build(state, pdfs, fields) {
 }
 
 // Ohne lesbare Felder bleibt das PDF ansehbar, pdf.js zeichnet sie dann selbst.
-const fieldsOf = (opened) => readFields(opened.pdf).catch((error) => {
-  console.warn(error);
-  return [];
-});
+// source wird nur hier gebraucht und danach freigegeben.
+function fieldsOf(opened) {
+  const { pdf, source } = opened;
+  opened.source = null;
+  return readFields(pdf, source).catch((error) => {
+    console.warn(error);
+    return [];
+  });
+}
 
 // Zeigt das Dokument anstelle des bisherigen, wenn der Benutzer einverstanden ist
 // und inzwischen nichts anderes gewählt hat.
@@ -248,7 +253,7 @@ async function openFile(file) {
   let opened;
   try {
     bytes = new Uint8Array(await file.arrayBuffer());
-    opened = await openPdf(bytes);
+    opened = await openPdf(bytes, { keepSource: true });
   } catch (error) {
     console.warn(error);
     if (request === openRequest) showMessage(MSG[error.code] ?? MSG.NOT_PDF);

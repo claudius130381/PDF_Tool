@@ -1,7 +1,9 @@
 // Seitenübersicht in der echten App.
 import { test, assert, assertEqual } from './runner.js';
 import { openInApp, pointer, until, fullyInWidth } from './app-driver.js';
-import { makeTextPdf, makeFormPdf, makeMixedPdf, makeOwnerProtectedPdf } from './fixtures.js';
+import {
+  makeTextPdf, makeFormPdf, makeMixedPdf, makeOwnerProtectedPdf, makeHeaderlessPdf, makeMiscountedPdf,
+} from './fixtures.js';
 import { openPdf } from '../js/viewer.js';
 import { MSG } from '../js/messages.js';
 
@@ -256,6 +258,8 @@ test('Anhängen: kein PDF, leer oder geschützt: Meldung, Dokument unverändert'
       [new Uint8Array(0), MSG.NOT_PDF],
       [(await makeTextPdf(2)).slice(0, 300), MSG.NOT_PDF],
       [await makeOwnerProtectedPdf(), MSG.PROTECTED],
+      [await makeHeaderlessPdf(), MSG.UNSAVABLE],
+      [await makeMiscountedPdf(), MSG.UNSAVABLE],
     ]) {
       await a.append(data);
       await until(() => a.status() === message, message);

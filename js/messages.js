@@ -1,10 +1,11 @@
-// Alle deutschen Meldungstexte an einem Ort. NOT_PDF, PASSWORD, XFA und
-// PROTECTED heissen wie die Fehlercodes von openPdf.
+// Alle deutschen Meldungstexte an einem Ort. NOT_PDF, PASSWORD, XFA,
+// PROTECTED und UNSAVABLE heissen wie die Fehlercodes von openPdf.
 export const MSG = {
   NOT_PDF: 'Diese Datei ist kein lesbares PDF.',
   PASSWORD: 'Dieses PDF ist passwortgeschützt. Das kann die App noch nicht.',
   XFA: 'Dieses Formular nutzt ein altes Adobe-Format (XFA) und kann hier nicht ausgefüllt werden.',
   PROTECTED: 'Dieses PDF ist geschützt und kann hier nicht bearbeitet werden.',
+  UNSAVABLE: 'Dieses PDF lässt sich zwar anzeigen, aber nicht speichern. Deshalb wird es hier nicht geöffnet.',
   OPEN_FAILED: 'Dieses PDF lässt sich hier nicht anzeigen.',
   PAGES_LOST: 'Speichern nicht möglich: Nicht alle Seiten liessen sich übernehmen. Das Dokument bleibt offen.',
   CONTENT_MAY_REMAIN: 'Ein Seiteninhalt liess sich nicht lesen. Inhalte gelöschter Seiten können noch in der Datei stecken.',

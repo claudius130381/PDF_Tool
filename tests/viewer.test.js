@@ -1,7 +1,10 @@
 import { test, assert, assertEqual, assertThrows, assertClose } from './runner.js';
 import { openPdf, createViewer } from '../js/viewer.js';
 import { createState, createStore } from '../js/model.js';
-import { makeTextPdf, makeRotatedPdf, makeFormPdf, makeScanPdf, makePlanPdf } from './fixtures.js';
+import {
+  makeTextPdf, makeRotatedPdf, makeFormPdf, makeScanPdf, makePlanPdf, makeHeaderlessPdf, makeMiscountedPdf, makeTurnedPdf,
+} from './fixtures.js';
+import { getDocument } from '../vendor/pdfjs/pdf.min.mjs';
 import { PDFDocument, PDFName } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 
 const ascii = (text) => new TextEncoder().encode(text);
@@ -77,6 +80,30 @@ test('openPdf: passwortgeschützt', async () => {
 
 test('openPdf: reines XFA-Formular', async () => {
   await assertThrows(async () => openPdf(await makeXfaPdf()), 'XFA');
+});
+
+for (const [what, make, shown] of [
+  ['pdf-lib kann es nicht lesen', makeHeaderlessPdf, 2],
+  ['andere Seitenzahl', makeMiscountedPdf, 1],
+]) {
+  test(`openPdf: nicht speicherbar, ${what}`, async () => {
+    const bytes = await make();
+    const { promise } = getDocument({ data: bytes.slice() });
+    const pdf = await promise; // pdf.js allein zeigt es an
+    assertEqual(pdf.numPages, shown);
+    await pdf.destroy();
+    await assertThrows(() => openPdf(bytes), 'UNSAVABLE');
+  });
+}
+
+test('openPdf: /Rotate zählt als nächstes Vielfaches von 90', async () => {
+  const angles = [];
+  for (const rotate of [80, 100, 30, -80, 450, 359]) {
+    const doc = await openPdf(await makeTurnedPdf(rotate));
+    angles.push(doc.pageInfo(0).rotation);
+    await doc.pdf.destroy();
+  }
+  assertEqual(angles, [90, 90, 0, 270, 90, 0]);
 });
 
 test('alle Fixtures lassen sich öffnen', async () => {

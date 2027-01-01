@@ -2,7 +2,9 @@
 import { test, assert, assertEqual } from './runner.js';
 import { loadApp, chooseFile, openInApp, dropDatabase, until, fullyInWidth } from './app-driver.js';
 import { driver } from './shapes-driver.js';
-import { makeFormPdf, makeTextPdf, makePhoto, afterStart, gpsSegment } from './fixtures.js';
+import {
+  makeFormPdf, makeTextPdf, makeHeaderlessPdf, makePhoto, afterStart, gpsSegment,
+} from './fixtures.js';
 import { useDatabase, loadDraft, draftInfo, saveDraft } from '../js/storage.js';
 import { createState } from '../js/model.js';
 import { MSG } from '../js/messages.js';
@@ -378,6 +380,7 @@ draftTest('Beschädigter Zwischenstand: Meldung, Verwerfen, die App geht normal'
   const state = { ...createState(await makeTextPdf(1), 'a.pdf', 1), dirty: true };
   const cases = {
     'kein PDF': { ...state, docs: { d1: { bytes: new TextEncoder().encode('kaputt'), name: 'a.pdf' } } },
+    'liesse sich nicht speichern': { ...state, docs: { d1: { bytes: await makeHeaderlessPdf(), name: 'a.pdf' } } },
     'Seite gibt es nicht': { ...state, pages: [{ id: 'p1', docId: 'd1', srcIndex: 7, addRotation: 0 }] },
   };
   for (const [name, broken] of Object.entries(cases)) {

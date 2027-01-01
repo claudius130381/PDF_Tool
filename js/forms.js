@@ -15,18 +15,20 @@ const KINDS = { Tx: 'text', Ch: 'choice', Sig: 'signature' };
 
 // --- Lesen ---
 
+const load = (bytes) => PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+
 // Was pdf.js nicht richtig liefert, liest pdf-lib:
 // radios: pdf.js kennt nur den Zustand im Widget, pdf-lib wählt aber nach dem
 //   Namen der Option (/Opt). Je Feld: Zustand -> Option.
 // exclusive: Ankreuzfelder mit verschieden heissenden Widgets (Ja/Nein).
 //   Je Feld: Widget-Id wie bei pdf.js -> Name seines Zustands.
 // tooltips: /TU steht oft nur beim Elternfeld, pdf.js liest nur das Widget.
-async function readStates(bytes) {
+// doc: das Dokument in pdf-lib. Es darf danach nicht gespeichert werden.
+function readStates(doc) {
   const radios = new Map();
   const exclusive = new Map();
   const tooltips = new Map();
   try {
-    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
     repairForm(doc);
     for (const field of doc.getForm().getFields()) {
       for (let dict = field.acroField.dict; dict; dict = dict.lookup(PDFName.of('Parent'))) {
@@ -88,8 +90,9 @@ function describe(data, pageIndex) {
 // Ein Eintrag je Widget: { name, kind, pageIndex, rect, value, readOnly,
 // multiline, options?, exportValue? } sowie painted, rotation, fontSize, tooltip
 // und je nach Art maxLength, labels oder exclusive (Ankreuzfeld, dessen value
-// der exportValue des angekreuzten Widgets oder '' ist). pdf ist das Dokument aus pdf.js.
-export async function readFields(pdf) {
+// der exportValue des angekreuzten Widgets oder '' ist). pdf ist das Dokument aus
+// pdf.js, source dasselbe in pdf-lib, falls es schon gelesen ist (openPdf).
+export async function readFields(pdf, source = null) {
   const known = await pdf.getFieldObjects(); // null ohne Formular
   if (!known) return [];
   const pages = await Promise.all(Array.from({ length: pdf.numPages }, async (_, pageIndex) => {
@@ -101,7 +104,7 @@ export async function readFields(pdf) {
       .filter(({ field }) => field.kind);
   }));
   const widgets = pages.flat();
-  const states = widgets.length > 0 ? await readStates(await pdf.getData()) : null;
+  const states = widgets.length > 0 ? readStates(source ?? await load(await pdf.getData())) : null;
   const checked = new Map(); // Ja/Nein-Feld -> angekreuzter Zustand
   for (const { data, field } of widgets) {
     field.tooltip ||= states.tooltips.get(field.name) ?? '';

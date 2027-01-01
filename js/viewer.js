@@ -4,6 +4,7 @@ import { PDFDocument } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { makeTransform } from './coords.js';
 import { planRender } from './renderplan.js';
 import { keepPlace } from './place.js';
+import { rotationOf } from './turn.js';
 
 // Relativ zu dieser Datei, damit es auch unter einem Unterpfad läuft.
 GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
@@ -16,35 +17,44 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const openError = (code, cause) => Object.assign(new Error(`${code}: PDF nicht lesbar`, { cause }), { code });
 
+// Gespeichert wird mit pdf-lib. Was pdf-lib nicht oder anders liest als pdf.js,
+// liesse sich erst nach getaner Arbeit nicht speichern: lieber gleich ablehnen.
 // Auch PDFs, die pdf.js ohne Passwort anzeigt, können verschlüsselt sein
-// (Besitzer-Passwort); pdf-lib kann sie nicht richtig speichern. Was pdf-lib gar
-// nicht lesen kann, bleibt ansehbar und scheitert erst beim Speichern.
-async function isEncrypted(bytes) {
+// (Besitzer-Passwort). pdf-lib verändert bytes nicht, eine Kopie ist unnötig.
+async function readSource(bytes, pageCount) {
+  let source;
   try {
-    return (await PDFDocument.load(bytes.slice(), { ignoreEncryption: true, updateMetadata: false })).isEncrypted;
+    source = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+    if (!source.isEncrypted && source.getPageCount() !== pageCount) {
+      throw new Error(`${source.getPageCount()} statt ${pageCount} Seiten`);
+    }
   } catch (error) {
-    console.warn(error);
-    return false;
+    throw openError('UNSAVABLE', error);
   }
+  if (source.isEncrypted) throw openError('PROTECTED');
+  return source;
 }
 
-// Wirft Fehler mit code 'NOT_PDF', 'PASSWORD', 'XFA' oder 'PROTECTED'.
-export async function openPdf(bytes) {
+// Liefert { pdf, pageCount, pageInfo(i) }, mit keepSource auch source: dasselbe
+// PDF in pdf-lib, zum einmaligen Lesen (es braucht viel Speicher).
+// Wirft Fehler mit code 'NOT_PDF', 'PASSWORD', 'XFA', 'PROTECTED' oder 'UNSAVABLE'.
+export async function openPdf(bytes, { keepSource = false } = {}) {
   // pdf.js übergibt den Puffer an den Worker, er wäre danach leer: Kopie geben.
   const task = getDocument({ data: new Uint8Array(bytes), enableXfa: true });
   try {
     const pdf = await task.promise;
     if (pdf.isPureXfa) throw openError('XFA');
-    if (await isEncrypted(bytes)) throw openError('PROTECTED');
-    const infos = await Promise.all(Array.from({ length: pdf.numPages }, async (_, i) => {
+    if (pdf.numPages === 0) throw openError('NOT_PDF');
+    const source = await readSource(bytes, pdf.numPages);
+    const turns = source.getPages().map(rotationOf);
+    const infos = await Promise.all(turns.map(async (rotation, i) => {
       const page = await pdf.getPage(i + 1);
-      return { box: [...page.view], rotation: page.rotate };
+      return { box: [...page.view], rotation };
     }));
-    if (infos.length === 0) throw openError('NOT_PDF');
-    return { pdf, pageCount: infos.length, pageInfo: (i) => infos[i] };
+    return { pdf, pageCount: infos.length, pageInfo: (i) => infos[i], ...(keepSource && { source }) };
   } catch (error) {
     await task.destroy();
-    if (['XFA', 'NOT_PDF', 'PROTECTED'].includes(error.code)) throw error;
+    if (['XFA', 'NOT_PDF', 'PROTECTED', 'UNSAVABLE'].includes(error.code)) throw error;
     throw openError(error.name === 'PasswordException' ? 'PASSWORD' : 'NOT_PDF', error);
   }
 }

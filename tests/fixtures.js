@@ -353,6 +353,28 @@ export async function makeTextPdf(pages = 3) {
   return doc.save();
 }
 
+// Zwei PDFs, die pdf.js anzeigt, die App aber nicht speichern könnte: pdf-lib
+// liest das eine ohne den Kopf „%PDF-“ gar nicht, beim anderen sieht pdf.js wegen
+// des falschen /Count nur eine der zwei Seiten.
+export async function makeHeaderlessPdf() {
+  const bytes = await makeTextPdf(2);
+  bytes.set(new TextEncoder().encode('%XYZ-'));
+  return bytes;
+}
+
+export async function makeMiscountedPdf() {
+  const doc = await PDFDocument.load(await makeTextPdf(2));
+  doc.catalog.Pages().set(PDFName.of('Count'), PDFNumber.of(1));
+  return doc.save();
+}
+
+// Eine Textseite, deren /Rotate so in der Datei steht.
+export async function makeTurnedPdf(rotate) {
+  const doc = await PDFDocument.load(await makeTextPdf(1));
+  doc.getPage(0).node.set(PDFName.of('Rotate'), doc.context.obj(rotate));
+  return doc.save();
+}
+
 // Drei Textseiten mit Lesezeichen, benanntem Ziel und Verweisen: auf Seite 1
 // einer direkt auf Seite 3, einer über den Namen „zwei“ auf Seite 2.
 export async function makeLinkedPdf() {

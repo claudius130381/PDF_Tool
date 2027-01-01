@@ -18,9 +18,11 @@ const dateTime = new Intl.DateTimeFormat('de-CH', {
   day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
 
-// Nur was pdf.js selbst für ungültig erklärt, ist sicher beschädigt. Alles andere
-// (Speicher knapp, Worker nicht geladen) kann beim nächsten Mal gelingen.
-const isInvalid = (error) => error.code === 'NOT_PDF' && error.cause?.name === 'InvalidPDFException';
+// Nur was pdf.js selbst für ungültig erklärt oder pdf-lib nicht lesen kann, ist
+// sicher verloren. Alles andere (Speicher knapp: RangeError, Worker nicht geladen)
+// kann beim nächsten Mal gelingen.
+const isInvalid = ({ code, cause }) => (code === 'NOT_PDF' && cause?.name === 'InvalidPDFException')
+  || (code === 'UNSAVABLE' && cause?.name !== 'RangeError');
 
 // { state, pdfs: Map docId -> Ergebnis von openPdf }. Fotoseiten werden aus den
 // vollen Fotos angezeigt: ihre kleinere Bildschirmfassung ist nicht gesichert.
@@ -31,7 +33,9 @@ export async function openDraft() {
   const { state } = draft;
   const pdfs = new Map();
   try {
-    for (const [docId, { bytes }] of Object.entries(state.docs)) pdfs.set(docId, await openPdf(bytes));
+    for (const [docId, { bytes }] of Object.entries(state.docs)) {
+      pdfs.set(docId, await openPdf(bytes, { keepSource: docId === 'd1' }));
+    }
     if (state.pages.some(({ docId, srcIndex }) => !(srcIndex < pdfs.get(docId).pageCount))) throw damaged('Seite fehlt');
     return { state, pdfs };
   } catch (error) {

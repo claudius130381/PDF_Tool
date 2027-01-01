@@ -5,7 +5,7 @@ import { performSave, createSaveSheet } from '../js/savesheet.js';
 import { bindHistory, historyShortcut, warnWhenDirty } from '../js/history.js';
 import { createToolbar, TOOLS } from '../js/toolbar.js';
 import { MSG } from '../js/messages.js';
-import { makeTextPdf, makeOwnerProtectedPdf } from './fixtures.js';
+import { makeTextPdf, makeOwnerProtectedPdf, makeHeaderlessPdf, makeMiscountedPdf } from './fixtures.js';
 import { openPdf } from '../js/viewer.js';
 import { loadApp, chooseFile, until } from './app-driver.js';
 
@@ -351,6 +351,19 @@ test('Geschütztes PDF: Meldung, Startseite bleibt', async () => {
   await until(() => !app.doc.querySelector('#message').hidden, 'Meldung');
   assertEqual(app.doc.querySelector('#message-text').textContent, MSG.PROTECTED);
   assertEqual([app.doc.querySelector('#start').hidden, app.doc.querySelector('#topbar').hidden], [false, true]);
+  app.remove();
+});
+
+test('Nicht speicherbares PDF: Meldung beim Öffnen, das offene Dokument bleibt', async () => {
+  const app = await openedApp(390, 844);
+  const { doc } = app;
+  for (const make of [makeHeaderlessPdf, makeMiscountedPdf]) {
+    await chooseFile(app, new File([await make()], 'x.pdf'));
+    await until(() => !doc.querySelector('#message').hidden, 'Meldung');
+    assertEqual(doc.querySelector('#message-text').textContent, MSG.UNSAVABLE);
+    assertEqual([doc.querySelector('#filename').textContent, doc.querySelectorAll('.page').length], ['Plan.pdf', 2]);
+    doc.querySelector('#message-close').click();
+  }
   app.remove();
 });
 
