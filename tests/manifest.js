@@ -21,4 +21,6 @@ export const TESTS = [
   'export-image',
   'export-signature',
   'signature-ui',
+  'markup',
+  'markup-ui',
 ];

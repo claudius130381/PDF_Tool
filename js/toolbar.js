@@ -28,7 +28,17 @@ const swatch = (label, color) => ({
   key: 'color', value: color, label, html: `<span class="swatch" style="background:${cssColor(color)}"></span>`,
 });
 
+const LINE_COLORS = [swatch('Rot', [0.85, 0, 0]), swatch('Schwarz', [0, 0, 0])];
+
 const OPTIONS = {
+  highlight: [
+    swatch('Gelb', [1, 0.92, 0.23]),
+    swatch('Grün', [0.55, 0.9, 0.45]),
+    swatch('Rosa', [1, 0.6, 0.8]),
+    swatch('Blau', [0.5, 0.8, 1]),
+  ],
+  underline: LINE_COLORS,
+  strike: LINE_COLORS,
   text: [
     { key: 'today', label: 'Heutiges Datum einfügen', html: 'Heute', editing: true },
     swatch('Schwarz', [0, 0, 0]),

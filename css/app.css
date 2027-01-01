@@ -829,6 +829,11 @@ button.sig-pick svg {
   box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
 }
 
+/* Noch nicht übernommene Markierung, siehe tools/markup.js. */
+.overlay .markup-preview {
+  pointer-events: none;
+}
+
 /* Liegt auf der weissen Seite, auch im Dunkelmodus. */
 .page > .text-editor {
   right: auto;

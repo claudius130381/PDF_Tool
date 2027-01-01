@@ -90,6 +90,50 @@ registerRenderer('mark', (el, { rotation }) => {
   };
 });
 
+// --- Leuchtstift, Unterstreichen, Durchstreichen ---
+
+export const MARKUP_LINE_WIDTH = 1; // pt
+
+// Die Linie eines Quads (oben links, oben rechts, unten links, unten rechts):
+// an der Unterkante oder auf halber Höhe.
+export function markupLine(type, [ax, ay, bx, by, cx, cy, dx, dy]) {
+  const up = type === 'strike' ? 0.5 : 0;
+  return [[cx + up * (ax - cx), cy + up * (ay - cy)], [dx + up * (bx - dx), dy + up * (by - dy)]];
+}
+
+const corners = (quad) => [0, 2, 4, 6].map((i) => [quad[i], quad[i + 1]]);
+
+function markup(el, subtype, ops, resources = {}) {
+  const [x0, y0, x1, y1] = boundsOf(el.quads.flatMap(corners));
+  return {
+    subtype,
+    // Mit etwas Rand: die Linie steht über, und pdf.js verwirft QuadPoints ausserhalb.
+    rect: [x0 - MARKUP_LINE_WIDTH, y0 - MARKUP_LINE_WIDTH, x1 + MARKUP_LINE_WIDTH, y1 + MARKUP_LINE_WIDTH],
+    ops: ops.join('\n'),
+    resources,
+    extra: { QuadPoints: el.quads.flat(), C: el.color },
+  };
+}
+
+// Multiply: dunkle Schrift bleibt unter der Farbe dunkel. Alle Quads in einem
+// Füllen, damit sich Überlappungen nicht doppelt färben.
+registerRenderer('highlight', (el) => {
+  const paths = el.quads.map((quad) => {
+    const [tl, tr, bl, br] = corners(quad);
+    return `${polylineOps([tl, tr, br, bl])}\nh`;
+  });
+  return markup(el, 'Highlight', ['/Multiply gs', fillColor(el.color), ...paths, 'f'],
+    { ExtGState: { Multiply: { Type: 'ExtGState', BM: 'Multiply' } } });
+});
+
+for (const [type, subtype] of [['underline', 'Underline'], ['strike', 'StrikeOut']]) {
+  registerRenderer(type, (el) => markup(el, subtype, [
+    strokeColor(el.color),
+    `${nums(MARKUP_LINE_WIDTH)} w`,
+    ...el.quads.map((quad) => `${polylineOps(markupLine(type, quad))}\nS`),
+  ]));
+}
+
 // --- Unterschriften und Fotos ---
 
 // Quadratische Bögen gibt es im PDF nicht: als kubische mit gleichem Verlauf.

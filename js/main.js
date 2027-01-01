@@ -6,6 +6,7 @@ import { createToolbar } from './toolbar.js';
 import { createOverlay } from './overlay.js';
 import { createTextTool, createMarkTool } from './tools/text.js';
 import { createSignatureTool } from './tools/signature.js';
+import { createMarkupTools } from './tools/markup.js';
 import { createSaveSheet } from './savesheet.js';
 import { bindHistory, historyShortcut, warnWhenDirty } from './history.js';
 import { readFields, createForms } from './forms.js';
@@ -103,6 +104,7 @@ function show(bytes, name, opened, fields) {
   const tools = {
     text: createTextTool({ viewer, store, overlay, onEditing: showEditing }),
     mark: createMarkTool({ viewer, store, overlay }),
+    ...createMarkupTools({ viewer, store, overlay, getPdfFor: (docId) => pdfs.get(docId) }),
     signature: createSignatureTool({
       viewer,
       store,
