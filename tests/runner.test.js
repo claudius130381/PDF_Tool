@@ -10,6 +10,11 @@ function thrown(fn) {
   throw new Error('kein Fehler geworfen');
 }
 
+// run.sh meldet diesen Stand bei einer Zeitüberschreitung.
+test('Während ein Test läuft, nennt die Seite seinen Namen', () => {
+  assertEqual(document.querySelector('#summary').textContent, 'läuft: Während ein Test läuft, nennt die Seite seinen Namen');
+});
+
 test('assertEqual vergleicht Werte', () => {
   assertEqual(1 + 1, 2);
 });

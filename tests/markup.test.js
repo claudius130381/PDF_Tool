@@ -74,6 +74,62 @@ test('Wortstücke einer Zeile ergeben ein Quad; Leerraum in Tabellen trennt', ()
   assertEqual(textQuads(text, [100, 503], [330, 503], 2).length, 2);
 });
 
+// Zwei Spalten zu 100 pt, 10 pt Schrift, 12 pt Steg.
+const column = (x, lines) => lines.map((str, i) => item(str, x, 500 - i * 12));
+
+test('Schmaler Spaltensteg: ein Ziehen in der linken Spalte bleibt links', () => {
+  const text = segments(
+    ...column(100, ['aaaaaaaaaa', 'bbbbbbbbbb', 'cccccccccc']),
+    ...column(212, ['dddddddddd', 'eeeeeeeeee', 'ffffffffff']),
+  );
+  assertEqual(round(textQuads(text, [150, 503], [140, 479], 2)), [
+    [150, 508, 200, 508, 150, 498, 200, 498],
+    [100, 496, 200, 496, 100, 486, 200, 486],
+    [100, 484, 140, 484, 100, 474, 140, 474],
+  ]);
+});
+
+test('Spaltensteg auch mit kurzen Zeilen und unter einer durchgehenden Überschrift', () => {
+  const text = segments(
+    item('Überschrift über beide Seiten', 100, 512),
+    ...column(100, ['aaaaaaaaaa', 'bbb', 'cccccccccc', 'dddddddddd']),
+    ...column(212, ['eeeeeeeeee', 'ffffffffff', 'gggggggggg', 'hhhhhhhhhh']),
+  );
+  assertEqual(textQuads(text, [150, 503], [140, 467], 2).filter((quad) => quad[2] > 201), []);
+});
+
+test('Lücken in einer Spalte (Blocksatz, Tabulator) trennen die Zeile nicht', () => {
+  // Nur eine Zeile hat die Lücke von 12 pt, die anderen laufen durch.
+  const text = segments(
+    item('aaaaaaaaaaaaaaaaaaaa', 100, 512),
+    item('bbbbbbbbbb', 100, 500), item('cccccccc', 212, 500),
+    item('dddddddddddddddddddd', 100, 488),
+    // Lücken an wechselnden Stellen, wie im Blocksatz.
+    item('eeeee', 100, 476), item('fffffffffffff', 162, 476),
+    item('ggggggggggg', 100, 464), item('hhhhhhh', 222, 464),
+    item('iiiiiiii', 100, 452), item('jjjjjjjjjj', 192, 452),
+  );
+  for (const y of [503, 479, 467, 455]) {
+    assertEqual(textQuads(text, [100, y], [292, y], 2).length, 1, `Zeile bei ${y} geteilt`);
+  }
+});
+
+test('Weit hinter einer kurzen letzten Zeile gezogen bleibt es diese Zeile', () => {
+  const text = segments(
+    item('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 100, 500),
+    item('bbb', 100, 488),
+  );
+  const want = [
+    [150, 508, 500, 508, 150, 498, 500, 498],
+    [100, 496, 130, 496, 100, 486, 130, 486],
+  ];
+  assertEqual(round(textQuads(text, [150, 503], [590, 491], 2)), want);
+  // Auch knapp über ihrer Mitte, wo die lange Zeile näher an der Zeigerstelle liegt.
+  assertEqual(round(textQuads(text, [150, 503], [590, 495], 2)), want);
+  // Unterhalb des Absatzes: die letzte Zeile.
+  assertEqual(round(textQuads(text, [150, 503], [590, 300], 2)), want);
+});
+
 test('Gedrehter Text: die Quads folgen der Schrift', () => {
   const up = Math.PI / 2;
   const text = segments(item('abcdef', 200, 100, { angle: up }));

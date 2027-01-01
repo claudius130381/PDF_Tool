@@ -8,7 +8,11 @@
 const SAME_ANGLE = 0.035; // rad (2°)
 const SAME_ROW = 0.5; // Abstand der Grundlinien, mal Schriftgrösse
 const COLUMN_GAP = 1.5; // ab diesem Abstand (mal Schriftgrösse) eine neue Spalte
-const ROW_WEIGHT = 20; // auch weit hinter dem Zeilenende bleibt es diese Zeile
+// Schmaler trennt nur ein Steg, der über mehrere Zeilen frei bleibt. Über dem
+// Wortabstand, den pdf.js noch in ein Stück zusammenzieht (0.6).
+const GUTTER_WIDTH = 0.8; // mal Schriftgrösse
+const GUTTER_ROWS = 3; // so viele Zeilen mit Text links und rechts davon
+const GUTTER_REACH = 3; // grösserer Zeilenabstand (mal Schriftgrösse) beendet ihn
 
 // rects -> Quads in PDF-Reihenfolge: oben links, oben rechts, unten links, unten rechts.
 export const rectsToQuads = (rects) => rects.map(([x0, y0, x1, y1]) => [x0, y1, x1, y1, x0, y0, x1, y0]);
@@ -64,8 +68,38 @@ function piece(item, style, frame, measure) {
   };
 }
 
+// Grösster Teil von [left, right], den kein Stück der Zeile belegt, oder null.
+function freePart(pieces, [left, right]) {
+  let best = null;
+  let from = left;
+  for (const { x0, x1 } of [...pieces, { x0: right, x1: right }]) { // nach x0 sortiert
+    const to = Math.min(x0, right);
+    if (to > from && (!best || to - from > best[1] - best[0])) best = [from, to];
+    from = Math.max(from, x1);
+  }
+  return best;
+}
+
+// Ist die Lücke gap in Zeile at Teil eines Spaltenstegs? Verfolgt den freien
+// Streifen nach oben und unten und zählt die Zeilen mit Text auf beiden Seiten.
+function isGutter(rows, at, gap, size) {
+  let strip = gap;
+  let count = 1;
+  for (const step of [-1, 1]) {
+    for (let i = at + step; rows[i]; i += step) {
+      if (Math.abs(rows[i].base - rows[i - step].base) > GUTTER_REACH * size) break;
+      const free = freePart(rows[i].pieces, strip);
+      if (!free || free[1] - free[0] < GUTTER_WIDTH * size) break;
+      strip = free;
+      const { pieces } = rows[i];
+      if (pieces.some(({ x1 }) => x1 <= strip[0]) && pieces.some(({ x0 }) => x0 >= strip[1])) count += 1;
+    }
+  }
+  return count >= GUTTER_ROWS;
+}
+
 // Stücke einer Richtung -> Abschnitte in Lesereihenfolge: Zeile für Zeile von
-// oben, je Zeile von links, getrennt an grossen Lücken (Spalten, Tabellen).
+// oben, je Zeile von links, getrennt an grossen Lücken und an Spaltenstegen.
 function linesOf(pieces) {
   const rows = [];
   for (const next of [...pieces].sort((a, b) => b.base - a.base)) {
@@ -73,17 +107,21 @@ function linesOf(pieces) {
     if (row && row.base - next.base <= SAME_ROW * Math.max(row.size, next.size)) row.pieces.push(next);
     else rows.push({ base: next.base, size: next.size, pieces: [next] });
   }
-  return rows.flatMap((row) => {
+  for (const row of rows) row.pieces.sort((a, b) => a.x0 - b.x0);
+  return rows.flatMap((row, at) => {
     const segments = [];
-    for (const next of row.pieces.sort((a, b) => a.x0 - b.x0)) {
+    for (const next of row.pieces) {
       const last = segments.at(-1);
-      if (last && next.x0 - last.x1 < COLUMN_GAP * next.size) {
+      const space = last ? next.x0 - last.x1 : 0;
+      const split = space >= COLUMN_GAP * next.size
+        || (space >= GUTTER_WIDTH * next.size && isGutter(rows, at, [last.x1, next.x0], next.size));
+      if (last && !split) {
         last.x1 = Math.max(last.x1, next.x1);
         last.lo = Math.min(last.lo, next.lo);
         last.hi = Math.max(last.hi, next.hi);
         last.edges.push(...next.edges);
       } else {
-        segments.push({ ...next, edges: [...next.edges] });
+        segments.push({ ...next, row: at, edges: [...next.edges] });
       }
     }
     return segments;
@@ -111,14 +149,29 @@ export function textSegments({ items, styles }, measure) {
 const gap = (value, min, max) => Math.max(min - value, 0, value - max);
 
 // Der Abschnitt mit dem kleinsten Abstand zum Punkt (im System seiner Richtung).
-function nearest(segments, point, weight) {
+function nearest(segments, point) {
   let best = null;
   for (const segment of segments) {
     const [x, y] = local(point, segment.direction);
-    const away = Math.hypot(gap(x, segment.x0, segment.x1), weight * gap(y, segment.lo, segment.hi));
+    const away = Math.hypot(gap(x, segment.x0, segment.x1), gap(y, segment.lo, segment.hi));
     if (!best || away < best.away) best = { segment, away, x };
   }
   return best;
+}
+
+// Wo das Ziehen endet: zuerst die Zeile, dann darin nach x. So bleibt es auch
+// weit hinter einer kurzen Zeile bei dieser. In Frage kommt nur, was waagrecht
+// zwischen dem Anfang und dem Zeiger liegt, also nicht die Nachbarspalte.
+function endOf(peers, anchor, point) {
+  const [x, y] = local(point, anchor.direction);
+  const left = Math.min(anchor.x0, x);
+  const right = Math.max(anchor.x1, x);
+  const reach = peers.filter((segment) => segment.x1 > left && segment.x0 < right);
+  const off = ({ lo, hi }) => [gap(y, lo, hi), Math.abs(y - (lo + hi) / 2)];
+  const [{ row }] = reach.toSorted((a, b) => off(a)[0] - off(b)[0] || off(a)[1] - off(b)[1]);
+  const aside = ({ x0, x1 }) => gap(x, x0, x1);
+  const [segment] = reach.filter((other) => other.row === row).sort((a, b) => aside(a) - aside(b));
+  return { segment, x };
 }
 
 const snap = (edges, x) => edges.reduce((best, edge) => (Math.abs(edge - x) < Math.abs(best - x) ? edge : best));
@@ -127,11 +180,11 @@ const snap = (edges, x) => edges.reduce((best, edge) => (Math.abs(edge - x) < Ma
 // Rest der ersten Zeile, ganze mittlere, Anfang der letzten. null, wenn unter
 // from (auf tolerance Punkte genau) kein Text liegt.
 export function textQuads(segments, from, to, tolerance) {
-  const start = nearest(segments, from, 1);
+  const start = nearest(segments, from);
   if (!start || start.away > tolerance) return null;
   const { direction } = start.segment;
   const peers = segments.filter((segment) => segment.direction === direction);
-  const end = nearest(peers, to, ROW_WEIGHT);
+  const end = endOf(peers, start.segment, to);
   const [a, b] = [start, end]
     .map(({ segment, x }) => ({ i: peers.indexOf(segment), x: snap(segment.edges, x), segment }))
     .sort((p, q) => p.i - q.i || p.x - q.x);

@@ -123,7 +123,8 @@ export function createMarkupTools({ viewer, store, overlay, getPdfFor }) {
 
   function tool(type) {
     const options = { color: COLORS[type] };
-    overlay.registerDrawer(type, drawMarkup, { resizable: false });
+    // Markierungen gehören zu ihrer Stelle: nicht verschiebbar.
+    overlay.registerDrawer(type, drawMarkup, { resizable: false, movable: false });
     overlay.registerTool(type, {
       cursor: 'text',
       onDown(pt, pageId, event, id) {

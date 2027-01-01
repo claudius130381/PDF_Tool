@@ -102,6 +102,8 @@ function render() {
 // body[data-done] wird erst gesetzt, wenn alles abgewartet ist.
 export async function run() {
   for (const { name, fn } of tests) {
+    // Bei einer Zeitüberschreitung meldet run.sh diesen Stand.
+    document.querySelector('#summary').textContent = `läuft: ${name}`;
     const errors = [];
     try {
       await fn();

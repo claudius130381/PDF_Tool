@@ -829,6 +829,17 @@ button.sig-pick svg {
   box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
 }
 
+/* Unverschiebbares (Markierungen): Der Auswahlrahmen ist nur zu sehen. Ein
+   Druck darin geht an die Seite darunter, also z. B. an den Leuchtstift. Er
+   darf dort auch nicht Ziel sein: mit der Auswahl verschwände die Geste. */
+.overlay .selection.fixed {
+  pointer-events: none;
+}
+
+.overlay[data-mode=""] .element.fixed {
+  cursor: pointer;
+}
+
 /* Noch nicht übernommene Markierung, siehe tools/markup.js. */
 .overlay .markup-preview {
   pointer-events: none;

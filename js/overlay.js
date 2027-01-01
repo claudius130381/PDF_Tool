@@ -34,7 +34,7 @@ function setBox(rect, { left, top, width, height }) {
 
 // getTool() -> Name des gewählten Werkzeugs; nach jedem Wechsel toolChanged() rufen.
 export function createOverlay(viewer, store, { getTool }) {
-  const drawers = new Map(); // Typ -> { draw, resizable, onDoubleTap }
+  const drawers = new Map(); // Typ -> { draw, resizable, movable, onDoubleTap }
   const tools = new Map(); // Name -> handlers
   const drawn = new Map(); // pageId -> { layer, key, elements }, was gerade gezeichnet ist
   const bounds = new WeakMap(); // g.element -> Rahmen des Elements in CSS-Pixeln der Seite
@@ -57,7 +57,9 @@ export function createOverlay(viewer, store, { getTool }) {
   // --- Zeichnen ---
 
   function fill(group, el, transform) {
-    const shape = drawers.get(el.type).draw(el, transform);
+    const { draw, movable } = drawers.get(el.type);
+    const shape = draw(el, transform);
+    group.classList.toggle('fixed', !movable);
     group.replaceChildren(shape);
     group.removeAttribute('transform'); // Rest eines Ziehens
     const box = toBox((group.querySelector('.bounds') ?? group).getBBox());
@@ -132,7 +134,8 @@ export function createOverlay(viewer, store, { getTool }) {
     if (!el || (!group && el.id !== hidden)) selected = null;
     if (!group) return;
     const frame = svg('rect', { class: 'frame' });
-    const corners = drawers.get(el.type).resizable ? CORNERS : [];
+    const { resizable, movable } = drawers.get(el.type);
+    const corners = resizable ? CORNERS : [];
     const grips = corners.map((corner) => svg('g', { 'data-corner': corner },
       svg('rect', { class: 'grip', width: TOUCH, height: TOUCH }),
       svg('rect', { class: 'knob', width: KNOB, height: KNOB, rx: KNOB / 2 })));
@@ -143,7 +146,8 @@ export function createOverlay(viewer, store, { getTool }) {
     button.setAttribute('aria-label', 'Löschen');
     button.innerHTML = TRASH;
     button.addEventListener('click', removeSelected);
-    selection = { group: svg('g', { class: 'selection' }, frame, ...grips), frame, grips, button };
+    const kind = movable ? 'selection' : 'selection fixed';
+    selection = { group: svg('g', { class: kind }, frame, ...grips), frame, grips, button };
     const layer = layerOf(el.pageId);
     layer.append(selection.group);
     layer.after(button);
@@ -218,6 +222,7 @@ export function createOverlay(viewer, store, { getTool }) {
     const start = pointOn(el.pageId, event);
     const from = bounds.get(group);
     const threshold = event.pointerType === 'mouse' ? 3 : 8;
+    const { movable } = drawers.get(el.type);
     let active = false;
     let patch = null;
 
@@ -250,7 +255,7 @@ export function createOverlay(viewer, store, { getTool }) {
         const [x, y] = pointOn(el.pageId, ev);
         const delta = [x - start[0], y - start[1]];
         active ||= Math.hypot(...delta) > threshold;
-        if (active) (corner ? resize : move)(delta);
+        if (active && (corner || movable)) (corner ? resize : move)(delta);
       },
       end(ev) {
         if (patch) store.dispatch({ type: 'updateElement', id: el.id, patch });
@@ -359,8 +364,9 @@ export function createOverlay(viewer, store, { getTool }) {
     // viewer.transformFor, samt scale und rotation). Enthält es ein Element der
     // Klasse „bounds“, gilt dieses als Rahmen, sonst der Umriss des Ganzen; eines
     // der Klasse „hit“ ist die Fläche zum Antippen, falls sie kleiner ist.
-    registerDrawer(type, draw, { resizable = true, onDoubleTap = null } = {}) {
-      drawers.set(type, { draw, resizable, onDoubleTap });
+    // movable false: lässt sich wählen und löschen, aber nicht ziehen.
+    registerDrawer(type, draw, { resizable = true, movable = true, onDoubleTap = null } = {}) {
+      drawers.set(type, { draw, resizable, movable, onDoubleTap });
       redraw();
     },
 

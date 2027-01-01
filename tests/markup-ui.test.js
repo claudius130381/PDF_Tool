@@ -4,6 +4,7 @@ import { openInApp, pointer, until } from './app-driver.js';
 import { makeTextPdf, makeScanPdf, makeRotatedPdf } from './fixtures.js';
 import { annotsOf } from './pdf-reader.js';
 import { makeTransform } from '../js/coords.js';
+import { PDFDocument, StandardFonts } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { layoutText } from '../js/export/pdfops.js';
 
 const A4 = { box: [0, 0, 595, 842], rotation: 0 };
@@ -155,6 +156,50 @@ test('Antippen markiert nichts; auf einer Markierung wählt es sie, Löschen ent
     a.tool('hand');
     a.hand.tap(a.at(100, 774));
     assert(a.$('.overlay .selection'), 'mit der Hand nicht gewählt');
+  });
+});
+
+test('Markierungen lassen sich nicht verschieben: Ziehen im Auswahlrahmen markiert neu', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    const shape = () => a.elements()[0].querySelector('polygon').getAttribute('points');
+    for (const [tool, y] of [['highlight', 774], ['underline', 756], ['strike', 738]]) {
+      a.tool(tool);
+      await a.mark([73, y], [110, y]);
+    }
+    a.tool('highlight');
+    a.hand.tap(a.at(90, 774));
+    assert(a.$('.overlay .selection'), 'nicht gewählt');
+    const before = shape();
+    await a.mark([90, 774], [150, 774]);
+    assertEqual([shape(), a.$('.overlay .selection')], [before, null]);
+
+    // Mit der Hand: weder am Element noch am Rahmen ziehbar, aber wählbar und löschbar.
+    a.tool('hand');
+    const lines = () => a.elements().map((el) => el.outerHTML).join();
+    const drawn = lines();
+    a.hand.drag(a.at(90, 756), a.at(200, 600));
+    assert(a.$('.overlay .selection'), 'nicht gewählt');
+    a.hand.drag(a.at(90, 756), a.at(200, 600));
+    assertEqual([lines(), a.$('.overlay .selection').getAttribute('transform')], [drawn, null]);
+    a.$('.delete-element').click();
+    assertEqual(a.elements().length, 3);
+  });
+});
+
+test('Zwei Spalten mit schmalem Steg: links ziehen markiert nur links', async () => {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const page = doc.addPage([595, 842]);
+  const line = 'nnnnnnnnnnnnnnnnnnnn'; // 111,2 pt bei 10 pt
+  for (const x of [72, 72 + font.widthOfTextAtSize(line, 10) + 12]) {
+    for (let i = 0; i < 4; i += 1) page.drawText(line, { x, y: 770 - i * 12, size: 10, font });
+  }
+  await inApp(await doc.save(), async (a) => {
+    a.tool('highlight');
+    await a.mark([100, 773], [150, 749]);
+    const [[...quads]] = await a.quads();
+    assertEqual(quads.length, 3);
+    assert(quads.every((quad) => quad[2] < 185), JSON.stringify(quads.map((quad) => quad[2])));
   });
 });
 
