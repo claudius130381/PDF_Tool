@@ -5,6 +5,8 @@ import {
   PDFStream, PDFString, StandardFonts,
 } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { repairForm, writeForm } from './forms.js';
+import { pruneResources } from './prune.js';
+import { MSG } from '../messages.js';
 
 const name = (text) => PDFName.of(text);
 const INHERITED = ['Resources', 'MediaBox', 'CropBox', 'Rotate'];
@@ -182,11 +184,32 @@ function dropNavigation(doc) {
   if (catalog.lookup(name('PageMode')) === name('UseOutlines')) catalog.delete(name('PageMode'));
 }
 
+// Führt der Seitenbaum dasselbe Seitenobjekt zweimal, bekommt jede weitere
+// Stelle eine eigene Seite: sonst träfen Drehen, Beschriften und Löschen beide.
+function splitRepeatedPages(doc) {
+  const { context } = doc;
+  const seen = new Set();
+  let repeated = false;
+  const refs = doc.getPages().map(({ ref, node }) => {
+    if (!seen.has(ref)) {
+      seen.add(ref);
+      return ref;
+    }
+    repeated = true;
+    const copy = node.clone(context);
+    const annots = arrayAt(node, 'Annots');
+    if (annots) copy.set(name('Annots'), context.obj(annots.asArray()));
+    return context.register(copy);
+  });
+  if (repeated) setPageOrder(doc, refs);
+}
+
 // Die Seiten eines weiteren Dokuments, als neue Seiten von doc: Map srcIndex -> ref.
 // Seine Formularfelder werden vorher Teil des Seiteninhalts, sonst stiessen
 // gleiche Feldnamen aufeinander.
 async function copyFrom(doc, bytes, indices, warn) {
   const source = await PDFDocument.load(bytes.slice(), { updateMetadata: false });
+  splitRepeatedPages(source);
   const pages = source.getPages();
   const wanted = new Set(indices);
   const kept = pages.filter((_, i) => wanted.has(i));
@@ -198,16 +221,19 @@ async function copyFrom(doc, bytes, indices, warn) {
   resolveNamedLinks(source, kept);
   cutReferences(source.context, new Set(dropped.map((page) => page.ref)));
   await source.flush();
+  if (dropped.length > 0) pruneResources(source, kept, warn);
+  // Sie zählen in den Strukturbaum ihres Dokuments, der nicht mitkommt.
+  for (const page of kept) page.node.delete(name('StructParents'));
   // Ein Kopierer für alle Seiten: Gemeinsames wird einmal kopiert, und Verweise
   // zwischen den Seiten zeigen auf die Kopien.
   const copier = PDFObjectCopier.for(source.context, doc.context);
-  return new Map(indices.map((i) => [i, copier.copy(pages[i].ref)]));
+  return new Map(indices.filter((i) => pages[i]).map((i) => [i, copier.copy(pages[i].ref)]));
 }
 
 async function rebuild(doc, state, warn) {
   const own = doc.getPages();
   const mine = state.pages.filter((page) => page.docId === 'd1').map((page) => page.srcIndex);
-  const kept = mine.map((i) => own[i]);
+  const kept = mine.map((i) => own[i]).filter(Boolean);
   const dropped = own.filter((_, i) => !mine.includes(i));
   // Gelöscht oder untereinander umsortiert? Eingefügte Seiten zählen nicht.
   if (dropped.length > 0 || mine.some((srcIndex, i) => srcIndex !== i)) {
@@ -220,6 +246,7 @@ async function rebuild(doc, state, warn) {
     // Struktur und Artikelfäden beschreiben auch den Inhalt gelöschter Seiten.
     for (const key of ['StructTreeRoot', 'MarkInfo', 'Threads']) doc.catalog.delete(name(key));
     for (const page of kept) page.node.delete(name('B'));
+    pruneResources(doc, kept, warn);
   }
 
   const copies = new Map(); // docId -> Map srcIndex -> ref
@@ -228,7 +255,7 @@ async function rebuild(doc, state, warn) {
     if (docId !== 'd1' && indices.length > 0) copies.set(docId, await copyFrom(doc, bytes, indices, warn));
   }
   setPageOrder(doc, state.pages.map(({ docId, srcIndex }) => (
-    docId === 'd1' ? own[srcIndex].ref : copies.get(docId).get(srcIndex))));
+    docId === 'd1' ? own[srcIndex]?.ref : copies.get(docId).get(srcIndex))).filter(Boolean));
 
   if (dropped.length === 0) return;
   cutReferences(doc.context, new Set(dropped.map((page) => page.ref)));
@@ -238,10 +265,15 @@ async function rebuild(doc, state, warn) {
 // Liefert zu jeder Seite des Modells die Seite in der Datei: Map pageId -> PDFPage.
 // warn(msg) für Felder weiterer Dokumente, die sich nicht übernehmen liessen.
 export async function assemblePages(doc, state, warn) {
+  splitRepeatedPages(doc);
   const unchanged = state.pages.length === doc.getPageCount()
     && state.pages.every((page, i) => page.docId === 'd1' && page.srcIndex === i);
   if (!unchanged) await rebuild(doc, state, warn);
   const pages = doc.getPages();
+  // Lieber gar nicht speichern als eine Datei, der Seiten fehlen.
+  if (pages.length !== state.pages.length) {
+    throw Object.assign(new Error(MSG.PAGES_LOST), { code: 'PAGES_LOST' });
+  }
   return new Map(state.pages.map(({ id, addRotation }, i) => {
     const page = pages[i];
     if (addRotation) page.setRotation(degrees((((page.getRotation().angle + addRotation) % 360) + 360) % 360));

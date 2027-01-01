@@ -220,6 +220,8 @@ test('12 Fotos im Raster 4: drei Seiten hinter der aktuellen, in der gewählten 
     assertEqual([a.pages().length, a.elements().length, a.$('#undo').disabled], [2, 0, true]);
     a.$('#redo').click();
     assertEqual([a.pages().length, a.elements().length], [5, 2]);
+    // Die Ansicht blieb bei der Seite dahinter: zu den Fotos zurückrollen.
+    a.pages()[1].scrollIntoView();
     await until(() => a.pages()[1].querySelector('canvas.base').width > 0, 'nach Wiederholen gezeichnet');
   });
 });

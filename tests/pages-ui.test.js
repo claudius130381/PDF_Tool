@@ -283,3 +283,105 @@ test('Anderes PDF öffnen: Übersicht ist zu und zeigt danach die neuen Seiten',
     assertEqual([a.rows().length, a.canUndo()], [2, true]);
   });
 });
+
+const top = (a, pageId) => (a.$(`#viewer .page[data-page-id="${pageId}"]`).getBoundingClientRect().top
+  - a.$('#viewer').getBoundingClientRect().top);
+const within = (value, expected) => assert(Math.abs(value - expected) <= 2, `${value} statt ${expected}`);
+
+test('Die aktuelle Seite bleibt stehen, wenn davor gelöscht oder umsortiert wird', async () => {
+  await withPages(async (a) => {
+    const [, p2, p3] = a.order();
+    a.thumb(2).click();
+    a.$('#viewer').scrollTop += 100;
+    const before = top(a, p3);
+    a.act(0, 'delete').click();
+    within(top(a, p3), before);
+    a.act(0, 'down').click(); // p2 hinter p3
+    assertEqual(a.order()[0], p3);
+    within(top(a, p3), before);
+    a.undo();
+    within(top(a, p3), before);
+    assertEqual(a.order()[0], p2);
+  }, { pages: 4 });
+});
+
+test('Wird die aktuelle Seite gelöscht, steht ihre Nachbarin da', async () => {
+  await withPages(async (a) => {
+    const [, , p3, p4] = a.order();
+    a.thumb(2).click();
+    a.$('#viewer').scrollTop += 100;
+    a.act(2, 'delete').click();
+    within(top(a, p4), 8);
+    assert(!a.order().includes(p3), 'nicht gelöscht');
+  }, { pages: 5 });
+});
+
+test('Eingepasst folgt die Anzeige dem Drehen, selbst gezoomt nicht', async () => {
+  await withPages(async (a) => {
+    const viewer = a.$('#viewer');
+    const width = () => a.sheets()[0].getBoundingClientRect().width;
+    const fits = () => within(width(), viewer.clientWidth - 16);
+    fits();
+    a.act(0, 'right').click();
+    fits();
+    a.$('#pages-panel .pages-undo').click();
+    fits();
+    a.$('#pages-panel .pages-close').click();
+    await wait(200);
+    a.$('#zoom-in').click();
+    const zoom = a.$('#zoom-level').textContent;
+    a.$('#pages').click();
+    await wait(200);
+    a.act(0, 'right').click();
+    assertEqual(a.$('#zoom-level').textContent, zoom);
+  });
+});
+
+test('iPhone: gedrehte Seite passt in die Breite', async () => {
+  await withPages(async (a) => {
+    a.act(0, 'right').click();
+    within(a.sheets()[0].getBoundingClientRect().width, a.$('#viewer').clientWidth - 16);
+  }, { size: PHONE });
+});
+
+const message = (a) => (a.$('#message').hidden ? '' : a.$('#message-text').textContent);
+
+test('Schliessen bricht das Anhängen nicht ab; Meldung in der Hauptansicht', async () => {
+  await withPages(async (a) => {
+    await a.append(await makeTextPdf(2));
+    a.$('#pages').click();
+    await until(() => a.sheets().length === 5, 'angehängt');
+    await until(() => message(a) === MSG.APPENDED, 'Meldung');
+    a.$('#pages').click();
+    assertEqual([a.rows().length, a.status()], [5, '']);
+    await a.append(new TextEncoder().encode('kein PDF'));
+    a.$('#pages').click();
+    await until(() => message(a) === MSG.NOT_PDF, 'Fehler');
+    assertEqual(a.sheets().length, 5);
+  });
+});
+
+test('Während des Anhängens wieder geöffnet: Stand und Ergebnis in der Übersicht', async () => {
+  await withPages(async (a) => {
+    await a.append(await makeTextPdf(30));
+    a.$('#pages').click();
+    a.$('#pages').click();
+    assertEqual([a.status(), a.$('#pages-panel .pages-append').disabled], [MSG.PREPARING, true]);
+    await until(() => a.rows().length === 33, 'angehängt');
+    await until(() => a.status() === '', 'fertig');
+    assertEqual([a.$('#pages-panel .pages-append').disabled, message(a)], [false, '']);
+  });
+});
+
+test('Anderes PDF während des Anhängens: dort kommt nichts an', async () => {
+  await withPages(async (a) => {
+    await a.append(await makeTextPdf(30));
+    const transfer = new a.win.DataTransfer();
+    transfer.items.add(new a.win.File([await makeTextPdf(2)], 'c.pdf', { type: 'application/pdf' }));
+    a.$('#file').files = transfer.files;
+    a.$('#file').dispatchEvent(new a.win.Event('change'));
+    await until(() => a.$('#filename').textContent === 'c.pdf', 'geöffnet');
+    await wait(1000);
+    assertEqual([a.sheets().length, message(a)], [2, '']);
+  });
+});

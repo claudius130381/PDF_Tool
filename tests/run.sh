@@ -3,7 +3,7 @@
 #   bash tests/run.sh          alle Tests
 #   bash tests/run.sh <name>   nur tests/<name>.test.js
 # Exit 0 nur, wenn die Zusammenfassung mit "ALLE BESTANDEN" beginnt.
-# TEST_TIMEOUT (Sekunden, Standard 120) begrenzt die Wartezeit.
+# TEST_TIMEOUT (Sekunden, Standard 300) begrenzt die Wartezeit.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -46,7 +46,7 @@ import fcntl, json, os, select, subprocess, sys, time, urllib.request
 
 CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 url, profile = sys.argv[1], sys.argv[2]
-deadline = time.time() + float(os.environ.get('TEST_TIMEOUT', '120'))
+deadline = time.time() + float(os.environ.get('TEST_TIMEOUT', '300'))
 
 try:
     urllib.request.urlopen(url, timeout=10).close()

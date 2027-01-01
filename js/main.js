@@ -76,7 +76,7 @@ const saveSheet = createSaveSheet($('#save-sheet'), {
   onDone: (texts) => showMessage(texts.join(' '), { notice: true }),
   onError: (error) => {
     console.warn(error);
-    showMessage(MSG.SAVE_FAILED);
+    showMessage(error.code === 'PAGES_LOST' ? MSG.PAGES_LOST : MSG.SAVE_FAILED);
   },
 });
 
@@ -170,6 +170,7 @@ function show(bytes, name, opened, fields) {
     button: $('#pages'),
     getPdfFor: (docId) => pdfs.get(docId),
     commit: commitInput,
+    onMessage: showMessage,
     onAppend: (file, afterPageId, signal) => appendPdf(file, {
       store, afterPageId, signal, addDocument: (docId, doc) => pdfs.set(docId, doc),
     }),

@@ -3,6 +3,7 @@ import { getDocument, GlobalWorkerOptions, AnnotationMode } from '../vendor/pdfj
 import { PDFDocument } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { makeTransform } from './coords.js';
 import { planRender } from './renderplan.js';
+import { keepPlace } from './place.js';
 
 // Relativ zu dieser Datei, damit es auch unter einem Unterpfad läuft.
 GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
@@ -431,9 +432,21 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
     updateSoon();
   });
 
+  function scrollToPage(pageId) {
+    const el = views.get(pageId)?.el;
+    if (!el) return;
+    container.scrollTop += el.getBoundingClientRect().top - container.getBoundingClientRect().top - PADDING;
+  }
+
   const unsubscribe = store.subscribe((state) => {
     if (state.pages === shownPages) return;
+    const turned = state.pages.find((page) => shownPages.some(
+      (old) => old.id === page.id && old.addRotation !== page.addRotation));
+    const restore = keepPlace(container, currentView()?.el, (el) => scrollToPage(el.dataset.pageId));
     syncPages();
+    restore();
+    // Eingepasst passt sich die Anzeige der gedrehten Seite an.
+    if (turned && fitting) zoomTo(fitScale(views.get(turned.id)));
     updateSoon();
   });
 
@@ -447,11 +460,7 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
     getScale: () => scale,
     fitWidth,
 
-    scrollToPage(pageId) {
-      const el = views.get(pageId)?.el;
-      if (!el) return;
-      container.scrollTop += el.getBoundingClientRect().top - container.getBoundingClientRect().top - PADDING;
-    },
+    scrollToPage,
 
     // rotation: statt der aktuellen die Ansicht bei dieser Drehung (turn.js).
     transformFor(pageId, rotation) {

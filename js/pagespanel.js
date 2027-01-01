@@ -32,10 +32,24 @@ function node(tag, className, parent) {
 
 // root: das <aside>; button: der Knopf „Seiten“; getPdfFor wie beim Viewer;
 // commit() übernimmt offene Eingaben. onAppend(file, afterPageId, signal)
-// liefert wie appendPdf { pageId }, { error } oder {}.
+// liefert wie appendPdf { pageId }, { error } oder {}; ist die Übersicht dann
+// zu, meldet onMessage(text, { notice }) das Ergebnis.
 // Liefert { toggle(), destroy() }.
-export function createPagesPanel(root, store, viewer, { button, getPdfFor, commit, onAppend }) {
+export function createPagesPanel(root, store, viewer, { button, getPdfFor, commit, onAppend, onMessage }) {
   let session = null; // nur solange offen
+  let appending = false;
+  let appended = null; // zeigt das Ergebnis in der offenen Übersicht
+  // Gilt, solange das Dokument offen ist: ein Anhängen überdauert die Übersicht.
+  const lifetime = new AbortController();
+
+  async function append(file, afterPageId) {
+    appending = true;
+    const result = await onAppend(file, afterPageId, lifetime.signal);
+    appending = false;
+    if (lifetime.signal.aborted) return;
+    if (session) appended(result);
+    else onMessage(result.error ?? MSG.APPENDED, { notice: !result.error });
+  }
 
   function open() {
     const listening = new AbortController();
@@ -43,7 +57,7 @@ export function createPagesPanel(root, store, viewer, { button, getPdfFor, commi
     const on = (target, type, handler, options) => target.addEventListener(type, handler, { signal, ...options });
     const items = new Map(); // pageId -> { li, thumb, canvas, number, buttons, page, key, near }
     let selected = viewer.currentPlace().pageId;
-    let message = '';
+    let message = appending ? MSG.PREPARING : '';
     let shown = null;
     let painting = null; // { task } der laufenden Miniatur
     let drag = null;
@@ -61,6 +75,7 @@ export function createPagesPanel(root, store, viewer, { button, getPdfFor, commi
     const undo = headerButton('pages-undo', 'Rückgängig', icon(UNDO));
     const closer = headerButton('pages-close', 'Schliessen', icon(CLOSE));
     const adder = headerButton('pages-append', 'PDF anhängen', 'PDF anhängen');
+    adder.disabled = appending;
     const input = node('input', '', header);
     Object.assign(input, { type: 'file', accept: 'application/pdf', hidden: true });
     const status = node('p', 'pages-status');
@@ -339,15 +354,7 @@ export function createPagesPanel(root, store, viewer, { button, getPdfFor, commi
     });
     on(closer, 'click', () => close());
     on(adder, 'click', () => input.click());
-    on(input, 'change', async () => {
-      const [file] = input.files;
-      input.value = ''; // dieselbe Datei soll erneut wählbar sein
-      if (!file) return;
-      message = MSG.PREPARING;
-      adder.disabled = true;
-      sync();
-      const { pageId, error } = await onAppend(file, selected, signal);
-      if (signal.aborted) return;
+    appended = ({ pageId, error }) => {
       adder.disabled = false;
       message = error ?? '';
       if (pageId) {
@@ -356,6 +363,15 @@ export function createPagesPanel(root, store, viewer, { button, getPdfFor, commi
         reveal(pageId);
       }
       sync();
+    };
+    on(input, 'change', () => {
+      const [file] = input.files;
+      input.value = ''; // dieselbe Datei soll erneut wählbar sein
+      if (!file) return;
+      message = MSG.PREPARING;
+      adder.disabled = true;
+      sync();
+      append(file, selected);
     });
     on(root, 'keydown', (event) => {
       // Entf soll hier kein ausgewähltes Element auf der Seite löschen.
@@ -401,6 +417,10 @@ export function createPagesPanel(root, store, viewer, { button, getPdfFor, commi
       session = open();
       button.setAttribute('aria-expanded', 'true');
     },
-    destroy: close,
+    // Das Dokument wird geschlossen: ein laufendes Anhängen kommt nicht mehr an.
+    destroy() {
+      lifetime.abort();
+      close();
+    },
   };
 }

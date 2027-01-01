@@ -369,6 +369,90 @@ export async function makeLinkedPdf() {
   return doc.save();
 }
 
+// Rohe Bilddaten mit auffälligem Muster, damit man sie in jedem Strom wiederfindet.
+export const pixels = (width, height, [r, g, b]) => (
+  Uint8Array.from({ length: width * height * 3 }, (_, i) => [r, g, b][i % 3] ^ (i % 7)));
+
+// Bilder der Fixture unten: [Breite, Höhe, Farbe]. „geheim“ gehört nur Seite 2.
+export const RESOURCE_IMAGES = {
+  direkt: [11, 13, [200, 40, 40]],
+  form: [17, 19, [40, 160, 40]],
+  ohne: [23, 29, [40, 40, 200]],
+  muster: [5, 5, [180, 120, 20]],
+  geheim: [37, 41, [120, 20, 160]],
+};
+
+// Zwei Seiten. Seite 1 zeigt ein Bild direkt (Name mit Leerzeichen), eines in
+// einem Formular mit eigenen /Resources (dasselbe Verzeichnis wie die Seite),
+// eines in einem Formular ohne /Resources, eines in einem Füllmuster und trägt
+// eine Anmerkung mit demselben Verzeichnis. Seite 2 zeigt „Geheim“ und ein Bild.
+// shared: beide Seiten teilen sich das Verzeichnis; inherited: es steht beim
+// Seitenbaum.
+export async function makeResourcePdf({ shared = true, inherited = false, undecodable = false } = {}) {
+  const doc = await PDFDocument.create();
+  const { context } = doc;
+  const font = context.register(context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' }));
+  const image = (name) => {
+    const [width, height, color] = RESOURCE_IMAGES[name];
+    return context.register(context.flateStream(pixels(width, height, color), {
+      Type: 'XObject', Subtype: 'Image', Width: width, Height: height, ColorSpace: 'DeviceRGB', BitsPerComponent: 8,
+    }));
+  };
+  const draw = (name, x, y) => `q 100 0 0 100 ${x} ${y} cm /${name} Do Q`;
+  const own = context.nextRef();
+  const form = (ops, extra = {}) => context.register(context.flateStream(ops, {
+    Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 595, 842], ...extra,
+  }));
+  const pattern = context.register(context.flateStream('q 20 0 0 20 0 0 cm /Kachel Do Q', {
+    Type: 'Pattern', PatternType: 1, PaintType: 1, TilingType: 1, BBox: [0, 0, 20, 20], XStep: 20, YStep: 20,
+    Resources: { XObject: { Kachel: image('muster') } },
+  }));
+  const first = { 'Bild A': image('direkt'), Mit: form('/B Do', { Resources: own }), Ohne: form(draw('C', 300, 500)) };
+  const B = image('form');
+  const xobjects = {
+    ...first,
+    B,
+    C: image('ohne'),
+    Geheimbild: image('geheim'),
+  };
+  // „Mit“ zeichnet B in ein Einheitsquadrat, also erst gross ziehen.
+  context.assign(xobjects.Mit, context.flateStream('q 100 0 0 100 150 500 cm /B Do Q', {
+    Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 595, 842], Resources: own,
+  }));
+  // PDFName.of maskiert selbst: die Schlüssel daher ohne #.
+  const directory = (names) => {
+    const dict = context.obj({ Font: { F1: font }, Pattern: { P1: pattern }, XObject: {} });
+    for (const name of names) dict.lookup(PDFName.of('XObject')).set(PDFName.of(name), xobjects[name]);
+    return dict;
+  };
+  const all = Object.keys(xobjects);
+  context.assign(own, directory(all));
+  const pageResources = [own, shared || inherited ? own : context.register(directory(['Geheimbild']))];
+  if (!shared && !inherited) context.assign(own, directory(all.filter((name) => name !== 'Geheimbild')));
+
+  const ops = [
+    `BT /F1 24 Tf 50 700 Td (Offen) Tj ET ${draw('Bild#20A', 50, 500)} /Mit Do /Ohne Do /Pattern cs /P1 scn 50 300 200 100 re f`,
+    `BT /F1 24 Tf 50 700 Td (Geheim) Tj ET ${draw('Geheimbild', 50, 500)}`,
+  ];
+  for (const [i, content] of ops.entries()) {
+    const page = doc.addPage(A4);
+    const stream = context.flateStream(content);
+    if (undecodable && i === 0) stream.dict.set(PDFName.of('Filter'), PDFName.of('DCTDecode'));
+    page.node.set(PDFName.of('Contents'), context.register(stream));
+    page.node.set(PDFName.of('Resources'), pageResources[i]);
+  }
+  const [page] = doc.getPages();
+  page.node.addAnnot(context.register(context.obj({
+    Type: 'Annot', Subtype: 'Square', Rect: [400, 100, 500, 200], F: 4,
+    AP: { N: form('1 0 0 rg 400 100 100 100 re f', { BBox: [400, 100, 500, 200], Resources: own }) },
+  })));
+  if (inherited) {
+    doc.catalog.Pages().set(PDFName.of('Resources'), own);
+    for (const other of doc.getPages()) other.node.delete(PDFName.of('Resources'));
+  }
+  return doc.save({ updateFieldAppearances: false });
+}
+
 // MD5 und RC4 braucht nur das geschützte Fixture (Standard-Handler, Stufe 2).
 function md5(input) {
   const length = (((input.length + 8) >> 6) + 1) * 64;
