@@ -6,6 +6,7 @@
 // Abbruch (zweiter Finger) hinterlässt nichts.
 import { svg } from './svg.js';
 import { mapCoordinates, resizeBox, resizePatch, keepsAspect } from './geometry.js';
+import { hitElement } from './hit.js';
 
 const HAND = 'hand';
 const TOUCH = 44; // kleinste Tippfläche in CSS-Pixeln
@@ -24,17 +25,13 @@ const grow = ({ left, top, width, height }, dx, dy = dx) => (
 // Um die Mitte herum mindestens size gross.
 const atLeast = (box, size) => grow(box, Math.max(0, (size - box.width) / 2), Math.max(0, (size - box.height) / 2));
 
-// Abstand eines Punkts vom Rahmen, innerhalb 0.
-const distance = ([x, y], { left, top, width, height }) => Math.hypot(
-  Math.max(left - x, 0, x - left - width), Math.max(top - y, 0, y - top - height));
-
 function setBox(rect, { left, top, width, height }) {
   for (const [key, value] of Object.entries({ x: left, y: top, width, height })) rect.setAttribute(key, value);
 }
 
 // getTool() -> Name des gewählten Werkzeugs; nach jedem Wechsel toolChanged() rufen.
 export function createOverlay(viewer, store, { getTool }) {
-  const drawers = new Map(); // Typ -> { draw, resizable, movable, hollow, onTap, onDoubleTap }
+  const drawers = new Map(); // Typ -> { draw, resizable, movable, hollow, handles, onTap, onDoubleTap }
   const tools = new Map(); // Name -> handlers
   const drawn = new Map(); // pageId -> { layer, key, elements }, was gerade gezeichnet ist
   const bounds = new WeakMap(); // g.element -> Rahmen des Elements in CSS-Pixeln der Seite
@@ -45,6 +42,7 @@ export function createOverlay(viewer, store, { getTool }) {
   let selection = null; // { layer, group, frame, grips, button }
   let gesture = null;
   let handled = false; // ging der letzte Druck an die Ebene? Dann ist der Klick danach keiner.
+  let passTo = null; // Formularfeld, dem der nächste Klick gilt
   let lastTap = { id: null, time: 0 };
 
   const firstPage = viewer.pageElement(store.get().pages[0].id);
@@ -135,8 +133,9 @@ export function createOverlay(viewer, store, { getTool }) {
     if (!el || (!group && el.id !== hidden)) selected = null;
     if (!group) return;
     const frame = svg('rect', { class: 'frame' });
-    const { resizable, movable, hollow } = drawers.get(el.type);
-    const corners = resizable ? CORNERS : [];
+    const { resizable, movable, hollow, handles } = drawers.get(el.type);
+    const ends = handles ? handles.of(el).map((_, i) => `end${i}`) : CORNERS;
+    const corners = resizable ? ends : [];
     const grips = corners.map((corner) => svg('g', { 'data-corner': corner },
       svg('rect', { class: 'grip', width: TOUCH, height: TOUCH }),
       svg('rect', { class: 'knob', width: KNOB, height: KNOB, rx: KNOB / 2 })));
@@ -148,32 +147,47 @@ export function createOverlay(viewer, store, { getTool }) {
     button.innerHTML = TRASH;
     button.addEventListener('click', removeSelected);
     const kind = ['selection', !movable && 'fixed', hollow && 'hollow'].filter(Boolean).join(' ');
-    selection = { group: svg('g', { class: kind }, frame, ...grips), frame, grips, button };
+    // Griffe an Punkten reichen weiter aus dem Rahmen als solche an Ecken.
+    const clear = handles ? TOUCH - GRIP_OVERLAP : 0;
+    selection = { group: svg('g', { class: kind }, frame, ...grips), frame, grips, button, clear };
     const layer = layerOf(el.pageId);
     layer.append(selection.group);
     layer.after(button);
-    placeSelection(bounds.get(group), viewer.transformFor(el.pageId));
+    placeSelection(bounds.get(group), viewer.transformFor(el.pageId), el);
   }
 
   // Die Tippflächen liegen fast ganz ausserhalb des Rahmens, damit sich auch ein
   // kleines Element noch in der Mitte fassen lässt.
-  function placeSelection(box, page) {
+  function placeGrip(grip, [x, y], [areaX, areaY]) {
+    const [area, knob] = grip.children;
+    area.setAttribute('x', areaX);
+    area.setAttribute('y', areaY);
+    knob.setAttribute('x', x - KNOB / 2);
+    knob.setAttribute('y', y - KNOB / 2);
+  }
+
+  function placeSelection(box, page, el) {
     const frame = atLeast(grow(box, FRAME_GAP), TOUCH);
     setBox(selection.frame, frame);
-    for (const grip of selection.grips) {
+    const { handles } = drawers.get(el.type);
+    const points = handles?.of(el).map((point) => page.toScreen(point));
+    selection.grips.forEach((grip, i) => {
+      if (points) {
+        // Vom anderen Ende weg, damit die Strecke dazwischen fassbar bleibt.
+        const [[x, y], [ox, oy]] = [points[i], points[1 - i]];
+        const out = (TOUCH / 2 - GRIP_OVERLAP) / (Math.hypot(x - ox, y - oy) || 1);
+        placeGrip(grip, [x, y], [x + (x - ox) * out - TOUCH / 2, y + (y - oy) * out - TOUCH / 2]);
+        return;
+      }
       const [right, bottom] = [grip.dataset.corner.includes('right'), grip.dataset.corner.includes('bottom')];
       const x = frame.left + (right ? frame.width : 0);
       const y = frame.top + (bottom ? frame.height : 0);
       const outwards = (outer, at) => (outer ? at - GRIP_OVERLAP : at - TOUCH + GRIP_OVERLAP);
-      const [area, knob] = grip.children;
-      area.setAttribute('x', outwards(right, x));
-      area.setAttribute('y', outwards(bottom, y));
-      knob.setAttribute('x', x - KNOB / 2);
-      knob.setAttribute('y', y - KNOB / 2);
-    }
+      placeGrip(grip, [x, y], [outwards(right, x), outwards(bottom, y)]);
+    });
     // Der Papierkorb über dem Rahmen, sonst darunter, immer auf der Seite.
-    const above = frame.top - TOUCH - FRAME_GAP;
-    const top = above >= 0 ? above : frame.top + frame.height + FRAME_GAP;
+    const above = frame.top - TOUCH - FRAME_GAP - selection.clear;
+    const top = above >= 0 ? above : frame.top + frame.height + FRAME_GAP + selection.clear;
     const clamp = (value, size) => Math.max(0, Math.min(value, size - TOUCH));
     selection.button.style.left = `${clamp(frame.left + (frame.width - TOUCH) / 2, page.width)}px`;
     selection.button.style.top = `${clamp(top, page.height)}px`;
@@ -191,21 +205,12 @@ export function createOverlay(viewer, store, { getTool }) {
     return [event.clientX - box.left, event.clientY - box.top];
   };
 
-  // Element unter dem Zeiger. Wo sich die vergrösserten Trefferflächen
-  // überlappen, gewinnt das nächste; exact lässt diese Ränder ganz weg. Der
-  // breite Rand einer Form (halo) weicht allem, was direkt getroffen ist.
-  function elementAt(layer, pageId, event, exact) {
-    const point = pointOn(pageId, event);
-    let best = null;
-    for (const node of document.elementsFromPoint(event.clientX, event.clientY)) {
-      const group = layer.contains(node) ? node.closest('.element') : null;
-      if (!group) continue;
-      const away = node.matches('.pad') ? distance(point, cores.get(group)) : 0;
-      const rank = node.matches('.halo') ? 0.5 : away;
-      if ((!exact || away === 0) && (!best || rank < best.rank)) best = { rank, id: group.dataset.id };
-    }
-    return best?.id ?? null;
-  }
+  // Element unter dem Zeiger, siehe hit.js; exact: für Werkzeuge.
+  const elementAt = (layer, pageId, event, exact) => hitElement(
+    layer, pointOn(pageId, event), [event.clientX, event.clientY], { cores, exact, large: TOUCH });
+
+  const fieldUnder = ({ clientX, clientY }) => document.elementsFromPoint(clientX, clientY)
+    .find((node) => node.parentElement?.closest('.formLayer')) ?? null;
 
   function startTool(handlers, pageId, event) {
     const pt = (ev) => viewer.transformFor(pageId).toPdf(pointOn(pageId, ev));
@@ -215,7 +220,7 @@ export function createOverlay(viewer, store, { getTool }) {
       end: (ev) => handlers.onUp?.(pt(ev), ev),
       cancel: () => handlers.onCancel?.(),
     };
-    handlers.onDown?.(pt(event), pageId, event, elementAt(layerOf(pageId), pageId, event, true));
+    handlers.onDown?.(pt(event), pageId, event, elementAt(layerOf(pageId), pageId, event, true)?.id ?? null);
   }
 
   // Ziehen am Element (corner null) oder an einem Anfasser. Mit scrolls gehört
@@ -235,7 +240,18 @@ export function createOverlay(viewer, store, { getTool }) {
       const to = resizeBox(from, edges, dx, dy, keepsAspect(el.type));
       patch = resizePatch(el, transform, from, to);
       fill(group, { ...el, ...patch }, transform);
-      placeSelection(bounds.get(group), transform);
+      placeSelection(bounds.get(group), transform, el);
+    }
+
+    // Ein Griff an einem Punkt (end0, end1): nur dieser bewegt sich.
+    function reshape([dx, dy]) {
+      const { handles } = drawers.get(el.type);
+      const index = Number(corner.slice(3));
+      const [x, y] = transform.toScreen(handles.of(el)[index]);
+      const clamp = (value, size) => Math.max(0, Math.min(value, size));
+      patch = handles.move(el, index, transform.toPdf([clamp(x + dx, transform.width), clamp(y + dy, transform.height)]));
+      fill(group, { ...el, ...patch }, transform);
+      placeSelection(bounds.get(group), transform, { ...el, ...patch });
     }
 
     function move([dx, dy]) {
@@ -260,7 +276,9 @@ export function createOverlay(viewer, store, { getTool }) {
         const [x, y] = pointOn(el.pageId, ev);
         const delta = [x - start[0], y - start[1]];
         active ||= Math.hypot(...delta) > threshold;
-        if (active && (corner || movable)) (corner ? resize : move)(delta);
+        if (!active || !(corner || movable)) return;
+        if (!corner) move(delta);
+        else (corner.startsWith('end') ? reshape : resize)(delta);
       },
       end(ev) {
         if (patch) store.dispatch({ type: 'updateElement', id: el.id, patch });
@@ -288,6 +306,7 @@ export function createOverlay(viewer, store, { getTool }) {
 
   function onDown(event) {
     handled = false;
+    passTo = null;
     // Ein weiterer Finger: die Zwei-Finger-Geste gehört der Anzeige.
     if (gesture) cancelGesture();
     if (!event.isPrimary || event.button > 0) return;
@@ -295,6 +314,13 @@ export function createOverlay(viewer, store, { getTool }) {
     if (!layer) return;
     const { pageId } = layer.closest('.page').dataset;
     const handlers = tools.get(getTool());
+    // Mit der Hand gilt ein Druck auf ein Formularfeld, über dem nur der breite
+    // Rand einer Form liegt, dem Feld: der Klick danach wird weitergereicht.
+    const field = !handlers && !event.target.closest('.selection') && fieldUnder(event);
+    if (field && elementAt(layer, pageId, event, false)?.halo) {
+      passTo = field;
+      return;
+    }
     // Bei hohlen Formen lässt der Rahmen durch: das gewählte selbst zieht.
     const own = selected && event.target.closest('.element')?.dataset.id === selected
       && drawers.get(elementById(selected).type).hollow;
@@ -303,7 +329,7 @@ export function createOverlay(viewer, store, { getTool }) {
     } else if (handlers) {
       startTool(handlers, pageId, event);
     } else {
-      const id = elementAt(layer, pageId, event, false);
+      const id = elementAt(layer, pageId, event, false)?.id;
       if (!id) return;
       const el = elementById(id);
       // Ein Finger auf Unverschiebbarem scrollt die Seite.
@@ -345,6 +371,16 @@ export function createOverlay(viewer, store, { getTool }) {
   // Ein Klick neben die Elemente hebt die Auswahl auf (Scrollen löst keinen aus).
   on(container, 'click', (event) => {
     if (selected && !handled && !event.target.closest('.delete-element')) select(null);
+    const field = passTo;
+    passTo = null; // zuerst: click() kommt hier wieder vorbei
+    if (!field) return;
+    field.focus();
+    field.click();
+    try {
+      if (field.tagName === 'SELECT') field.showPicker?.();
+    } catch (error) {
+      console.warn(error); // nicht jeder Browser öffnet die Liste von selbst
+    }
   });
 
   on(window, 'keydown', (event) => {
@@ -382,10 +418,12 @@ export function createOverlay(viewer, store, { getTool }) {
     // movable false: lässt sich wählen und löschen, aber nicht ziehen.
     // hollow: getroffen wird nur, was draw zeichnet, auch im Auswahlrahmen.
     // onTap(el): nach jedem Antippen des Elements (nicht nach einem Ziehen).
+    // handles: { of(el) -> zwei PDF-Punkte, move(el, i, punkt) -> patch } gibt
+    // Griffe an diesen Punkten statt an den Ecken des Rahmens.
     registerDrawer(type, draw, {
-      resizable = true, movable = true, hollow = false, onTap = null, onDoubleTap = null,
+      resizable = true, movable = true, hollow = false, handles = null, onTap = null, onDoubleTap = null,
     } = {}) {
-      drawers.set(type, { draw, resizable, movable, hollow, onTap, onDoubleTap });
+      drawers.set(type, { draw, resizable, movable, hollow, handles, onTap, onDoubleTap });
       redraw();
     },
 

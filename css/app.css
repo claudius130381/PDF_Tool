@@ -819,6 +819,10 @@ button.sig-pick svg {
   cursor: nesw-resize;
 }
 
+.overlay [data-corner^="end"] {
+  cursor: move;
+}
+
 .page > .delete-element {
   inset: auto;
   width: 44px;

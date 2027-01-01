@@ -1,7 +1,8 @@
 // Zeichenwerkzeuge in der echten App (Rahmen).
 import { test, assert, assertEqual, assertClose } from './runner.js';
-import { pointer } from './app-driver.js';
-import { inApp, savedAnnots } from './shapes-driver.js';
+import { openInApp, pointer, until } from './app-driver.js';
+import { makeFormPdf } from './fixtures.js';
+import { driver, inApp, savedAnnots } from './shapes-driver.js';
 import { renderPage } from './pdf-reader.js';
 
 const PHONE = { width: 390, height: 844, pointerType: 'touch' };
@@ -266,5 +267,193 @@ test('Endgültig einbetten aus der App: keine Anmerkung für Formen', async () =
     a.tool('arrow');
     a.draw([100, 700], [300, 600]);
     assertEqual(await savedAnnots(await a.save({ flatten: true })), []);
+  });
+});
+
+// --- Treffer nach Nähe ---
+
+// Bildschirmpunkt neben dem PDF-Punkt, Abstand in Pixeln.
+const beside = (a, x, y, dx = 0, dy = 0) => { const [sx, sy] = a.at(x, y); return [sx + dx, sy + dy]; };
+const coreOf = (element) => (element.querySelector('.bounds') ?? element.querySelector('.hit')).getBoundingClientRect();
+const frameOf = (a) => a.$('.overlay .selection .frame').getBoundingClientRect();
+// Liegt der Auswahlrahmen um dieses Element?
+const chosen = (a, index) => {
+  assert(a.selected(), `nichts gewählt (${index}), ${a.elements().map((el) => el.innerHTML.slice(0, 30))}`);
+  const core = coreOf(a.elements()[index]);
+  const frame = frameOf(a);
+  return Math.abs((frame.left + frame.width / 2) - (core.left + core.width / 2)) < 2
+    && Math.abs((frame.top + frame.height / 2) - (core.top + core.height / 2)) < 2;
+};
+const clear = (a) => {
+  a.hand.tap(a.at(520, 60));
+  assertEqual(a.selected(), false, 'Auswahl nicht aufgehoben');
+};
+
+test('Häkchen und Bemerkung neben einer Linie behalten ihre Trefferfläche', async () => {
+  await inApp(async (a) => {
+    a.tool('mark');
+    a.hand.tap(a.at(200, 600));
+    a.tool('note');
+    a.hand.tap(a.at(200, 300));
+    a.$('.note-bubble textarea').value = 'x';
+    a.tool('line');
+    a.draw([243, 700], [243, 200]); // 27 px rechts der Mitten
+    a.tool('hand');
+    for (const [index, y] of [[0, 600], [1, 300]]) {
+      const core = coreOf(a.elements()[index]);
+      clear(a);
+      a.hand.tap([core.right + 10, a.at(200, y)[1]]);
+      // Die Bemerkung öffnet sich beim Antippen, statt gewählt zu bleiben.
+      if (index === 1) {
+        assert(a.$('.note-bubble'), 'Bemerkung an die Linie verloren');
+        a.$('.note-bubble .primary').click();
+      } else assert(chosen(a, index), 'Häkchen an die Linie verloren');
+    }
+    // Näher an der Linie als am Häkchen: die Linie.
+    clear(a);
+    a.hand.tap(beside(a, 243, 600, -4));
+    assert(chosen(a, 2), 'Linie nicht gewählt');
+  }, PHONE);
+});
+
+test('Pfeil über einem Leuchtstift: 15 px daneben der Pfeil, weiter weg der Leuchtstift', async () => {
+  await inApp(async (a) => {
+    a.tool('highlight');
+    a.draw([60, 450], [500, 450]);
+    await until(() => a.elements().length === 1, 'markiert');
+    a.tool('arrow');
+    a.draw([200, 700], [200, 250]);
+    a.tool('hand');
+    clear(a);
+    a.hand.tap(beside(a, 200, 450, 15));
+    assert(chosen(a, 1), 'nicht der Pfeil');
+    clear(a);
+    a.hand.tap(beside(a, 200, 450, 60));
+    assert(chosen(a, 0), 'nicht der Leuchtstift');
+  }, PHONE);
+});
+
+test('Pfeil über einer Unterschrift: 15 px daneben der Pfeil', async () => {
+  const DB = 'pdfwerkzeug-test-shapes';
+  const drop = () => new Promise((resolve) => { indexedDB.deleteDatabase(DB).onsuccess = resolve; });
+  await drop();
+  try {
+    await inApp(async (a) => {
+      const storage = new URL('../js/storage.js', import.meta.url).href;
+      (await a.win.eval(`import(${JSON.stringify(storage)})`)).useDatabase(DB);
+      a.tool('signature');
+      await until(() => a.$('#signature-sheet').open, 'Blatt offen');
+      const pad = a.$('#sig-pad').getBoundingClientRect();
+      const on = (u, v) => [pad.left + u * pad.width, pad.top + v * pad.height];
+      const finger = pointer(a, { pointerType: 'touch' });
+      finger.down(on(0.1, 0.8)).move(on(0.5, 0.2)).move(on(0.9, 0.8)).up(on(0.9, 0.8));
+      a.$('#sig-accept').click();
+      await until(() => !a.$('#signature-sheet').open, 'Blatt zu');
+      a.hand.tap(a.at(300, 450));
+      await until(() => a.elements().length === 1, 'platziert');
+      a.tool('arrow');
+      a.draw([280, 700], [280, 200]);
+      a.tool('hand');
+      clear(a);
+      a.hand.tap(beside(a, 280, 450, 15));
+      assert(chosen(a, 1), 'nicht der Pfeil');
+      clear(a);
+      a.hand.tap(beside(a, 280, 450, 30));
+      assert(chosen(a, 0), 'nicht die Unterschrift');
+    }, PHONE);
+  } finally {
+    await drop();
+  }
+});
+
+test('Eng umrahmter Leuchtstift bleibt wählbar, der Rahmen am Strich auch', async () => {
+  await inApp(async (a) => {
+    a.tool('highlight');
+    a.draw([150, 450], [350, 450]);
+    await until(() => a.elements().length === 1, 'markiert');
+    a.tool('rect');
+    a.draw([135, 475], [385, 425]);
+    a.tool('hand');
+    clear(a);
+    a.hand.tap(a.at(250, 450));
+    assert(chosen(a, 0), 'der Rahmen verdeckt das Umrahmte');
+    clear(a);
+    a.hand.tap(a.at(135, 450));
+    assert(chosen(a, 1), 'Rahmen nicht gewählt');
+  }, PHONE);
+});
+
+// --- Formularfelder ---
+
+async function inForm(body) {
+  const app = await openInApp(await makeFormPdf(), { width: 1000, height: 1700 });
+  try {
+    await body(driver(app));
+  } finally {
+    app.remove();
+  }
+}
+
+test('Rechteck um ein Formularfeld: Tippen füllt aus, auf dem Strich wählt es das Rechteck', async () => {
+  await inForm(async (a) => {
+    const name = a.$('.formLayer [data-field="Name"]');
+    const box = a.$('.formLayer [data-field="Einverstanden"]');
+    a.tool('rect');
+    a.draw([175, 756], [426, 726]);
+    a.draw([175, 513], [204, 485]);
+    a.tool('hand');
+    // Am Feldrand, nahe am Strich (innerhalb des breiten Rands).
+    a.hand.tap(a.at(185, 741));
+    assertEqual([a.doc.activeElement === name, a.selected()], [true, false]);
+    a.hand.tap(a.at(183, 499));
+    assertEqual([box.checked, a.selected()], [true, false]);
+    // Auf dem sichtbaren Strich: das Rechteck.
+    a.hand.tap(a.at(175, 741));
+    assertEqual(a.selected(), true);
+    // Auch bei gewähltem Rechteck bleibt das Feld darin erreichbar.
+    name.blur();
+    a.hand.tap(a.at(185, 741));
+    assertEqual([a.doc.activeElement === name, a.selected()], [true, false]);
+    assertEqual(a.elements().length, 2);
+  });
+});
+
+// --- Endpunktgriffe ---
+
+test('Linien haben zwei Griffe an den Enden: nur das gezogene Ende bewegt sich', async () => {
+  await inApp(async (a) => {
+    const knob = (name) => {
+      const box = a.$(`.overlay [data-corner="${name}"] .knob`).getBoundingClientRect();
+      return [box.left + box.width / 2, box.top + box.height / 2];
+    };
+    const dragBy = (name, dx, dy) => {
+      const from = knob(name);
+      const to = [from[0] + dx * a.scale(), from[1] - dy * a.scale()];
+      // Wie der Finger: was dort obenauf liegt, muss der Griff sein.
+      assertEqual(a.doc.elementFromPoint(...from).closest('[data-corner]')?.dataset.corner, name);
+      a.hand.drag(from, to);
+    };
+    const L = async () => (await a.annots()).map((x) => x.L);
+    a.tool('line');
+    a.draw([100, 600], [300, 600]); // genau waagrecht
+    a.tool('arrow');
+    a.draw([400, 500], [400, 200]); // genau senkrecht
+    a.tool('hand');
+    a.hand.tap(a.at(200, 600));
+    assertEqual(a.all('.overlay [data-corner]').map((g) => g.dataset.corner), ['end0', 'end1']);
+    assertClose([knob('end0'), knob('end1')].flat(), [a.at(100, 600), a.at(300, 600)].flat(), 1);
+    dragBy('end1', 0, 80);
+    assertClose((await L())[0], [100, 600, 300, 680], 1);
+    dragBy('end0', -40, 0);
+    assertClose((await L())[0], [60, 600, 300, 680], 1);
+    a.undo();
+    assertClose((await L())[0], [100, 600, 300, 680], 1);
+    a.undo();
+    assertClose((await L())[0], [100, 600, 300, 600], 1);
+    a.hand.tap(a.at(400, 350));
+    dragBy('end0', 60, 0);
+    assertClose((await L())[1], [460, 500, 400, 200], 1);
+    dragBy('end1', 0, -100);
+    assertClose((await L())[1], [460, 500, 400, 100], 1);
   });
 });

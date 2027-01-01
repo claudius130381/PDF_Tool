@@ -130,7 +130,8 @@ test('Bemerkung: Text mit /Contents (auch Sonderzeichen), Symbol 20×20 in Gelb'
   const bytes = await exported([note]);
   const [annot] = await annotsOf(bytes, 0);
   assertEqual([annot.subtype, annot.hasAppearance], ['Text', true]);
-  assertEqual(annot.contentsObj.str, note.text);
+  // Zeilenwechsel im PDF: \r.
+  assertEqual(annot.contentsObj.str, note.text.replace('\n', '\r'));
   assertEqual(annot.titleObj.str, 'PDF-Werkzeug');
   // Ecke oben links ist der Anker: dort halten Programme das Symbol fest.
   assertClose(annot.rect, [400, 480, 420, 500]);
@@ -151,11 +152,12 @@ test('Gedrehte Seite: Formen bleiben im Benutzerraum, das Symbol wird nicht mitg
   assertClose(text.rect, [400, 480, 420, 500]);
 });
 
-test('Endgültig einbetten: nur die Bemerkung bleibt Anmerkung (/F 196), der Rest steht auf der Seite', async () => {
+test('Endgültig einbetten: nur die Bemerkung bleibt Anmerkung (/F 220), der Rest steht auf der Seite', async () => {
   const bytes = await exported([note, rect], { flatten: true });
   const annots = await annotsOf(bytes, 0);
   assertEqual(annots.map((a) => a.subtype), ['Text']);
-  assertEqual([annots[0].annotationFlags, annots[0].contentsObj.str], [196, note.text]);
+  // 196 (Print, ReadOnly, Locked) und weiter NoZoom, NoRotate.
+  assertEqual([annots[0].annotationFlags, annots[0].contentsObj.str], [196 | 24, note.text.replace('\n', '\r')]);
   const page = await renderPage(bytes, 0);
   assert(around(page, [200, 500]) > 0, 'Rechteck fehlt');
   assertEqual(page.ink([104, 404, 296, 496]), 0);

@@ -163,14 +163,15 @@ registerRenderer('note', (el) => {
     ].join('\n'),
     resources: {},
     extra: {
-      Contents: PDFHexString.fromText(el.text),
+      // Zeilenwechsel im PDF: \r.
+      Contents: PDFHexString.fromText(el.text.replace(/\r\n|\n/g, '\r')),
       T: PDFString.of('PDF-Werkzeug'),
       Name: 'Comment',
       Open: false,
       C: NOTE_FILL,
       F: 28, // Print, NoZoom, NoRotate
     },
-    whenFlat: { F: 196 }, // Print, ReadOnly, Locked
+    whenFlat: { F: 220 }, // Print, ReadOnly, Locked; weiter NoZoom, NoRotate
   };
 });
 

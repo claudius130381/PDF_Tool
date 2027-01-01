@@ -24,7 +24,7 @@ test('Tippen setzt das Symbol und öffnet die Sprechblase; Fertig ist ein Schrit
     done(a);
     assertEqual([field(a), a.$('.note-preview'), a.elements().length], [null, null, 1]);
     const [annot] = await a.annots();
-    assertEqual([annot.Subtype, annot.Contents], ['Text', 'Bitte prüfen: Öffnung 2 ✓\nDanke']);
+    assertEqual([annot.Subtype, annot.Contents], ['Text', 'Bitte prüfen: Öffnung 2 ✓\rDanke']);
     // Der Tipp ist die Mitte des Symbols.
     assertClose(annot.Rect, [190, 590, 210, 610], 1);
     a.undo();

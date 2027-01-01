@@ -103,6 +103,12 @@ function drawInk(el, transform) {
 
 const DRAWERS = { line: drawLine, rect: drawRect, ellipse: drawEllipse, ink: drawInk };
 
+// Linien und Pfeile werden an ihren Enden gegriffen.
+const ENDS = {
+  of: (el) => [[el.x1, el.y1], [el.x2, el.y2]],
+  move: (el, index, [x, y]) => (index === 0 ? { x1: x, y1: y } : { x2: x, y2: y }),
+};
+
 // --- Werkzeuge ---
 
 // Umschalt: Linien in 45°-Schritten, Rechteck und Oval gleichseitig.
@@ -127,7 +133,9 @@ function geometryOf(tool, { points, from, to }) {
 
 // Liefert je Werkzeug { options, setOption }.
 export function createShapeTools({ viewer, store, overlay }) {
-  for (const [type, draw] of Object.entries(DRAWERS)) overlay.registerDrawer(type, draw, { hollow: true });
+  for (const [type, draw] of Object.entries(DRAWERS)) {
+    overlay.registerDrawer(type, draw, { hollow: true, handles: type === 'line' ? ENDS : null });
+  }
   let gesture = null;
 
   const dropPreview = () => gesture?.preview?.remove();
