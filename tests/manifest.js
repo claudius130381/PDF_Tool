@@ -44,4 +44,5 @@ export const TESTS = [
   'design',
   'precache',
   'offline',
+  'e2e',
 ];
