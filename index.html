@@ -7,8 +7,21 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <header id="topbar"></header>
-  <main id="viewer"></main>
+  <header id="topbar" hidden>
+    <span id="filename"></span>
+    <button type="button" id="zoom-out" aria-label="Verkleinern">−</button>
+    <output id="zoom-level"></output>
+    <button type="button" id="zoom-in" aria-label="Vergrössern">+</button>
+    <button type="button" id="zoom-fit">Breite</button>
+  </header>
+  <p id="message" role="alert" hidden></p>
+  <section id="start">
+    <h1>PDF-Werkzeug</h1>
+    <button type="button" id="open">PDF öffnen</button>
+    <input type="file" id="file" accept="application/pdf" hidden>
+    <p>Alles bleibt auf diesem Gerät.</p>
+  </section>
+  <main id="viewer" hidden></main>
   <nav id="tools"></nav>
   <script type="module" src="js/main.js"></script>
 </body>

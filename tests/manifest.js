@@ -4,4 +4,6 @@ export const TESTS = [
   'coords',
   'vendor',
   'model',
+  'renderplan',
+  'viewer',
 ];

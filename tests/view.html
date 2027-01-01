@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ansicht – PDF-Werkzeug (Entwicklung)</title>
+  <link rel="stylesheet" href="../css/app.css">
+</head>
+<body>
+  <!-- Nur zur Entwicklung: tests/view.html?fixture=form|scan|plan|rotated|text&scale=<Zahl>&x=<px>&y=<px> -->
+  <ul id="links"></ul>
+  <main id="viewer" hidden></main>
+  <script type="module">
+    import { FIXTURES } from './fixtures.js';
+    import { openPdf, createViewer } from '../js/viewer.js';
+    import { createState, createStore } from '../js/model.js';
+
+    const params = new URLSearchParams(location.search);
+    const name = params.get('fixture');
+
+    if (!name) {
+      for (const [key, make] of Object.entries(FIXTURES)) {
+        const item = document.createElement('li');
+        const view = Object.assign(document.createElement('a'), { href: `?fixture=${key}`, textContent: `${key} ansehen` });
+        const load = Object.assign(document.createElement('a'), { textContent: 'Fixture herunterladen', download: `${key}.pdf` });
+        load.href = URL.createObjectURL(new Blob([await make()], { type: 'application/pdf' }));
+        item.append(view, ' · ', load);
+        document.querySelector('#links').append(item);
+      }
+    } else {
+      document.querySelector('#links').hidden = true;
+      const bytes = await FIXTURES[name]();
+      const opened = await openPdf(bytes);
+      const container = document.querySelector('#viewer');
+      container.hidden = false;
+      const store = createStore(createState(bytes, `${name}.pdf`, opened.pageCount));
+      const viewer = createViewer(container, store, () => opened);
+      viewer.onPageRendered((pageId) => { document.body.dataset.rendered = pageId; });
+      if (params.has('scale')) viewer.setScale(Number(params.get('scale')));
+      container.scrollTo(Number(params.get('x') ?? 0), Number(params.get('y') ?? 0));
+      window.viewer = viewer;
+    }
+  </script>
+</body>
+</html>

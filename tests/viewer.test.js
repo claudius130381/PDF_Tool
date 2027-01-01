@@ -1,0 +1,192 @@
+import { test, assert, assertEqual, assertThrows, assertClose } from './runner.js';
+import { openPdf, createViewer } from '../js/viewer.js';
+import { createState, createStore } from '../js/model.js';
+import { makeTextPdf, makeRotatedPdf, makeFormPdf, makeScanPdf, makePlanPdf } from './fixtures.js';
+import { PDFDocument, PDFName } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
+
+const ascii = (text) => new TextEncoder().encode(text);
+
+// Reines XFA-Formular: NeedsRendering, XFA-Daten und keine AcroForm-Felder.
+async function makeXfaPdf() {
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  const xdp = '<?xml version="1.0"?><xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">'
+    + '<template xmlns="http://www.xfa.org/schema/xfa-template/3.0/"><subform name="f" layout="tb">'
+    + '<pageSet><pageArea><contentArea w="500pt" h="700pt"/><medium short="595pt" long="842pt"/></pageArea></pageSet>'
+    + '<subform><draw w="100pt" h="20pt"><value><text>XFA</text></value></draw></subform>'
+    + '</subform></template></xdp:xdp>';
+  const xfa = doc.context.register(doc.context.stream(xdp));
+  doc.catalog.set(PDFName.of('AcroForm'), doc.context.obj({ Fields: [], XFA: xfa }));
+  doc.catalog.set(PDFName.of('NeedsRendering'), doc.context.obj(true));
+  return doc.save({ updateFieldAppearances: false });
+}
+
+// Minimales verschlüsseltes PDF, dessen Passwort nicht leer ist.
+function makeLockedPdf() {
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>',
+    `<< /Filter /Standard /V 1 /R 2 /P -4 /O <${'11'.repeat(32)}> /U <${'22'.repeat(32)}> >>`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((body, i) => {
+    const at = pdf.length;
+    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return at;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  pdf += offsets.map((at) => `${String(at).padStart(10, '0')} 00000 n \n`).join('');
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Encrypt 4 0 R /ID [<${'33'.repeat(16)}> <${'33'.repeat(16)}>] >>\n`;
+  pdf += `startxref\n${xref}\n%%EOF`;
+  return ascii(pdf);
+}
+
+test('openPdf zählt die Seiten und lässt die Bytes unversehrt', async () => {
+  const bytes = await makeTextPdf(3);
+  const copy = bytes.slice();
+  const doc = await openPdf(bytes);
+  assertEqual(doc.pageCount, 3);
+  assertEqual([bytes.byteLength, bytes.every((b, i) => b === copy[i])], [copy.byteLength, true]);
+  await doc.pdf.destroy();
+});
+
+test('openPdf liefert Box und Drehung', async () => {
+  const doc = await openPdf(await makeRotatedPdf());
+  assertEqual(doc.pageInfo(0), { box: [10, 20, 605, 862], rotation: 90 });
+  await doc.pdf.destroy();
+});
+
+test('openPdf: leere Datei ist kein PDF', async () => {
+  await assertThrows(() => openPdf(new Uint8Array(0)), 'NOT_PDF');
+});
+
+test('openPdf: Text ist kein PDF', async () => {
+  await assertThrows(() => openPdf(ascii('Hallo')), 'NOT_PDF');
+});
+
+test('openPdf: abgeschnittenes PDF ist kein PDF', async () => {
+  const bytes = await makeTextPdf(1);
+  await assertThrows(() => openPdf(bytes.slice(0, 200)), 'NOT_PDF');
+});
+
+test('openPdf: passwortgeschützt', async () => {
+  await assertThrows(() => openPdf(makeLockedPdf()), 'PASSWORD');
+});
+
+test('openPdf: reines XFA-Formular', async () => {
+  await assertThrows(async () => openPdf(await makeXfaPdf()), 'XFA');
+});
+
+test('alle Fixtures lassen sich öffnen', async () => {
+  const counts = [];
+  for (const make of [makeFormPdf, makeScanPdf, makePlanPdf, makeRotatedPdf, makeTextPdf]) {
+    const doc = await openPdf(await make());
+    counts.push(doc.pageCount);
+    await doc.pdf.destroy();
+  }
+  assertEqual(counts, [2, 1, 1, 1, 3]);
+});
+
+test('makeFormPdf enthält die verlangten Felder', async () => {
+  const doc = await openPdf(await makeFormPdf());
+  const widgets = [];
+  for (let i = 1; i <= doc.pageCount; i += 1) {
+    widgets.push(...await (await doc.pdf.getPage(i)).getAnnotations());
+  }
+  assertEqual(widgets.map((w) => w.fieldName).sort(), ['Anrede', 'Anrede', 'Bemerkung', 'Datum',
+    'Einverstanden', 'Land', 'Name', 'Nummer', 'Ort', 'Ort', 'Unterschrift']);
+  const field = (name) => widgets.find((w) => w.fieldName === name);
+  assertEqual([field('Nummer').readOnly, field('Nummer').fieldValue], [true, '4711']);
+  assertEqual(field('Bemerkung').multiLine, true);
+  assertEqual(field('Land').options.map((o) => o.exportValue), ['CH', 'DE', 'AT']);
+  assertEqual(widgets.filter((w) => w.radioButton).map((w) => w.buttonValue).length, 2);
+  assertEqual(field('Unterschrift').fieldType, 'Sig');
+  await doc.pdf.destroy();
+});
+
+// Baut einen Viewer in einem sichtbaren Kasten von 616 × 500 CSS-Pixeln.
+async function withViewer(bytes, run) {
+  const opened = await openPdf(bytes);
+  const store = createStore(createState(bytes, 'a.pdf', opened.pageCount));
+  const container = document.createElement('div');
+  container.style.cssText = 'width:616px;height:500px;overflow:auto;position:fixed;left:0;top:0';
+  document.body.append(container);
+  const viewer = createViewer(container, store, () => opened);
+  try {
+    await run({ viewer, store, container });
+  } finally {
+    viewer.destroy();
+    container.remove();
+    await opened.pdf.destroy();
+  }
+}
+
+const rendered = (viewer, pageId) => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error(`Seite ${pageId} nicht gezeichnet`)), 20000);
+  const off = viewer.onPageRendered((id) => {
+    if (id !== pageId) return;
+    clearTimeout(timer);
+    off();
+    resolve();
+  });
+});
+
+const sections = (container) => [...container.querySelectorAll('section.page')];
+const size = (el) => [parseFloat(el.style.width), parseFloat(el.style.height)];
+
+test('createViewer: Aufbau der Seiten und eingepasste Breite', async () => {
+  await withViewer(await makeTextPdf(2), async ({ viewer, container }) => {
+    const pages = sections(container);
+    assertEqual(pages.map((p) => p.dataset.pageId), ['p1', 'p2']);
+    assertEqual([...pages[0].children].map((c) => `${c.localName}.${c.getAttribute('class')}`),
+      ['canvas.base', 'canvas.detail', 'div.textLayer', 'div.formLayer', 'svg.overlay']);
+    assert(viewer.pageElement('p2') === pages[1]);
+    assertClose(viewer.transformFor('p1').width, size(pages[0])[0]);
+    assert(container.scrollWidth <= container.clientWidth, 'breiter als das Fenster');
+    await rendered(viewer, 'p1');
+    const base = pages[0].querySelector('canvas.base');
+    assert(base.width > 0 && base.height > 0, 'Basis leer');
+  });
+});
+
+test('createViewer: Zoom wird auf 25 % bis 800 % begrenzt', async () => {
+  await withViewer(await makeTextPdf(1), async ({ viewer, container }) => {
+    viewer.setScale(100);
+    assertEqual(viewer.getScale(), 8);
+    viewer.setScale(0.01);
+    assertEqual(viewer.getScale(), 0.25);
+    viewer.setScale(2);
+    assertClose(size(sections(container)[0]), [1190, 1684], 1);
+  });
+});
+
+test('createViewer: Detail-Ausschnitt bei 800 %', async () => {
+  await withViewer(await makePlanPdf(), async ({ viewer, container }) => {
+    viewer.setScale(8);
+    await rendered(viewer, 'p1');
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const [page] = sections(container);
+    const base = page.querySelector('canvas.base');
+    const detail = page.querySelector('canvas.detail');
+    assert(base.width * base.height <= 5_000_000, 'Basis zu gross');
+    assert(detail.width > 0 && detail.width * detail.height <= 5_000_000, 'Detail fehlt oder zu gross');
+    assert(detail.getBoundingClientRect().width >= container.clientWidth - 24, 'Detail deckt den Ausschnitt nicht');
+  });
+});
+
+test('createViewer: Drehen und Löschen im Modell wirken auf die Anzeige', async () => {
+  await withViewer(await makeTextPdf(2), async ({ viewer, store, container }) => {
+    viewer.setScale(1);
+    const [w, h] = size(sections(container)[0]);
+    store.dispatch({ type: 'rotatePage', pageId: 'p1', by: 90 });
+    assertClose(size(sections(container)[0]), [h, w]);
+    assertClose([viewer.transformFor('p1').width, viewer.transformFor('p1').height], [h, w]);
+    store.dispatch({ type: 'movePage', pageId: 'p2', toIndex: 0 });
+    assertEqual(sections(container).map((p) => p.dataset.pageId), ['p2', 'p1']);
+    store.dispatch({ type: 'removePage', pageId: 'p2' });
+    assertEqual(sections(container).map((p) => p.dataset.pageId), ['p1']);
+    assertEqual(viewer.pageElement('p2'), null);
+  });
+});
