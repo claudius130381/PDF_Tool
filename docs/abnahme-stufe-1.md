@@ -1,21 +1,25 @@
 # Abnahme Stufe 1
 
-Stand: 02.01.2027. Stufe 1 ist fertig gebaut und automatisch geprüft. Was nur an echten Geräten und in anderen Programmen zu sehen ist, steht unten als Liste zum Abhaken.
+Stand: 01.01.2027. Stufe 1 ist fertig gebaut und automatisch geprüft. Was nur an echten Geräten und in anderen Programmen zu sehen ist, steht unten als Liste zum Abhaken.
 
 ## 1. Was automatisch geprüft wurde
 
-Alles in diesem Abschnitt lief in Google Chrome auf dem Mac, nicht in Safari und nicht auf einem iPhone.
+Alles in diesem Abschnitt lief in Google Chrome auf dem Mac.
+
+**Nicht geprüft:** Safari, iPhone, iPad, Vorschau, PDFgear und Adobe Reader. In keinem dieser Programme wurde eine hier gespeicherte Datei geöffnet, und auf keinem dieser Geräte lief der Durchlauf. Dafür sind die Listen in den Abschnitten 2 und 3.
 
 | Prüfung | Ergebnis |
 |---|---|
-| Alle Tests | 578 bestanden, dreimal hintereinander |
+| Alle Tests | 578 bestanden, auch in den drei Läufen davor |
 | Offline starten, ausfüllen, speichern, neue Version erhalten | 19 von 19 Punkten bestanden |
 | Ein Dokument durch alle Werkzeuge, Fenster 1000 × 1700, mit der Maus | bestanden |
 | Dasselbe in Telefongrösse 390 × 844, mit nachgestelltem Finger | bestanden |
 
-Vorher war kein einziger von fünf Läufen fehlerfrei: Chrome hielt das Testfenster zeitweise für verdeckt und zeichnete nicht weiter. Seit Chrome mit zwei zusätzlichen Einstellungen startet, trat das nicht mehr auf. Zwei Fehler aus der ersten Prüfung sind ebenfalls behoben: Die erste Seite ist auch bei gemischtem Hoch- und Querformat ganz zu sehen, und alle Anmerkungen tragen den Autor „PDF-Werk“.
+Zuvor war keiner von fünf Läufen aller Tests fehlerfrei: Vier blieben stehen, einer endete mit drei Fehlern. Bei einem Stillstand wurde nachgemessen: Chrome hielt das Testfenster für verdeckt und zeichnete nicht weiter. Wahrscheinlich war das auch bei den anderen Läufen die Ursache, belegt ist es nicht. Seit Chrome mit zwei zusätzlichen Einstellungen startet, trat es nicht mehr auf.
 
-**Der Durchlauf:** Formular öffnen, alle Felder ausfüllen, Datum mit „Heute“, unterschreiben, Text, Häkchen, Leuchtstift, Bemerkung, Pfeil, Rechteck, Oval und Freihand setzen, vier Schritte zurück und wieder vor. Dann eine Wolke mit Beschriftung, ein Foto auf der Seite, vier Fotos als Fotoseite, ein zweites PDF anhängen, eine Seite drehen, Seiten umsortieren und auf der gedrehten und der angehängten Seite weiterarbeiten. Danach wurde die App geschlossen, neu gestartet und der Arbeitsstand wiederhergestellt. Erst dann wurde gespeichert, einmal ohne und einmal mit „Endgültig einbetten“.
+Zwei Fehler der App aus der ersten Prüfung sind behoben: Die erste Seite ist auch bei gemischtem Hoch- und Querformat ganz zu sehen, und alle Anmerkungen tragen den Autor „PDF-Werk“.
+
+**Der Durchlauf:** Formular öffnen, alle Felder ausfüllen, Datum mit „Heute“, unterschreiben, Text, Häkchen, Leuchtstift, Bemerkung, Linie, Pfeil, Rechteck, Oval und Freihand setzen, vier Schritte zurück und wieder vor. Dann eine Wolke mit Beschriftung, ein Foto auf der Seite, vier Fotos als Fotoseite, ein zweites PDF anhängen, eine Seite drehen, Seiten umsortieren und auf der gedrehten und der angehängten Seite weiterarbeiten, dort auch mit Unterstreichen und Durchstreichen. Danach wurde die App geschlossen, neu gestartet und der Arbeitsstand wiederhergestellt. Erst dann wurde gespeichert, einmal ohne und einmal mit „Endgültig einbetten“.
 
 **Die beiden gespeicherten Dateien:**
 
@@ -85,6 +89,10 @@ Bereitlegen: ein PDF-Formular, ein eingescanntes PDF, einen grossen Plan, ein zw
 - [ ] **Dunkelmodus.** Am iPhone einschalten. → Leisten dunkel, Seiten weiss, alles lesbar.
 - [ ] **Querformat.** iPhone drehen. → Nichts liegt unter der Kamera-Aussparung, alle Knöpfe sind erreichbar.
 
+**iPad** (falls vorhanden)
+
+- [ ] **Kurz durchspielen.** App auf dem iPad öffnen, ein Formular ausfüllen, mit Finger oder Apple Pencil unterschreiben, speichern, einmal hoch und einmal quer. → Alle Knöpfe sind erreichbar, die Linie folgt dem Stift, die Seite scrollt beim Zeichnen nicht.
+
 ## 3. Bitte am Mac prüfen
 
 Ein Dokument mit allen Werkzeugen bearbeiten und zweimal speichern: einmal ohne und einmal mit „Endgültig einbetten“. Beide Dateien in Vorschau und in PDFgear öffnen, wenn vorhanden auch in Adobe Reader.
@@ -108,6 +116,7 @@ Hilfreich wären auch einige echte Formulare und Pläne. Bisher wurde nur mit se
 - Markierungen aus einer früher gespeicherten Datei sind sichtbar, aber in der App nicht mehr änderbar. Formularwerte bleiben änderbar, ausser sie wurden eingebettet.
 - Sehr grosse PDFs können auf dem iPhone langsam sein.
 - Ist die App in zwei Tabs offen, sichert nur der erste den Arbeitsstand.
+- **Safari kann gespeicherte Daten löschen,** wenn man die App länger nicht benutzt, im Browser schon nach etwa sieben Tagen. Dann sind der nicht gespeicherte Arbeitsstand und die gemerkte Unterschrift ohne Meldung weg. Darum vor einer längeren Pause immer speichern und die App vom Home-Bildschirm aus benutzen. Gespeicherte PDFs sind nicht betroffen.
 
 **Formulare**
 
