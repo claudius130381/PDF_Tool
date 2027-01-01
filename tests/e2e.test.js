@@ -197,6 +197,9 @@ async function play(a) {
     a.write($('.note-bubble textarea'), NOTE);
     $('.note-bubble .primary').click();
   });
+  a.tool('line');
+  a.option('Blau');
+  await put('line', p1, 'Line', drag(p1, [400, 290], [520, 260]));
   a.tool('arrow');
   a.option('Blau');
   await put('arrow', p1, 'Line', drag(p1, [60, 210], [200, 160]));
