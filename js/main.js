@@ -14,7 +14,10 @@ const fileInput = $('#file');
 let current = null;
 let openRequest = 0; // nur die zuletzt gewählte Datei wird angezeigt
 
-function showMessage(text) {
+// notice: eine Mitteilung statt eines Fehlers.
+function showMessage(text, { notice = false } = {}) {
+  $('#message').classList.toggle('notice', notice);
+  $('#message').setAttribute('role', notice ? 'status' : 'alert');
   $('#message-text').textContent = text;
   $('#message').hidden = !text;
 }
@@ -26,7 +29,7 @@ const toolbar = createToolbar($('#tools'), {
 });
 const attachHistory = bindHistory({ undo: $('#undo'), redo: $('#redo') });
 const saveSheet = createSaveSheet($('#save-sheet'), {
-  onDone: (warnings) => showMessage(warnings.join(' ')),
+  onDone: (texts) => showMessage(texts.join(' '), { notice: true }),
   onError: (error) => {
     console.warn(error);
     showMessage(MSG.SAVE_FAILED);

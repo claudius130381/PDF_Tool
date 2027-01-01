@@ -1,14 +1,21 @@
 // Speichern: Ablauf und das Blatt mit Dateiname und „Endgültig einbetten“.
+//
+// Speichern-Dialog und Teilen brauchen einen frischen Klick, der während eines
+// langen Exports verfällt. Deshalb wird exportiert, sobald das Blatt offen ist,
+// und der Klick auf „Speichern“ legt nur noch die fertigen Bytes ab.
 import { exportPdf } from './export/index.js';
 import { outputName, saveBytes } from './save.js';
+import { MSG } from './messages.js';
 
-// Liefert { result, warnings }. Nur wenn die Datei wirklich abgelegt wurde,
-// gilt der exportierte Stand als gespeichert. Fehler werden weitergereicht.
-// wanted() sagt nach dem Export, ob noch gespeichert werden soll.
-export async function performSave(store, { flatten = false, wanted = () => true } = {}, io = { exportPdf, saveBytes }) {
-  const state = store.get();
-  const { bytes, warnings } = await io.exportPdf(state, { flatten });
-  if (!wanted()) return { result: 'cancelled', warnings: [] };
+const IO = { exportPdf, saveBytes };
+
+// prepared: { state, flatten, bytes, warnings }. Ruft saveBytes noch im selben
+// Aufruf, ohne vorheriges await. Liefert { result, warnings }; result ist
+// zusätzlich 'stale', wenn sich das Dokument seit dem Export geändert hat.
+// Nur wenn die Datei wirklich abgelegt wurde, gilt der Stand als gespeichert.
+export async function performSave(store, prepared, io = IO) {
+  const { state, bytes, warnings } = prepared;
+  if (store.get() !== state) return { result: 'stale', warnings: [] };
   const result = await io.saveBytes(bytes, outputName(state.docs.d1.name));
   if (result === 'cancelled') return { result, warnings: [] };
   // Was während des Speicherns geändert wurde, steht nicht in der Datei.
@@ -16,49 +23,115 @@ export async function performSave(store, { flatten = false, wanted = () => true 
   return { result, warnings };
 }
 
-// dialog: das <dialog> aus index.html. onDone(warnings) und onError(error)
-// werden nach dem Schliessen gerufen.
-export function createSaveSheet(dialog, { onDone, onError }) {
+// dialog: das <dialog> aus index.html. onDone(texts) nach dem Speichern mit den
+// anzusagenden Meldungen, onError(error) nach dem Schliessen.
+export function createSaveSheet(dialog, { onDone, onError }, io = IO) {
   const part = (selector) => dialog.querySelector(selector);
   const confirm = part('#save-confirm');
   const flatten = part('#flatten');
+  const status = part('#save-status');
   let store = null;
-  let attempt = 0; // zählt die Öffnungen des Blatts
+  let unsubscribe = () => {};
+  let opening = 0; // zählt die Öffnungen des Blatts
+  let job = 0; // nur der jüngste Export gilt
+  let prepared = null;
+  let busy = false;
 
-  part('#save-cancel').addEventListener('click', () => dialog.close());
+  function show(text, ready) {
+    status.textContent = text;
+    confirm.disabled = !ready;
+    flatten.disabled = busy;
+  }
+
+  // Alles vergessen, was zum offenen Blatt gehört.
+  function release() {
+    unsubscribe();
+    unsubscribe = () => {};
+    job += 1;
+    prepared = null;
+  }
+
+  function dismiss() {
+    release();
+    dialog.close();
+  }
+
+  async function prepare() {
+    job += 1;
+    const mine = job;
+    const state = store.get();
+    const options = { flatten: flatten.checked };
+    prepared = null;
+    show(MSG.PREPARING, false);
+    try {
+      const { bytes, warnings } = await io.exportPdf(state, options);
+      if (mine !== job) return;
+      prepared = { state, ...options, bytes, warnings };
+      show('', true);
+      if (dialog.ownerDocument.activeElement === dialog) confirm.focus();
+    } catch (error) {
+      if (mine !== job) return;
+      dismiss();
+      onError(error);
+    }
+  }
 
   confirm.addEventListener('click', async () => {
+    if (!prepared || prepared.state !== store.get() || prepared.flatten !== flatten.checked) {
+      prepare();
+      return;
+    }
     const saving = store;
-    const mine = attempt;
-    // Abbrechen oder Escape während des Exports.
-    const wanted = () => dialog.open && mine === attempt;
-    confirm.disabled = true;
+    const mine = opening;
+    const name = outputName(prepared.state.docs.d1.name);
+    const pending = performSave(saving, prepared, io); // sofort, noch im Klick
+    busy = true;
+    show('', false);
     try {
-      const { result, warnings } = await performSave(saving, { flatten: flatten.checked, wanted });
+      const { result, warnings } = await pending;
       if (store !== saving) return; // inzwischen wurde ein anderes PDF geöffnet
-      if (mine === attempt) dialog.close();
-      if (result !== 'cancelled') onDone(warnings);
+      if (mine === opening) dismiss();
+      if (result === 'cancelled' || result === 'stale') return;
+      onDone(result === 'downloaded' ? [`${MSG.DOWNLOADED}${name}`, ...warnings] : warnings);
     } catch (error) {
       if (store !== saving) return;
-      if (mine === attempt) dialog.close();
+      // Verweigert: Blatt und Bytes bleiben, der nächste Klick zählt neu.
+      if (error.code === 'REFUSED') {
+        if (mine === opening && prepared) show(MSG.TAP_AGAIN, true);
+        return;
+      }
+      if (mine === opening) dismiss();
       onError(error);
     } finally {
-      if (mine === attempt) confirm.disabled = false;
+      busy = false;
+      flatten.disabled = false;
     }
   });
 
+  flatten.addEventListener('change', prepare);
+  part('#save-cancel').addEventListener('click', dismiss);
+  // Auch Escape. Das Ereignis kommt verzögert: das Blatt kann wieder offen sein.
+  dialog.addEventListener('close', () => { if (!dialog.open) release(); });
+
   return {
     open(next) {
+      release();
       store = next;
-      attempt += 1;
-      confirm.disabled = false;
+      opening += 1;
+      busy = false;
       flatten.checked = false;
       part('#save-name').textContent = outputName(store.get().docs.d1.name);
       dialog.showModal();
+      dialog.focus(); // sonst bekäme der Schalter den Fokusrahmen
+      // markSaved nach dem Speichern darf keinen neuen Export auslösen.
+      unsubscribe = store.subscribe((state) => {
+        if (!busy && state !== prepared?.state) prepare();
+      });
+      prepare();
     },
     close() {
       store = null;
-      dialog.close();
+      dismiss();
     },
   };
 }

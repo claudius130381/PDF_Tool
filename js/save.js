@@ -27,8 +27,12 @@ const browser = () => ({
 });
 
 const aborted = (error) => error.name === 'AbortError';
-// Der Browser verlangt einen frischen Klick; der ist nach langem Export verfallen.
-const refused = (error) => error.name === 'NotAllowedError' || error.name === 'SecurityError';
+// Dialog und Teilen verlangen einen frischen Klick. Verweigert der Browser,
+// wird nicht heimlich heruntergeladen: der Aufrufer lässt nochmals tippen.
+function rethrow(error) {
+  if (error.name !== 'NotAllowedError' && error.name !== 'SecurityError') throw error;
+  throw Object.assign(new Error(`REFUSED: ${error.message}`, { cause: error }), { code: 'REFUSED' });
+}
 
 async function write(handle, bytes) {
   const writable = await handle.createWritable();
@@ -42,10 +46,11 @@ async function write(handle, bytes) {
 }
 
 // Liefert 'saved' | 'shared' | 'downloaded' | 'cancelled'.
+// Wirft mit code 'REFUSED', wenn Dialog oder Teilen verweigert werden.
 // env nur für Tests: die Fähigkeiten des Browsers.
 export async function saveBytes(bytes, name, env = browser()) {
   if (env.showSaveFilePicker) {
-    let handle = null;
+    let handle;
     try {
       handle = await env.showSaveFilePicker({
         suggestedName: name,
@@ -53,12 +58,10 @@ export async function saveBytes(bytes, name, env = browser()) {
       });
     } catch (error) {
       if (aborted(error)) return 'cancelled';
-      if (!refused(error)) throw error;
+      rethrow(error);
     }
-    if (handle) {
-      await write(handle, bytes);
-      return 'saved';
-    }
+    await write(handle, bytes);
+    return 'saved';
   }
   const file = new File([bytes], name, { type: PDF });
   if (env.share && env.canShare?.({ files: [file] })) {
@@ -67,7 +70,7 @@ export async function saveBytes(bytes, name, env = browser()) {
       return 'shared';
     } catch (error) {
       if (aborted(error)) return 'cancelled';
-      if (!refused(error)) throw error;
+      rethrow(error);
     }
   }
   env.download(file, name);

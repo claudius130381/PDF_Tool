@@ -40,16 +40,17 @@
     <p class="hint">Alles bleibt auf diesem Gerät.</p>
   </section>
   <main id="viewer" hidden></main>
-  <dialog id="save-sheet" aria-labelledby="save-title">
+  <dialog id="save-sheet" aria-labelledby="save-title" tabindex="-1">
     <h2 id="save-title">Speichern</h2>
     <p id="save-name"></p>
     <label class="switch">
       <span>Endgültig einbetten<small>Markierungen sind danach nicht mehr änderbar.</small></span>
       <input type="checkbox" role="switch" id="flatten">
     </label>
+    <p id="save-status" role="status"></p>
     <div class="actions">
       <button type="button" id="save-cancel">Abbrechen</button>
-      <button type="button" id="save-confirm" class="primary" autofocus>Speichern</button>
+      <button type="button" id="save-confirm" class="primary">Speichern</button>
     </div>
   </dialog>
   <script type="module" src="js/main.js"></script>

@@ -1,4 +1,4 @@
-import { test, assert, assertEqual, assertThrows } from './runner.js';
+import { test, assertEqual, assertThrows } from './runner.js';
 import { outputName, saveBytes } from '../js/save.js';
 
 test('Name', () => { assertEqual(outputName('Plan.pdf'), 'Plan-bearbeitet.pdf'); assertEqual(outputName('Plan.PDF'), 'Plan-bearbeitet.pdf');
@@ -77,13 +77,58 @@ test('Ohne beides: Download', async () => {
   assertEqual((await run())[0], 'downloaded');
 });
 
-// Nach langem Export gilt der Klick nicht mehr als Benutzeraktion.
-test('Dialog oder Teilen verweigert: Download', async () => {
-  const [result, log] = await run({ picker: 'NotAllowedError', share: 'NotAllowedError' });
-  assertEqual(result, 'downloaded');
-  assertEqual(log.map(([step]) => step), ['picker', 'share', 'download']);
+// Verweigert der Browser (Klick verfallen), wird nichts heimlich heruntergeladen.
+for (const [what, options, steps] of [
+  ['Speichern-Dialog', { picker: 'NotAllowedError', share: 'ok' }, ['picker']],
+  ['Speichern-Dialog (SecurityError)', { picker: 'SecurityError' }, ['picker']],
+  ['Teilen', { share: 'NotAllowedError' }, ['share']],
+]) {
+  test(`${what} verweigert: Fehler REFUSED, kein Download`, async () => {
+    const { env, log } = fake(options);
+    await assertThrows(() => saveBytes(bytes, 'a.pdf', env), 'REFUSED');
+    assertEqual(log.map(([step]) => step), steps);
+  });
+}
+
+// Setzt Eigenschaften des Browsers für die Dauer von fn.
+async function withBrowser(stubs, fn) {
+  const saved = stubs.map(([target, name]) => [target, name, Object.getOwnPropertyDescriptor(target, name)]);
+  for (const [target, name, value] of stubs) {
+    Object.defineProperty(target, name, { value, configurable: true, writable: true });
+  }
+  try {
+    return await fn();
+  } finally {
+    for (const [target, name, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(target, name, descriptor);
+      else delete target[name];
+    }
+  }
+}
+
+test('Ohne env: Download mit Dateinamen und lesbarer blob:-URL', async () => {
+  const clicks = [];
+  function click() {
+    clicks.push({ name: this.download, href: this.href, content: fetch(this.href).then((r) => r.arrayBuffer()) });
+  }
+  const result = await withBrowser([
+    [window, 'showSaveFilePicker', undefined],
+    [navigator, 'canShare', undefined],
+    [HTMLAnchorElement.prototype, 'click', click],
+  ], () => saveBytes(bytes, 'a.pdf'));
+  assertEqual([result, clicks.length, clicks[0].name, clicks[0].href.startsWith('blob:')],
+    ['downloaded', 1, 'a.pdf', true]);
+  assertEqual([...new Uint8Array(await clicks[0].content)], [...bytes]);
+  // Der Browser liest erst nach dem Klick: die URL darf noch nicht weg sein.
+  assertEqual((await (await fetch(clicks[0].href)).arrayBuffer()).byteLength, 4);
 });
 
-test('Ohne Angabe gelten die Fähigkeiten des Browsers', () => {
-  assert(saveBytes.length === 2, 'Aufruf mit (bytes, name)');
+test('Ohne env: Teilen über navigator.share', async () => {
+  const shared = [];
+  const result = await withBrowser([
+    [window, 'showSaveFilePicker', undefined],
+    [navigator, 'canShare', () => true],
+    [navigator, 'share', async ({ files: [file] }) => shared.push(file.name)],
+  ], () => saveBytes(bytes, 'a.pdf'));
+  assertEqual([result, shared], ['shared', ['a.pdf']]);
 });

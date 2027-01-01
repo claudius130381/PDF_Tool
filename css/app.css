@@ -248,6 +248,12 @@ button svg {
   color: var(--error-text);
 }
 
+#message.notice {
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
 #message-close {
   font-weight: 600;
 }
@@ -367,11 +373,22 @@ dialog h2 {
   translate: 20px 0;
 }
 
+dialog:focus-visible {
+  outline: none;
+}
+
+#save-status {
+  min-height: 1.4em;
+  margin: 10px 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 .actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 16px;
 }
 
 .actions button {
