@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – PDF-Werkzeug</title>
+</head>
+<body>
+  <h1 id="summary">läuft …</h1>
+  <ul id="failures"></ul>
+  <script type="module">
+    import { run, fail } from './runner.js';
+    import { TESTS } from './manifest.js';
+
+    const only = new URLSearchParams(location.search).get('only');
+    for (const name of only ? [only] : TESTS) {
+      try {
+        await import(`./${name}.test.js`);
+      } catch (error) {
+        fail(`${name}.test.js`, error);
+      }
+    }
+    await run();
+  </script>
+</body>
+</html>

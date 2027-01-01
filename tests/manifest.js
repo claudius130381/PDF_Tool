@@ -1,0 +1,4 @@
+// Alle Testdateien: 'name' steht für tests/name.test.js. Neue Dateien hier anhängen.
+export const TESTS = [
+  'runner',
+];
