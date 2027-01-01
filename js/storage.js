@@ -160,7 +160,8 @@ export async function saveDraft(state) {
   }
 }
 
-// { state, savedAt } oder null. Wirft mit code 'DRAFT_DAMAGED'.
+// { state, savedAt, dropped } oder null; dropped: so viele Elemente waren unlesbar
+// und fehlen. Wirft mit code 'DRAFT_DAMAGED'.
 export async function loadDraft() {
   let keys;
   const values = await inStore('draft', 'readonly', (store) => {
@@ -170,7 +171,7 @@ export async function loadDraft() {
   const entries = new Map(keys.result.map((key, i) => [key, values[i]]));
   if (!entries.has(CURRENT)) return null;
   const record = entries.get(CURRENT);
-  return { state: unpackDraft(record, entries), savedAt: record.savedAt };
+  return { ...unpackDraft(record, entries), savedAt: record.savedAt };
 }
 
 // Ohne die grossen Daten zu lesen: { name, savedAt, damaged } oder null.

@@ -24,20 +24,21 @@ const dateTime = new Intl.DateTimeFormat('de-CH', {
 const isInvalid = ({ code, cause }) => (code === 'NOT_PDF' && cause?.name === 'InvalidPDFException')
   || (code === 'UNSAVABLE' && cause?.name !== 'RangeError');
 
-// { state, pdfs: Map docId -> Ergebnis von openPdf }. Fotoseiten werden aus den
+// { state, pdfs: Map docId -> Ergebnis von openPdf, dropped } (dropped wie bei
+// loadDraft). Fotoseiten werden aus den
 // vollen Fotos angezeigt: ihre kleinere Bildschirmfassung ist nicht gesichert.
 // Wirft mit code 'DRAFT_DAMAGED', wenn ein neuer Versuch sicher nichts nützt.
 export async function openDraft() {
   const draft = await loadDraft();
   if (!draft) throw damaged('verschwunden');
-  const { state } = draft;
+  const { state, dropped } = draft;
   const pdfs = new Map();
   try {
     for (const [docId, { bytes }] of Object.entries(state.docs)) {
       pdfs.set(docId, await openPdf(bytes, { keepSource: docId === 'd1' }));
     }
     if (state.pages.some(({ docId, srcIndex }) => !(srcIndex < pdfs.get(docId).pageCount))) throw damaged('Seite fehlt');
-    return { state, pdfs };
+    return { state, pdfs, dropped };
   } catch (error) {
     for (const { pdf } of pdfs.values()) pdf.destroy();
     throw isInvalid(error) ? damaged(error) : error;

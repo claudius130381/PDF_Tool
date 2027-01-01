@@ -97,7 +97,9 @@ const isPhoto = shape({ mime: string, width: number, height: number });
 const isInk = shape({ strokes: list(list(point)), color, pen: number, width: number, height: number });
 const isImage = (image) => (image.bytes ? isPhoto : isInk)(image);
 
-// blobs: Map Schlüssel -> Uint8Array. Wirft mit code 'DRAFT_DAMAGED'.
+// blobs: Map Schlüssel -> Uint8Array. Liefert { state, dropped }: Elemente, die sich
+// so nicht anzeigen liessen, fallen einzeln weg, dropped zählt sie. Was für das
+// Ganze fehlt (PDF, Seiten), wirft mit code 'DRAFT_DAMAGED'.
 export function unpackDraft(record, blobs) {
   if (describeDraft(record).damaged) throw damaged('unbekanntes Format');
   const withBytes = ({ blob, ...rest }) => {
@@ -108,16 +110,27 @@ export function unpackDraft(record, blobs) {
     return { bytes, ...rest };
   };
   const unpack = (entries) => Object.fromEntries(Object.entries(entries).map(([id, entry]) => [id, withBytes(entry)]));
+  const usableImages = (entries) => Object.fromEntries(Object.entries(entries).flatMap(([id, entry]) => {
+    try {
+      const image = withBytes(entry);
+      return isImage(image) ? [[id, image]] : [];
+    } catch (error) {
+      console.warn(error);
+      return [];
+    }
+  }));
   try {
-    const { pages, elements, formValues } = record;
-    const state = { docs: unpack(record.docs), pages, elements, formValues, images: unpack(record.images), dirty: true };
-    const ids = new Set(pages.map(({ id }) => id));
-    const whole = state.docs.d1?.bytes && string(state.docs.d1.name) && pages.length > 0 && shape({})(formValues)
-      && pages.every(isPage) && elements.every(isElement) && Object.values(state.images).every(isImage)
-      && pages.every(({ docId }) => state.docs[docId]?.bytes)
-      && elements.every(({ pageId, imageId }) => ids.has(pageId) && (!imageId || state.images[imageId]));
+    const { pages, formValues } = record;
+    const docs = unpack(record.docs);
+    const images = usableImages(record.images);
+    const whole = docs.d1?.bytes && string(docs.d1.name) && pages.length > 0 && shape({})(formValues)
+      && pages.every(isPage) && pages.every(({ docId }) => docs[docId]?.bytes);
     if (!whole) throw damaged('unvollständig');
-    return state;
+    const ids = new Set(pages.map(({ id }) => id));
+    const elements = record.elements.filter((el) => (
+      isElement(el) && ids.has(el.pageId) && (!el.imageId || Object.hasOwn(images, el.imageId))));
+    const dropped = record.elements.length - elements.length;
+    return { state: { docs, pages, elements, formValues, images, dirty: true }, dropped };
   } catch (error) {
     throw error.code ? error : damaged(error);
   }

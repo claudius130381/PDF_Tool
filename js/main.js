@@ -220,22 +220,30 @@ function fieldsOf(opened) {
 }
 
 // Zeigt das Dokument anstelle des bisherigen, wenn der Benutzer einverstanden ist
-// und inzwischen nichts anderes gewählt hat.
+// und inzwischen nichts anderes gewählt hat. Liefert, ob es angezeigt wird.
 function replace(request, state, pdfs, fields, { restored = false } = {}) {
-  commitInput(); // eine offene Eingabe zählt als Änderung
-  const losing = current?.store.get().dirty || (!restored && drafts.offered());
+  let lost = false;
+  try {
+    commitInput(); // eine offene Eingabe zählt als Änderung
+  } catch (error) {
+    console.warn(error);
+    lost = true; // sie liess sich nicht übernehmen und ginge verloren
+  }
+  const losing = lost || current?.store.get().dirty || (!restored && drafts.offered());
   if (request !== openRequest || (losing && !window.confirm(MSG.DISCARD))) {
     for (const { pdf } of pdfs.values()) pdf.destroy();
-    return;
+    return false;
   }
   show(state, pdfs, fields, { restored });
+  return true;
 }
 
 async function restoreDraft() {
   openRequest += 1;
   const request = openRequest;
-  const { state, pdfs } = await openDraft();
-  replace(request, state, pdfs, await fieldsOf(pdfs.get('d1')), { restored: true });
+  const { state, pdfs, dropped } = await openDraft();
+  const shown = replace(request, state, pdfs, await fieldsOf(pdfs.get('d1')), { restored: true });
+  if (shown && dropped > 0) showMessage(MSG.DRAFT_DROPPED(dropped), { notice: true });
 }
 
 const drafts = createDrafts($('#draft'), {

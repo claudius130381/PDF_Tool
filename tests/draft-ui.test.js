@@ -461,6 +461,39 @@ draftTest('Scheitert der Aufbau der Ansicht: saubere Startseite, das Angebot ble
   await until2(async () => await draftInfo() === null, 'gelöscht');
 });
 
+draftTest('Ein unlesbares Element: der Rest wird wiederhergestellt, eine Meldung sagt es', async ({ start }) => {
+  const state = await draftState();
+  for (const [broken, message] of [[1, MSG.DRAFT_DROPPED(1)], [2, MSG.DRAFT_DROPPED(2)]]) {
+    const extra = Array.from({ length: broken }, (_, i) => ({ ...text, id: `x${i}`, type: 'neu' }));
+    await saveDraft({ ...state, elements: [...state.elements, ...extra] });
+    const a = await start();
+    await a.restore();
+    assertEqual([a.elements().length, a.message(), a.$('#message').getAttribute('role')], [1, message, 'status']);
+    a.remove();
+  }
+});
+
+for (const answer of [false, true]) {
+  draftTest(`Die offene Eingabe lässt sich nicht übernehmen: Rückfrage vor dem anderen PDF, Antwort ${answer}`, async ({ open }) => {
+    const a = await open(await makeTextPdf(1));
+    const { prototype } = a.win.Worker;
+    const { terminate } = prototype;
+    let closed = 0;
+    prototype.terminate = function count() { closed += 1; return terminate.call(this); };
+    const asked = [];
+    a.win.confirm = (question) => { asked.push(question); return answer; };
+    a.tool('text');
+    a.hand.tap(a.at(100, 600));
+    Object.defineProperty(a.$('.text-editor'), 'value', { get() { throw new Error('Test'); } });
+    await chooseFile(a, pdfFile(await makeTextPdf(2), 'neu.pdf'));
+    // Genau eines wird geschlossen: das abgelehnte neue oder das alte.
+    await until(() => asked.length === 1 && closed > 0, 'Rückfrage');
+    await wait(200);
+    assertEqual([asked, closed, a.message(), a.$('#filename').textContent, a.all('#viewer .page').length],
+      [[MSG.DISCARD], 1, '', ...(answer ? ['neu.pdf', 2] : ['a.pdf', 1])]);
+  });
+}
+
 draftTest('Vorübergehender Fehler beim Lesen des PDFs: „Wiederherstellen“ bleibt und gelingt dann', async ({ start }) => {
   await saveDraft(await draftState());
   const a = await start();
