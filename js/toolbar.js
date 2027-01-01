@@ -43,7 +43,9 @@ const CLOUD_OPTIONS = [
   swatch('Blau', [0, 0.2, 0.7]),
   swatch('Grün', [0, 0.5, 0.2]),
   swatch('Schwarz', [0, 0, 0]),
-  ...[1, 2].map((width) => ({ key: 'width', value: width, label: `Stärke ${width} pt`, html: `${width} pt` })),
+  // Vielfache der Strichstärke, die sich nach dem Zoom richtet.
+  { key: 'width', value: 1, label: 'dünn', html: 'dünn' },
+  { key: 'width', value: 2, label: 'dick', html: 'dick' },
 ];
 
 const OPTIONS = {

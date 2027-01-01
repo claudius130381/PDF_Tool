@@ -3,7 +3,7 @@
 import { newId } from '../model.js';
 import { svg, cssColor } from '../svg.js';
 import {
-  cloudSvgPath, cloudBounds, cloudDistance, cloudSizes, labelInset, BUMP, STROKE,
+  cloudSvgPath, cloudBounds, cloudDistance, cloudSizes, labelOffset, BUMP, STROKE, LABEL_SIZE,
 } from '../cloudpath.js';
 import { layoutText, LINE_HEIGHT, BASELINE } from '../export/pdfops.js';
 import { labelElement } from '../export/elements.js';
@@ -12,38 +12,68 @@ import { drawText } from './text.js';
 const FINGER = 44; // px, Trefferfläche entlang des Rands und der Beschriftung
 const MOVED = { mouse: 4, touch: 8, pen: 4 }; // px, darunter ist es ein Antippen
 const MIN_SIZE = 20; // pt, kleiner ist keine Wolke
-const MIN_LABEL_EMS = 3; // mal Schriftgrösse: schmaler wird nicht umbrochen
+const WRAP_EMS = 20; // mal Schriftgrösse: so breit darf eine Beschriftung mindestens werden
+const MIN_FIELD_WIDTH = 140; // px
 const DOUBLE_TAP_MS = 400;
 const MIN_FONT_PX = 16; // darunter zoomt Safari beim Tippen in die Seite
 const FIELD_MARGIN = 4; // px, damit der Rand des Eingabefelds auf der Seite sichtbar bleibt
 const FIELD_BASELINE = 0.87; // Grundlinie im Eingabefeld, vom Browser gegeben
 
 const clamp = (value, max) => Math.max(0, Math.min(value, max));
-const textWidth = (text, size) => Math.max(...layoutText(text, size, Infinity).map((line) => line.width));
 
-// Umbruchbreite: die Wolke, wie man sie am Bildschirm sieht, ohne den Abstand
-// zu beiden Seiten. sideways: die Seite liegt um 90° oder 270° gedreht.
-function wrapWidth([x0, y0, x1, y1], sideways, bump, size) {
-  const across = sideways ? y1 - y0 : x1 - x0;
-  return Math.max(across - 2 * labelInset([x0, y0, x1, y1], bump, size), MIN_LABEL_EMS * size);
-}
+// --- Platz der Beschriftung ---
+// Gerechnet wird, wie man die Seite sieht; gespeichert im Benutzerraum.
 
-// Platz einer neuen Beschriftung: in der Wolke oben links, wie man sie am
-// Bildschirm sieht. Ist die Wolke zu klein, läuft der Text unten hinaus; auf der
-// Seite bleibt er immer.
-function labelSpot(transform, rect, bump, size, text) {
+// Der Text ab (x, y), umbrochen bei höchstens der Wolkenbreite oder WRAP_EMS
+// Schriftgrössen: { w, width, height }, w und width/height in pt bzw. Pixeln.
+function measure(transform, rect, size, text) {
   const { scale } = transform;
   const box = transform.rectToScreen(rect);
-  const inset = labelInset(rect, bump, size) * scale;
-  const w = wrapWidth(rect, transform.rotation % 180 !== 0, bump, size);
-  const lines = layoutText(text, size, w);
-  const written = Math.max(...lines.map((line) => line.width)) * scale;
-  const height = lines.length * size * LINE_HEIGHT * scale;
-  const [x, y] = transform.toPdf([
-    clamp(box.left + inset, transform.width - written),
-    clamp(box.top + inset, transform.height - height),
-  ]);
-  return { x, y, w };
+  const most = Math.min(Math.max(box.width / scale, WRAP_EMS * size), transform.width / scale);
+  const lines = layoutText(text, size, most);
+  // So breit wie die längste Zeile: bricht gleich um, und /Rect bleibt auf der Seite.
+  const w = Math.max(...lines.map((line) => line.width));
+  return { w, width: w * scale, height: lines.length * size * LINE_HEIGHT * scale };
+}
+
+const onPage = (transform, [x, y], { width, height }) => (
+  x >= -0.5 && y >= -0.5 && x + width <= transform.width + 0.5 && y + height <= transform.height + 0.5);
+
+// Neben der Wolke, frei von den Bögen: rechts oben, sonst links oben, rechts
+// unten, links unten; bei sehr breiter Wolke darüber oder darunter. Passt nichts,
+// steht der Text in der Wolke.
+function labelSpot(transform, rect, bump, size, text) {
+  const box = transform.rectToScreen(rect);
+  const off = labelOffset(rect, bump, size) * transform.scale;
+  const area = measure(transform, rect, size, text);
+  const [right, left] = [box.left + box.width + off, box.left - off - area.width];
+  const [top, bottom] = [box.top, box.top + box.height - area.height];
+  const along = clamp(box.left, transform.width - area.width);
+  const spot = [
+    [right, top], [left, top], [right, bottom], [left, bottom],
+    [along, box.top - off - area.height], [along, box.top + box.height + off],
+  ].find((corner) => onPage(transform, corner, area)) ?? [
+    clamp(box.left + off, transform.width - area.width),
+    clamp(box.top + off, transform.height - area.height),
+  ];
+  const [x, y] = transform.toPdf(spot);
+  return { x, y, w: area.w };
+}
+
+// Die Beschriftung von el, wenn die Wolke rect und der Text text wird: eine von
+// selbst gesetzte sucht ihren Platz neu, eine verschobene bleibt, solange sie auf
+// die Seite passt. shifted: wohin eine verschobene mit dem Rechteck wandert.
+function relabel(transform, el, rect, text, shifted = el.label) {
+  const { label } = el;
+  const bump = el.bump ?? BUMP;
+  const size = label.size ?? LABEL_SIZE;
+  const auto = () => ({ ...label, ...labelSpot(transform, rect, bump, size, text), text });
+  if (!label.text) return auto();
+  const spot = labelSpot(transform, el.rect, bump, size, label.text);
+  if (Math.hypot(spot.x - label.x, spot.y - label.y) < 0.5) return auto();
+  const area = measure(transform, rect, size, text);
+  const at = transform.toScreen([shifted.x, shifted.y]);
+  return onPage(transform, at, area) ? { ...shifted, w: area.w, text } : auto();
 }
 
 // --- Zeichner ---
@@ -134,14 +164,13 @@ export function createCloudTool({ viewer, store, overlay }) {
   let gesture = null;
   let toolTap = null; // letztes Antippen mit diesem Werkzeug: { id, time }
 
-  // Beim Vergrössern bricht die Beschriftung neu um.
+  // Beim Vergrössern sucht eine von selbst gesetzte Beschriftung ihren Platz neu.
   const corners = {
     of: CORNERS.of,
     move(el, index, point) {
       const patch = CORNERS.move(el, index, point);
-      if (el.label.w) {
-        const sideways = viewer.transformFor(el.pageId).rotation % 180 !== 0;
-        patch.label.w = wrapWidth(patch.rect, sideways, el.bump ?? BUMP, el.label.size);
+      if (el.label.text) {
+        patch.label = relabel(viewer.transformFor(el.pageId), el, patch.rect, el.label.text, patch.label);
       }
       return patch;
     },
@@ -163,14 +192,13 @@ export function createCloudTool({ viewer, store, overlay }) {
     if (!el || !transform) return;
     hideLabel(pageId, id, true);
     const { label } = el;
-    // Eine neue Beschriftung sucht sich den Platz passend zum Getippten.
-    const at = label.text ? label : labelSpot(transform, el.rect, el.bump ?? BUMP, label.size, field.value);
+    const at = relabel(transform, el, el.rect, field.value);
     const [x, y] = transform.toScreen([at.x, at.y]);
     const size = label.size * transform.scale;
     const enlarge = Math.max(1, MIN_FONT_PX / size);
-    // So breit wie der Umbruch, damit das Feld gleich umbricht wie das Ergebnis.
-    const wrap = at.w ?? textWidth(field.value, label.size) + label.size;
-    const width = Math.min(wrap * transform.scale * enlarge + 1, transform.width - 2 * FIELD_MARGIN);
+    // Mit dem Text breiter, bis er wie im Ergebnis umbricht.
+    const written = (at.w + label.size) * transform.scale * enlarge;
+    const width = Math.min(Math.max(written, MIN_FIELD_WIDTH), transform.width - 2 * FIELD_MARGIN);
     Object.assign(field.style, {
       width: `${width}px`,
       fontSize: `${size * enlarge}px`,
@@ -180,7 +208,10 @@ export function createCloudTool({ viewer, store, overlay }) {
     });
     const height = field.scrollHeight;
     field.style.height = `${height}px`;
-    field.style.left = `${clamp(x, transform.width - FIELD_MARGIN - width)}px`;
+    // Links neben der Wolke wächst das Feld von ihr weg.
+    const leftward = x < transform.rectToScreen(el.rect).left;
+    const left = leftward ? x + at.w * transform.scale - width : x;
+    field.style.left = `${clamp(left, transform.width - FIELD_MARGIN - width)}px`;
     field.style.top = `${clamp(y + (BASELINE - FIELD_BASELINE) * size, transform.height - height)}px`;
   }
 
@@ -218,8 +249,8 @@ export function createCloudTool({ viewer, store, overlay }) {
     const el = elementById(id);
     const transform = viewer.transformFor(pageId);
     if (!el || !transform || el.label.text === text) return;
-    const at = el.label.text ? {} : labelSpot(transform, el.rect, el.bump ?? BUMP, el.label.size, text);
-    store.dispatch({ type: 'updateElement', id, patch: { label: { ...el.label, ...at, text } }, coalesceKey: key });
+    const label = relabel(transform, el, el.rect, text);
+    store.dispatch({ type: 'updateElement', id, patch: { label }, coalesceKey: key });
   }
 
   overlay.registerDrawer('cloud', drawCloud, {

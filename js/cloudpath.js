@@ -79,9 +79,9 @@ export function cloudSvgPath(rect, bump, transform) {
 
 const reach = (rect, bump) => Math.max(...cloudArcs(rect, bump).map((arc) => arc.r));
 
-// So weit von den Kanten beginnt die Beschriftung: der grösste Bogen und ein
+// So weit vom Rechteck steht die Beschriftung: der grösste Bogen und ein
 // Viertel der Schriftgrösse.
-export const labelInset = (rect, bump, size) => reach(rect, bump) + size / 4;
+export const labelOffset = (rect, bump, size) => reach(rect, bump) + size / 4;
 
 // Abstand eines Punkts vom Rand, exakt je Halbkreis. Den Pfad abzutasten
 // (getPointAtLength) dauert bei grossen Wolken Sekunden.
