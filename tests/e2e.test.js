@@ -56,6 +56,17 @@ function driver(app, pointerType) {
     elements: () => all('.overlay .element'),
     ids: () => a.elements().map((el) => el.dataset.id),
     drawn: () => a.elements().map((el) => [el.closest('.page').dataset.pageId, el.dataset.id, el.querySelectorAll('*').length]),
+    // Farben und Lage (in Promille der Seite) aller Elemente.
+    colours: () => a.elements().map((el) => [...el.querySelectorAll('*')].map((node) => {
+      const { fill, stroke } = win.getComputedStyle(node);
+      return `${fill} ${stroke}`;
+    })),
+    places: () => a.elements().flatMap((el) => {
+      const page = el.closest('.page').getBoundingClientRect();
+      const box = el.querySelector('.bounds, .hit').getBoundingClientRect();
+      return [(box.left - page.left) / page.width, (box.top - page.top) / page.height, box.width / page.width, box.height / page.height]
+        .map((value) => value * 1000);
+    }),
     fields: (name) => all(`.formLayer [data-field="${name}"]`),
     transform(id) {
       const [box, rotation] = [a.boxes[id] ?? A4, a.turned[id] ?? 0];
@@ -282,6 +293,14 @@ async function play(a) {
   a.option('Grün');
   await a.show(b2);
   await put('appended', b2, 'Highlight', drag(b2, [73, 774], [160, 774]));
+  a.tool('underline');
+  a.option('Rot');
+  await a.show(b2);
+  await put('underline', b2, 'Underline', drag(b2, [73, 756], [160, 756]));
+  a.tool('strike');
+  a.option('Rot');
+  await a.show(b2);
+  await put('strike', b2, 'StrikeOut', drag(b2, [73, 738], [160, 738]));
   a.tool('hand');
   return { made, pages: { p1, p2, photos, b1, b2 } };
 }
@@ -573,6 +592,7 @@ for (const [device, size, pointerType] of [
       const { made, pages } = await play(a);
       const order = a.order();
       const drawn = a.drawn();
+      const [colours, places] = [a.colours(), a.places()];
       const { turned, boxes } = a;
       await stage('played', { device, app: a });
 
@@ -591,6 +611,8 @@ for (const [device, size, pointerType] of [
       await until(() => a.$('canvas.base')?.width > 0, 'wiederhergestellt');
       Object.assign(a, { turned, boxes });
       assertEqual([a.order(), a.drawn(), a.$('#filename').textContent], [order, drawn, 'Formular.pdf'], 'nach dem Neustart');
+      assertEqual(a.colours(), colours, 'Farben nach dem Neustart');
+      assertClose(a.places(), places, 0.5);
       assertEqual([a.fields('Name')[0].value, a.fields('Ort')[1].value, a.fields('Datum')[0].value, a.fields('Anrede')[1].checked],
         [VALUES.Name, VALUES.Ort, todayString(), true], 'Formular nach dem Neustart');
       await stage('restored', { device, app: a });
