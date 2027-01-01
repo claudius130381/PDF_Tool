@@ -1,0 +1,240 @@
+// Oberfläche: Module einzeln und die echte App in einem Rahmen (iframe).
+import { test, assert, assertEqual } from './runner.js';
+import { createState, createStore } from '../js/model.js';
+import { performSave } from '../js/savesheet.js';
+import { bindHistory, historyShortcut, warnWhenDirty } from '../js/history.js';
+import { createToolbar, TOOLS } from '../js/toolbar.js';
+import { MSG } from '../js/messages.js';
+import { makeTextPdf, makeOwnerProtectedPdf } from './fixtures.js';
+import { openPdf } from '../js/viewer.js';
+import { loadApp, chooseFile, until } from './app-driver.js';
+
+function dirtyStore() {
+  const store = createStore(createState(new Uint8Array(1), 'a.pdf', 2));
+  store.dispatch({ type: 'rotatePage', pageId: 'p1', by: 90 });
+  return store;
+}
+
+const exported = { bytes: new Uint8Array(1), warnings: ['Hinweis'] };
+
+for (const result of ['saved', 'shared', 'downloaded', 'cancelled']) {
+  test(`Speichern mit Ergebnis ${result}`, async () => {
+    const store = dirtyStore();
+    const calls = [];
+    const outcome = await performSave(store, { flatten: true }, {
+      exportPdf: async (state, options) => { calls.push(options); return exported; },
+      saveBytes: async (bytes, name) => { calls.push(name); return result; },
+    });
+    assertEqual(calls, [{ flatten: true }, 'a-bearbeitet.pdf']);
+    assertEqual(store.get().dirty, result === 'cancelled');
+    // Warnungen gibt es nur, wenn wirklich gespeichert wurde.
+    assertEqual(outcome, { result, warnings: result === 'cancelled' ? [] : ['Hinweis'] });
+  });
+}
+
+test('Fehler beim Export: Dokument bleibt ungespeichert', async () => {
+  const store = dirtyStore();
+  let caught = null;
+  await performSave(store, {}, { exportPdf: async () => { throw new Error('kaputt'); } })
+    .catch((error) => { caught = error.message; });
+  assertEqual([caught, store.get().dirty], ['kaputt', true]);
+});
+
+test('Änderung während des Speicherns bleibt ungespeichert', async () => {
+  const store = dirtyStore();
+  await performSave(store, {}, {
+    exportPdf: async () => exported,
+    saveBytes: async () => { store.dispatch({ type: 'rotatePage', pageId: 'p2', by: 90 }); return 'saved'; },
+  });
+  assertEqual(store.get().dirty, true);
+});
+
+test('Rückgängig und Wiederholen folgen dem Speicher', () => {
+  const undo = document.createElement('button');
+  const redo = document.createElement('button');
+  const attach = bindHistory({ undo, redo });
+  const store = createStore(createState(new Uint8Array(1), 'a.pdf', 1));
+  attach(store);
+  const state = () => [undo.disabled, redo.disabled];
+  assertEqual(state(), [true, true]);
+  store.dispatch({ type: 'rotatePage', pageId: 'p1', by: 90 });
+  assertEqual(state(), [false, true]);
+  undo.click();
+  assertEqual([...state(), store.get().pages[0].addRotation], [true, false, 0]);
+  redo.click();
+  assertEqual([...state(), store.get().pages[0].addRotation], [false, true, 90]);
+
+  const next = createStore(createState(new Uint8Array(1), 'b.pdf', 1));
+  attach(next);
+  assertEqual(state(), [true, true]);
+  store.dispatch({ type: 'rotatePage', pageId: 'p1', by: 90 });
+  assertEqual(state(), [true, true]); // der alte Speicher zählt nicht mehr
+});
+
+test('Tastenkürzel Cmd+Z und Umschalt+Cmd+Z', () => {
+  const store = createStore(createState(new Uint8Array(1), 'a.pdf', 1));
+  store.dispatch({ type: 'rotatePage', pageId: 'p1', by: 90 });
+  const press = (init, target = document.body) => {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+    target.addEventListener('keydown', (e) => historyShortcut(e, store), { once: true });
+    target.dispatchEvent(event);
+    return [event.defaultPrevented, store.get().pages[0].addRotation];
+  };
+  assertEqual(press({ key: 'z', metaKey: true }), [true, 0]);
+  assertEqual(press({ key: 'Z', metaKey: true, shiftKey: true }), [true, 90]);
+  assertEqual(press({ key: 'z' }), [false, 90]);
+  // In einem Eingabefeld gehört Cmd+Z dem Feld.
+  const input = document.body.appendChild(document.createElement('input'));
+  assertEqual(press({ key: 'z', metaKey: true }, input), [false, 90]);
+  input.remove();
+});
+
+test('Warnung beim Schliessen nur bei ungespeicherten Änderungen', () => {
+  const ask = (store) => {
+    const event = new Event('beforeunload', { cancelable: true });
+    warnWhenDirty(event, store);
+    return event.defaultPrevented;
+  };
+  assertEqual([ask(undefined), ask(createStore(createState(new Uint8Array(1), 'a.pdf', 1))), ask(dirtyStore())],
+    [false, false, true]);
+});
+
+test('Werkzeugleiste: Standard Hand, Klick wählt, setOptions vorhanden', () => {
+  const root = document.createElement('nav');
+  const chosen = [];
+  const toolbar = createToolbar(root, { onTool: (name) => chosen.push(name), onOption: () => {} });
+  const active = () => [...root.querySelectorAll('[aria-pressed="true"]')].map((b) => b.dataset.tool);
+  assertEqual(TOOLS.map((tool) => tool.name).join(), 'hand,text,mark,highlight,underline,strike,note,cloud,signature,photo,line,arrow,rect,ellipse,ink');
+  assertEqual(active(), ['hand']);
+  root.querySelector('[data-tool="cloud"]').click();
+  assertEqual([active(), chosen], [['cloud'], ['cloud']]);
+  toolbar.setActive('text');
+  toolbar.setOptions('text');
+  assertEqual([active(), chosen], [['text'], ['cloud']]);
+  for (const button of root.querySelectorAll('button')) {
+    assert(button.getAttribute('aria-label') && button.title && button.querySelector('svg'), button.dataset.tool);
+  }
+});
+
+// --- Die echte App ---
+
+const visible = (doc, selector) => [...doc.querySelectorAll(selector)]
+  .filter((el) => el.getClientRects().length > 0);
+
+async function openedApp(width, height, pages = 2) {
+  const app = await loadApp({ width, height });
+  await chooseFile(app, new File([await makeTextPdf(pages)], 'Plan.pdf', { type: 'application/pdf' }));
+  await until(() => !app.doc.querySelector('#topbar').hidden, 'geöffnet');
+  return app;
+}
+
+test('390 px: alle Knöpfe mindestens 44×44, Werkzeugleiste unten', async () => {
+  const app = await openedApp(390, 844);
+  const { doc, win } = app;
+  const buttons = visible(doc, '#topbar button, #tools button');
+  assert(buttons.length >= 20, `nur ${buttons.length} Knöpfe`);
+  for (const button of buttons) {
+    const { width, height } = button.getBoundingClientRect();
+    assert(width >= 44 && height >= 44, `${button.getAttribute('aria-label')}: ${width}×${height}`);
+    assert(button.getAttribute('aria-label') && button.title, `ohne Beschriftung: ${button.outerHTML}`);
+  }
+  const topbar = doc.querySelector('#topbar');
+  assert(topbar.scrollWidth <= 390 && doc.documentElement.scrollWidth <= 390, 'obere Leiste zu breit');
+  for (const button of visible(doc, '#topbar button')) {
+    assert(button.getBoundingClientRect().right <= 390, `ausserhalb: ${button.id}`);
+  }
+  const tools = doc.querySelector('#tools').getBoundingClientRect();
+  assertEqual(Math.round(tools.bottom), win.innerHeight);
+  const row = doc.querySelector('#tools .tool-row');
+  assert(row.scrollWidth > row.clientWidth, 'Werkzeuge nicht scrollbar');
+
+  doc.querySelector('#save').click();
+  for (const el of visible(doc, '#save-sheet button, #save-sheet label')) {
+    const { width, height } = el.getBoundingClientRect();
+    assert(width >= 44 && height >= 44, `Blatt: ${el.textContent.trim()} ${width}×${height}`);
+  }
+  app.remove();
+});
+
+test('1280 px: Werkzeugleiste oben unter der Titelleiste', async () => {
+  const app = await openedApp(1280, 800);
+  const box = (selector) => app.doc.querySelector(selector).getBoundingClientRect();
+  assertEqual(Math.round(box('#tools').top), Math.round(box('#topbar').bottom));
+  assert(box('#viewer').top >= box('#tools').bottom - 0.5, 'Anzeige unter der Leiste');
+  app.remove();
+});
+
+test('Öffnen, speichern, Ergebnis wieder öffnen', async () => {
+  const app = await openedApp(390, 844, 3);
+  const { doc, win } = app;
+  let saved = null;
+  let suggested = null;
+  win.showSaveFilePicker = async ({ suggestedName }) => {
+    suggested = suggestedName;
+    return { createWritable: async () => ({ write: async (data) => { saved = data; }, close: async () => {} }) };
+  };
+  doc.querySelector('#save').click();
+  const sheet = doc.querySelector('#save-sheet');
+  assertEqual([sheet.open, sheet.querySelector('#save-name').textContent, sheet.querySelector('#flatten').checked],
+    [true, 'Plan-bearbeitet.pdf', false]);
+  sheet.querySelector('#save-confirm').click();
+  await until(() => !sheet.open, 'Blatt zu');
+  assertEqual(suggested, 'Plan-bearbeitet.pdf');
+  assertEqual((await openPdf(new Uint8Array(saved))).pageCount, 3);
+
+  await chooseFile(app, new File([saved], suggested, { type: 'application/pdf' }));
+  await until(() => doc.querySelector('#filename').textContent === suggested, 'wieder geöffnet');
+  assertEqual(doc.querySelectorAll('.page').length, 3);
+  app.remove();
+});
+
+test('Speichern-Dialog abgebrochen: Blatt zu, keine Meldung', async () => {
+  const app = await openedApp(1280, 800);
+  const { doc, win } = app;
+  win.showSaveFilePicker = async () => { throw new win.DOMException('x', 'AbortError'); };
+  doc.querySelector('#save').click();
+  doc.querySelector('#save-confirm').click();
+  await until(() => !doc.querySelector('#save-sheet').open, 'Blatt zu');
+  assertEqual(doc.querySelector('#message').hidden, true);
+  app.remove();
+});
+
+test('Fehler beim Speichern: Meldung, Dokument bleibt offen', async () => {
+  const app = await openedApp(1280, 800);
+  const { doc, win } = app;
+  win.showSaveFilePicker = async () => { throw new win.Error('kaputt'); };
+  doc.querySelector('#save').click();
+  doc.querySelector('#save-confirm').click();
+  await until(() => !doc.querySelector('#message').hidden, 'Meldung');
+  assertEqual(doc.querySelector('#message-text').textContent, MSG.SAVE_FAILED);
+  assertEqual([doc.querySelector('#save-sheet').open, doc.querySelector('#viewer').hidden], [false, false]);
+  doc.querySelector('#message button').click();
+  assertEqual(doc.querySelector('#message').hidden, true);
+  app.remove();
+});
+
+test('Geschütztes PDF: Meldung, Startseite bleibt', async () => {
+  const app = await loadApp({ width: 390, height: 844 });
+  await chooseFile(app, new File([await makeOwnerProtectedPdf()], 'g.pdf'));
+  await until(() => !app.doc.querySelector('#message').hidden, 'Meldung');
+  assertEqual(app.doc.querySelector('#message-text').textContent, MSG.PROTECTED);
+  assertEqual([app.doc.querySelector('#start').hidden, app.doc.querySelector('#topbar').hidden], [false, true]);
+  app.remove();
+});
+
+test('Abbrechen während des Exports speichert nicht', async () => {
+  const app = await openedApp(1280, 800);
+  const { doc, win } = app;
+  let asked = 0;
+  win.showSaveFilePicker = async () => { asked += 1; throw new win.DOMException('x', 'AbortError'); };
+  doc.querySelector('#save').click();
+  doc.querySelector('#save-confirm').click();
+  doc.querySelector('#save-cancel').click(); // der Export läuft noch
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assertEqual([asked, doc.querySelector('#save-sheet').open], [0, false]);
+  // Danach lässt sich wieder speichern.
+  doc.querySelector('#save').click();
+  doc.querySelector('#save-confirm').click();
+  await until(() => asked === 1, 'Speichern-Dialog');
+  app.remove();
+});

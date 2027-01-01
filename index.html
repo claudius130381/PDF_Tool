@@ -3,26 +3,55 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
   <title>PDF-Werkzeug</title>
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
   <header id="topbar" hidden>
+    <div class="group file">
+      <button type="button" id="topbar-open" aria-label="Öffnen" title="Öffnen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18V6a1.5 1.5 0 0 1 1.500-1.500H9l2 2.500h8a1.5 1.5 0 0 1 1.5 1.500V10M3 18l2.800-7.200a1.2 1.2 0 0 1 1.100-.800H21a.8.800 0 0 1 .800 1.100L19.300 18a1.5 1.5 0 0 1-1.400 1H4a1 1 0 0 1-1-1z"/></svg><span class="label">Öffnen</span></button>
+      <button type="button" id="save" aria-label="Speichern" title="Speichern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.500v11M7.500 10.500L12 15l4.500-4.500M4 15.500V19a1.500 1.500 0 0 0 1.500 1.500h13A1.500 1.500 0 0 0 20 19v-3.500"/></svg><span class="label">Speichern</span></button>
+    </div>
+    <div class="group history">
+      <button type="button" id="undo" aria-label="Rückgängig" title="Rückgängig"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5L4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+      <button type="button" id="redo" aria-label="Wiederholen" title="Wiederholen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 5l4 4-4 4M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    </div>
     <span id="filename"></span>
-    <button type="button" id="zoom-out" aria-label="Verkleinern">−</button>
-    <output id="zoom-level"></output>
-    <button type="button" id="zoom-in" aria-label="Vergrössern">+</button>
-    <button type="button" id="zoom-fit">Breite</button>
+    <!-- Die Seitenübersicht folgt in einem späteren Schritt. -->
+    <button type="button" id="pages" aria-label="Seiten" title="Seiten" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="1.500"/><path d="M16 4.500A1.500 1.500 0 0 0 14.500 3h-9A1.500 1.500 0 0 0 4 4.500v11A1.500 1.500 0 0 0 5.500 17"/></svg><span class="label">Seiten</span></button>
+    <div class="group zoom">
+      <button type="button" id="zoom-out" aria-label="Verkleinern" title="Verkleinern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+      <output id="zoom-level"></output>
+      <button type="button" id="zoom-in" aria-label="Vergrössern" title="Vergrössern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+      <button type="button" id="zoom-fit" aria-label="An Breite anpassen" title="An Breite anpassen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"/></svg></button>
+    </div>
   </header>
-  <p id="message" role="alert" hidden></p>
+  <nav id="tools" hidden></nav>
+  <div id="message" role="alert" hidden>
+    <span id="message-text"></span>
+    <button type="button" id="message-close">OK</button>
+  </div>
   <section id="start">
     <h1>PDF-Werkzeug</h1>
+    <p>Ausfüllen, unterschreiben und kommentieren.</p>
     <button type="button" id="open">PDF öffnen</button>
     <input type="file" id="file" accept="application/pdf" hidden>
-    <p>Alles bleibt auf diesem Gerät.</p>
+    <p class="hint">Alles bleibt auf diesem Gerät.</p>
   </section>
   <main id="viewer" hidden></main>
-  <nav id="tools"></nav>
+  <dialog id="save-sheet" aria-labelledby="save-title">
+    <h2 id="save-title">Speichern</h2>
+    <p id="save-name"></p>
+    <label class="switch">
+      <span>Endgültig einbetten<small>Markierungen sind danach nicht mehr änderbar.</small></span>
+      <input type="checkbox" role="switch" id="flatten">
+    </label>
+    <div class="actions">
+      <button type="button" id="save-cancel">Abbrechen</button>
+      <button type="button" id="save-confirm" class="primary" autofocus>Speichern</button>
+    </div>
+  </dialog>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>App mit Fixture – PDF-Werkzeug (Entwicklung)</title>
+  <style>html, body { height: 100%; margin: 0; overflow: hidden; }</style>
+</head>
+<body>
+  <!-- Nur zur Entwicklung: tests/app.html?fixture=form|scan|plan|rotated|text[&save] öffnet die
+       echte App mit diesem Fixture, mit &save samt Speichern-Blatt. -->
+  <script type="module">
+    import { FIXTURES } from './fixtures.js';
+    import { loadApp, chooseFile, until } from './app-driver.js';
+
+    const params = new URLSearchParams(location.search);
+    const name = params.get('fixture');
+    const app = await loadApp({ width: '100%', height: '100%' });
+    if (name) {
+      await chooseFile(app, new File([await FIXTURES[name]()], `${name}.pdf`, { type: 'application/pdf' }));
+      await until(() => app.doc.querySelector('canvas.base')?.width > 0, 'gezeichnet');
+      if (params.has('save')) app.doc.querySelector('#save').click();
+    }
+    document.body.dataset.ready = 'true';
+  </script>
+</body>
+</html>

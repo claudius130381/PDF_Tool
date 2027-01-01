@@ -1,5 +1,6 @@
 // Anzeige: lädt PDFs mit pdf.js, zeichnet die sichtbaren Seiten und zoomt.
 import { getDocument, GlobalWorkerOptions } from '../vendor/pdfjs/pdf.min.mjs';
+import { PDFDocument } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { makeTransform } from './coords.js';
 import { planRender } from './renderplan.js';
 
@@ -14,13 +15,26 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const openError = (code, cause) => Object.assign(new Error(`${code}: PDF nicht lesbar`, { cause }), { code });
 
-// Wirft Fehler mit code 'NOT_PDF', 'PASSWORD' oder 'XFA'.
+// Auch PDFs, die pdf.js ohne Passwort anzeigt, können verschlüsselt sein
+// (Besitzer-Passwort); pdf-lib kann sie nicht richtig speichern. Was pdf-lib gar
+// nicht lesen kann, bleibt ansehbar und scheitert erst beim Speichern.
+async function isEncrypted(bytes) {
+  try {
+    return (await PDFDocument.load(bytes.slice(), { ignoreEncryption: true, updateMetadata: false })).isEncrypted;
+  } catch (error) {
+    console.warn(error);
+    return false;
+  }
+}
+
+// Wirft Fehler mit code 'NOT_PDF', 'PASSWORD', 'XFA' oder 'PROTECTED'.
 export async function openPdf(bytes) {
   // pdf.js übergibt den Puffer an den Worker, er wäre danach leer: Kopie geben.
   const task = getDocument({ data: new Uint8Array(bytes), enableXfa: true });
   try {
     const pdf = await task.promise;
     if (pdf.isPureXfa) throw openError('XFA');
+    if (await isEncrypted(bytes)) throw openError('PROTECTED');
     const infos = await Promise.all(Array.from({ length: pdf.numPages }, async (_, i) => {
       const page = await pdf.getPage(i + 1);
       return { box: [...page.view], rotation: page.rotate };
@@ -29,7 +43,7 @@ export async function openPdf(bytes) {
     return { pdf, pageCount: infos.length, pageInfo: (i) => infos[i] };
   } catch (error) {
     await task.destroy();
-    if (error.code === 'XFA' || error.code === 'NOT_PDF') throw error;
+    if (['XFA', 'NOT_PDF', 'PROTECTED'].includes(error.code)) throw error;
     throw openError(error.name === 'PasswordException' ? 'PASSWORD' : 'NOT_PDF', error);
   }
 }

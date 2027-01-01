@@ -159,6 +159,86 @@ export async function makeTextPdf(pages = 3) {
   return doc.save();
 }
 
+// MD5 und RC4 braucht nur das geschützte Fixture (Standard-Handler, Stufe 2).
+function md5(input) {
+  const length = (((input.length + 8) >> 6) + 1) * 64;
+  const data = new Uint8Array(length);
+  data.set(input);
+  data[input.length] = 0x80;
+  const view = new DataView(data.buffer);
+  view.setUint32(length - 8, input.length * 8, true);
+  const shifts = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+  const state = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476];
+  for (let block = 0; block < length; block += 64) {
+    let [a, b, c, d] = state;
+    for (let i = 0; i < 64; i += 1) {
+      const round = i >> 4;
+      const f = [(b & c) | (~b & d), (d & b) | (~d & c), b ^ c ^ d, c ^ (b | ~d)][round];
+      const g = [i, 5 * i + 1, 3 * i + 5, 7 * i][round] % 16;
+      const k = Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32);
+      const sum = (a + f + k + view.getUint32(block + g * 4, true)) | 0;
+      const s = shifts[round * 4 + (i % 4)];
+      [a, d, c] = [d, c, b];
+      b = (b + ((sum << s) | (sum >>> (32 - s)))) | 0;
+    }
+    [a, b, c, d].forEach((value, i) => { state[i] = (state[i] + value) | 0; });
+  }
+  const out = new DataView(new ArrayBuffer(16));
+  state.forEach((value, i) => out.setUint32(i * 4, value, true));
+  return new Uint8Array(out.buffer);
+}
+
+function rc4(key, data) {
+  const s = Array.from({ length: 256 }, (_, i) => i);
+  for (let i = 0, j = 0; i < 256; i += 1) {
+    j = (j + s[i] + key[i % key.length]) % 256;
+    [s[i], s[j]] = [s[j], s[i]];
+  }
+  let i = 0;
+  let j = 0;
+  return data.map((byte) => {
+    i = (i + 1) % 256;
+    j = (j + s[i]) % 256;
+    [s[i], s[j]] = [s[j], s[i]];
+    return byte ^ s[(s[i] + s[j]) % 256];
+  });
+}
+
+// Verschlüsselt mit leerem Benutzerpasswort (nur Besitzer-Passwort): lesbar
+// ohne Nachfrage. Die Seite hat weder Ströme noch Texte, die zu verschlüsseln wären.
+export async function makeOwnerProtectedPdf() {
+  const padding = Uint8Array.from([
+    0x28, 0xbf, 0x4e, 0x5e, 0x4e, 0x75, 0x8a, 0x41, 0x64, 0x00, 0x4e, 0x56, 0xff, 0xfa, 0x01, 0x08,
+    0x2e, 0x2e, 0x00, 0xb6, 0xd0, 0x68, 0x3e, 0x80, 0x2f, 0x0c, 0xa9, 0xfe, 0x64, 0x53, 0x69, 0x7a,
+  ]);
+  const hex = (data) => [...data].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  const pad = (text) => Uint8Array.from([...new TextEncoder().encode(text), ...padding].slice(0, 32));
+  const id = new Uint8Array(16).fill(0x33);
+  const owner = rc4(md5(pad('geheim')).slice(0, 5), pad(''));
+  const permissions = [0xfc, 0xff, 0xff, 0xff]; // -4, niedrigstes Byte zuerst
+  const key = md5(Uint8Array.from([...pad(''), ...owner, ...permissions, ...id])).slice(0, 5);
+  const user = rc4(key, padding);
+
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>',
+    `<< /Filter /Standard /V 1 /R 2 /P -4 /O <${hex(owner)}> /U <${hex(user)}> >>`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((body, i) => {
+    const at = pdf.length;
+    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return at;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  pdf += offsets.map((at) => `${String(at).padStart(10, '0')} 00000 n \n`).join('');
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Encrypt 4 0 R /ID [<${hex(id)}> <${hex(id)}>] >>\n`;
+  pdf += `startxref\n${xref}\n%%EOF`;
+  return new TextEncoder().encode(pdf);
+}
+
 // Für die Entwicklungsseite tests/view.html.
 export const FIXTURES = {
   form: makeFormPdf, scan: makeScanPdf, plan: makePlanPdf, rotated: makeRotatedPdf, text: makeTextPdf,

@@ -2,18 +2,36 @@
 import { createState, createStore } from './model.js';
 import { openPdf, createViewer } from './viewer.js';
 import { MSG } from './messages.js';
+import { createToolbar } from './toolbar.js';
+import { createSaveSheet } from './savesheet.js';
+import { bindHistory, historyShortcut, warnWhenDirty } from './history.js';
 
 const $ = (selector) => document.querySelector(selector);
 const container = $('#viewer');
 const fileInput = $('#file');
 
-let current = null; // { store, viewer, pdfs: Map docId -> Ergebnis von openPdf }
+// { store, viewer, pdfs: Map docId -> Ergebnis von openPdf, tool }
+let current = null;
 let openRequest = 0; // nur die zuletzt gewählte Datei wird angezeigt
 
 function showMessage(text) {
-  $('#message').textContent = text;
+  $('#message-text').textContent = text;
   $('#message').hidden = !text;
 }
+$('#message-close').addEventListener('click', () => showMessage(''));
+
+const toolbar = createToolbar($('#tools'), {
+  onTool: (name) => { if (current) current.tool = name; },
+  onOption: () => {}, // Optionen kommen mit den Werkzeugen
+});
+const attachHistory = bindHistory({ undo: $('#undo'), redo: $('#redo') });
+const saveSheet = createSaveSheet($('#save-sheet'), {
+  onDone: (warnings) => showMessage(warnings.join(' ')),
+  onError: (error) => {
+    console.warn(error);
+    showMessage(MSG.SAVE_FAILED);
+  },
+});
 
 function showZoom(scale) {
   $('#zoom-level').textContent = `${Math.round(scale * 100)} %`;
@@ -27,9 +45,13 @@ function close() {
 }
 
 function show(bytes, name, opened) {
+  saveSheet.close();
   close();
   $('#start').hidden = true;
   $('#topbar').hidden = false;
+  $('#tools').hidden = false;
+  toolbar.setActive('hand');
+  toolbar.setOptions('hand');
   container.hidden = false; // vor createViewer, sonst hat er keine Breite
   container.scrollTo(0, 0);
   $('#filename').textContent = name;
@@ -38,7 +60,8 @@ function show(bytes, name, opened) {
   const viewer = createViewer(container, store, (docId) => pdfs.get(docId));
   viewer.onScaleChange(showZoom);
   showZoom(viewer.getScale());
-  current = { store, viewer, pdfs };
+  attachHistory(store);
+  current = { store, viewer, pdfs, tool: 'hand' };
 }
 
 // Bei einem Fehler bleibt alles, wie es war, und die App bedienbar.
@@ -56,11 +79,22 @@ async function openFile(file) {
     if (request === openRequest) showMessage(MSG[error.code] ?? MSG.NOT_PDF);
     return;
   }
-  if (request !== openRequest) opened.pdf.destroy();
-  else show(bytes, file.name, opened);
+  if (request !== openRequest || (current?.store.get().dirty && !window.confirm(MSG.DISCARD))) {
+    opened.pdf.destroy();
+    return;
+  }
+  show(bytes, file.name, opened);
 }
 
 $('#open').addEventListener('click', () => fileInput.click());
+$('#topbar-open').addEventListener('click', () => fileInput.click());
+$('#save').addEventListener('click', () => {
+  if (!current) return;
+  showMessage('');
+  saveSheet.open(current.store);
+});
+window.addEventListener('keydown', (event) => historyShortcut(event, current?.store));
+window.addEventListener('beforeunload', (event) => warnWhenDirty(event, current?.store));
 fileInput.addEventListener('change', () => {
   const [file] = fileInput.files;
   fileInput.value = ''; // dieselbe Datei soll erneut wählbar sein

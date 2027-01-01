@@ -6,4 +6,7 @@ export const TESTS = [
   'model',
   'renderplan',
   'viewer',
+  'save',
+  'export',
+  'ui',
 ];
