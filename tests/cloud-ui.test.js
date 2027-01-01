@@ -175,6 +175,76 @@ test('Beschriftung allein ziehen; Wolke ziehen nimmt sie mit; Löschen entfernt 
   });
 });
 
+// Liegt die Beschriftung ganz auf der Seite, am Bildschirm und in der Datei?
+async function labelOnPage(a) {
+  const text = labelBox(a);
+  const sheet = a.pageBox();
+  assert(text.left >= sheet.left - 1 && text.right <= sheet.right + 1
+    && text.top >= sheet.top - 1 && text.bottom <= sheet.bottom + 1, `am Bildschirm ${text.left},${text.top}`);
+  const [, label] = await a.annots();
+  assert(onPage(label.Rect), `in der Datei ${label.Rect}`);
+  return label.Rect;
+}
+
+for (const [name, to] of [['den rechten', [590, 650]], ['den oberen', [100, 838]]]) {
+  test(`An ${name} Rand gezogen: die Beschriftung bleibt auf der Seite`, async () => {
+    await inApp(async (a) => {
+      cloud(a, [100, 700], [300, 600], 'Rev. B');
+      a.tool('hand');
+      a.hand.drag(a.at(100, 650), a.at(...to));
+      await labelOnPage(a);
+      a.undo();
+      assertClose((await a.annots())[1].Rect[0], 300 + OFF, 0.5);
+    });
+  });
+}
+
+test('Beschriftung allein über den Rand gezogen: sie wird auf der Seite gehalten', async () => {
+  await inApp(async (a) => {
+    cloud(a, [100, 700], [300, 600], 'Rev. B');
+    a.tool('hand');
+    const from = middle(labelBox(a));
+    a.hand.drag(from, [a.pageBox().right + 40, from[1]]);
+    const rect = await labelOnPage(a);
+    assertClose(rect[2], 595, 1);
+  });
+});
+
+test('Farbe und Strich gelten für die Wolke, die gerade beschriftet wird', async () => {
+  await inApp(async (a) => {
+    a.tool('cloud');
+    a.draw([100, 700], [300, 600]);
+    a.option('Blau');
+    a.option('dick');
+    assert(editor(a), 'Feld geschlossen');
+    assertEqual(a.elements()[0].querySelector('path').getAttribute('stroke'), 'rgb(0 51 179)');
+    assertEqual(a.win.getComputedStyle(editor(a)).color, 'rgb(0, 51, 179)');
+    type(a, 'x');
+    const [polygon] = await a.annots();
+    assertEqual([polygon.C, polygon.width], [[0, 0.2, 0.7], 2]);
+    a.undo();
+    assertEqual([a.elements().length, a.canUndo()], [0, false]);
+  });
+});
+
+test('Beim Bearbeiten: Farbe, Strich und Text sind ein Schritt', async () => {
+  await inApp(async (a) => {
+    cloud(a, [100, 700], [300, 600], 'Rev. B');
+    await pause();
+    doubleTap(a, a.at(100, 650));
+    a.option('Grün');
+    a.option('dick');
+    a.option('dünn');
+    a.option('dick');
+    type(a, 'Rev. C');
+    let [polygon, label] = await a.annots();
+    assertEqual([polygon.C, polygon.width, label.Contents], [[0, 0.5, 0.2], 2, 'Rev. C']);
+    a.undo();
+    [polygon, label] = await a.annots();
+    assertEqual([polygon.C, polygon.width, label.Contents], [[0.85, 0, 0], 1, 'Rev. B']);
+  });
+});
+
 test('Griffe: die Ecke vergrössert die Wolke, die Beschriftung wandert mit', async () => {
   await inApp(async (a) => {
     cloud(a, [100, 700], [300, 600], 'Rev. B');

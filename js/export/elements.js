@@ -12,6 +12,7 @@
 //   whenFlat   bleibt auch beim Einbetten Anmerkung und bekommt dann diese
 //              zusätzlichen Einträge.
 //   suffix     nur in Listen: /NM wird „<id>-<suffix>“, sonst die id des Elements.
+//   grouped    nur in Listen: gehört als Gruppe zur ersten Anmerkung des Elements.
 //   extra      weitere Einträge der Anmerkung, wie für doc.context.obj (Texte als
 //              PDFHexString/PDFString); überschreibt auch die Standardeinträge.
 // ctx: { doc, fonts: { helv }, images, state, rotation, warn(msg) }; rotation ist
@@ -37,9 +38,12 @@ export function renderElement(el, ctx) {
   return renderers.get(el.type)?.(el, ctx) ?? null;
 }
 
+const contentsOf = (text) => PDFHexString.fromText(text.normalize('NFC'));
+
 // --- Freier Text ---
 
 registerRenderer('text', (el, { fonts, rotation, warn }) => {
+  // Ersetzt wird nur im Gezeichneten; /Contents behält den Text.
   const { text, replaced } = toWinAnsi(el.text);
   if (replaced) warn(MSG.CHAR_REPLACED);
   const lines = layoutText(text, el.size, el.w);
@@ -61,7 +65,7 @@ registerRenderer('text', (el, { fonts, rotation, warn }) => {
     ].join('\n'),
     resources: { Font: { Helv: fonts.helv.ref } },
     extra: {
-      Contents: PDFHexString.fromText(text),
+      Contents: contentsOf(el.text),
       DA: PDFString.of(`${fillColor(el.color)} ${font}`),
       BS: { W: 0 }, // sonst zeichnen manche Programme beim Ändern einen Rahmen
     },
@@ -270,7 +274,10 @@ registerRenderer('cloud', (el, ctx) => {
     },
   };
   if (!el.label?.text) return polygon;
-  return [polygon, { ...renderElement(labelElement(el), ctx), suffix: 'label' }];
+  // Eine Gruppe (/IRT, /RT /Group). Darin gilt für andere Programme der Text
+  // der Hauptanmerkung, darum steht er auch beim Polygon.
+  polygon.extra.Contents = contentsOf(el.label.text);
+  return [polygon, { ...renderElement(labelElement(el), ctx), suffix: 'label', grouped: true }];
 });
 
 // --- Unterschriften und Fotos ---

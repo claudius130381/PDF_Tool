@@ -86,13 +86,16 @@ async function writeElements(doc, state, { flatten, getFont, warn }) {
     const rotation = turned(page.getRotation().angle + pageState.addRotation);
     const ctx = { doc, fonts, images, state, rotation, warn };
     const rendered = elements.flatMap((el) => [renderElement(el, ctx) ?? []].flat()
-      .map((result) => ({ id: result.suffix ? `${el.id}-${result.suffix}` : el.id, result })));
+      .map((result) => ({ id: result.suffix ? `${el.id}-${result.suffix}` : el.id, element: el.id, result })));
     const fixed = rendered.filter(({ result }) => result.content || (flatten && !result.whenFlat));
     if (fixed.length > 0) appendContent(doc, page, fixed.map(({ result }) => result));
-    for (const { id, result } of rendered) {
+    const primary = new Map(); // id des Elements -> seine erste Anmerkung
+    for (const { id, element, result } of rendered) {
       if (fixed.some((item) => item.id === id)) continue;
-      const extra = flatten ? { ...result.extra, ...result.whenFlat } : result.extra;
-      addAnnotation(doc, page, { ...result, extra }, id);
+      const group = result.grouped && { IRT: primary.get(element), RT: 'Group' };
+      const extra = { ...result.extra, ...(flatten && result.whenFlat), ...group };
+      const ref = addAnnotation(doc, page, { ...result, extra }, id);
+      if (!result.grouped) primary.set(element, ref);
     }
   }
 }

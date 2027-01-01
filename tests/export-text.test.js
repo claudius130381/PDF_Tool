@@ -43,7 +43,10 @@ test('Fremde Zeichen: kein Abbruch, eine Warnung je Export', async () => {
   const src = await makeTextPdf(1);
   const { bytes, warnings } = await exported(src, 1, [text({ text: 'ok ✓' })]);
   assertEqual(warnings, [MSG.CHAR_REPLACED]);
-  assertEqual((await annotsOf(bytes, 0))[0].contentsObj.str, 'ok ?');
+  // /Contents behält den Text, nur das Gezeichnete ist ersetzt.
+  assertEqual((await annotsOf(bytes, 0))[0].contentsObj.str, 'ok ✓');
+  const flat = await exported(src, 1, [text({ text: 'ok ✓' })], { flatten: true });
+  assert((await textItemsOf(flat.bytes, 0)).some((item) => item.str === 'ok ?'), 'Zeichnung nicht ersetzt');
   const many = [text({ text: '😀' }), text({ id: 'el-3', text: 'Привет' })];
   for (const flatten of [false, true]) {
     assertEqual((await exported(src, 1, many, { flatten })).warnings, [MSG.CHAR_REPLACED]);

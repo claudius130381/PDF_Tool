@@ -132,6 +132,7 @@ export function addAnnotation(doc, page, { subtype, rect, ops, resources, extra 
   const annots = page.node.Annots();
   if (annots) annots.push(ref);
   else page.node.set(PDFName.of('Annots'), context.obj([ref]));
+  return ref;
 }
 
 // Trägt resources bei der Seite ein. Gibt es dort unter demselben Namen schon

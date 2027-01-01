@@ -3,16 +3,16 @@
 import { newId } from '../model.js';
 import { svg, cssColor } from '../svg.js';
 import {
-  cloudSvgPath, cloudBounds, cloudDistance, cloudSizes, labelOffset, BUMP, STROKE, LABEL_SIZE,
+  cloudSvgPath, cloudBounds, cloudDistance, cloudSizes, BUMP, STROKE,
 } from '../cloudpath.js';
-import { layoutText, LINE_HEIGHT, BASELINE } from '../export/pdfops.js';
+import { movedLabel, heldOnPage, labelSpot, relabel } from '../cloudlabel.js';
+import { LINE_HEIGHT, BASELINE } from '../export/pdfops.js';
 import { labelElement } from '../export/elements.js';
 import { drawText } from './text.js';
 
 const FINGER = 44; // px, Trefferfläche entlang des Rands und der Beschriftung
 const MOVED = { mouse: 4, touch: 8, pen: 4 }; // px, darunter ist es ein Antippen
 const MIN_SIZE = 20; // pt, kleiner ist keine Wolke
-const WRAP_EMS = 20; // mal Schriftgrösse: so breit darf eine Beschriftung mindestens werden
 const MIN_FIELD_WIDTH = 140; // px
 const DOUBLE_TAP_MS = 400;
 const MIN_FONT_PX = 16; // darunter zoomt Safari beim Tippen in die Seite
@@ -20,61 +20,6 @@ const FIELD_MARGIN = 4; // px, damit der Rand des Eingabefelds auf der Seite sic
 const FIELD_BASELINE = 0.87; // Grundlinie im Eingabefeld, vom Browser gegeben
 
 const clamp = (value, max) => Math.max(0, Math.min(value, max));
-
-// --- Platz der Beschriftung ---
-// Gerechnet wird, wie man die Seite sieht; gespeichert im Benutzerraum.
-
-// Der Text ab (x, y), umbrochen bei höchstens der Wolkenbreite oder WRAP_EMS
-// Schriftgrössen: { w, width, height }, w und width/height in pt bzw. Pixeln.
-function measure(transform, rect, size, text) {
-  const { scale } = transform;
-  const box = transform.rectToScreen(rect);
-  const most = Math.min(Math.max(box.width / scale, WRAP_EMS * size), transform.width / scale);
-  const lines = layoutText(text, size, most);
-  // So breit wie die längste Zeile: bricht gleich um, und /Rect bleibt auf der Seite.
-  const w = Math.max(...lines.map((line) => line.width));
-  return { w, width: w * scale, height: lines.length * size * LINE_HEIGHT * scale };
-}
-
-const onPage = (transform, [x, y], { width, height }) => (
-  x >= -0.5 && y >= -0.5 && x + width <= transform.width + 0.5 && y + height <= transform.height + 0.5);
-
-// Neben der Wolke, frei von den Bögen: rechts oben, sonst links oben, rechts
-// unten, links unten; bei sehr breiter Wolke darüber oder darunter. Passt nichts,
-// steht der Text in der Wolke.
-function labelSpot(transform, rect, bump, size, text) {
-  const box = transform.rectToScreen(rect);
-  const off = labelOffset(rect, bump, size) * transform.scale;
-  const area = measure(transform, rect, size, text);
-  const [right, left] = [box.left + box.width + off, box.left - off - area.width];
-  const [top, bottom] = [box.top, box.top + box.height - area.height];
-  const along = clamp(box.left, transform.width - area.width);
-  const spot = [
-    [right, top], [left, top], [right, bottom], [left, bottom],
-    [along, box.top - off - area.height], [along, box.top + box.height + off],
-  ].find((corner) => onPage(transform, corner, area)) ?? [
-    clamp(box.left + off, transform.width - area.width),
-    clamp(box.top + off, transform.height - area.height),
-  ];
-  const [x, y] = transform.toPdf(spot);
-  return { x, y, w: area.w };
-}
-
-// Die Beschriftung von el, wenn die Wolke rect und der Text text wird: eine von
-// selbst gesetzte sucht ihren Platz neu, eine verschobene bleibt, solange sie auf
-// die Seite passt. shifted: wohin eine verschobene mit dem Rechteck wandert.
-function relabel(transform, el, rect, text, shifted = el.label) {
-  const { label } = el;
-  const bump = el.bump ?? BUMP;
-  const size = label.size ?? LABEL_SIZE;
-  const auto = () => ({ ...label, ...labelSpot(transform, rect, bump, size, text), text });
-  if (!label.text) return auto();
-  const spot = labelSpot(transform, el.rect, bump, size, label.text);
-  if (Math.hypot(spot.x - label.x, spot.y - label.y) < 0.5) return auto();
-  const area = measure(transform, rect, size, text);
-  const at = transform.toScreen([shifted.x, shifted.y]);
-  return onPage(transform, at, area) ? { ...shifted, w: area.w, text } : auto();
-}
 
 // --- Zeichner ---
 
@@ -122,7 +67,7 @@ function drawCloud(el, transform) {
 
 // Zieht ein Druck nur die Beschriftung? Auf ihrem Text immer, in ihrem Rand für
 // den Finger nur, wenn dort nicht auch der Wolkenrand liegt.
-function labelPart(el, group, { clientX, clientY }) {
+function labelPart(el, group, { clientX, clientY }, transform) {
   const node = group.querySelector('.cloud-label');
   if (!node) return null;
   const under = document.elementsFromPoint(clientX, clientY).filter((hit) => group.contains(hit));
@@ -134,7 +79,7 @@ function labelPart(el, group, { clientX, clientY }) {
     box: node.querySelector('.hit').getBBox(),
     patch(map) {
       const [x, y] = map([el.label.x, el.label.y]);
-      return { label: { ...el.label, x, y } };
+      return { label: heldOnPage(transform, { ...el.label, x, y }) };
     },
   };
 }
@@ -161,6 +106,10 @@ const CORNERS = {
 export function createCloudTool({ viewer, store, overlay }) {
   const options = { color: [0.85, 0, 0], width: 1 };
   let editor = null; // { id, pageId, key, field }
+  // Nur verschoben: die Beschriftung darf dabei nicht von der Seite rutschen.
+  const moved = (el, patch) => (
+    { ...patch, label: movedLabel(viewer.transformFor(el.pageId), el, patch.rect, patch.label) });
+  const part = (el, group, event) => labelPart(el, group, event, viewer.transformFor(el.pageId));
   let gesture = null;
   let toolTap = null; // letztes Antippen mit diesem Werkzeug: { id, time }
 
@@ -215,8 +164,9 @@ export function createCloudTool({ viewer, store, overlay }) {
     field.style.top = `${clamp(y + (BASELINE - FIELD_BASELINE) * size, transform.height - height)}px`;
   }
 
-  // key: fasst die neue Wolke und ihre erste Beschriftung zu einem Schritt.
-  function open(el, key = null) {
+  // key: fasst, was bei offenem Feld geschieht, zu einem Schritt zusammen, bei
+  // einer neuen Wolke samt dem Zeichnen.
+  function open(el, key = `cloud-edit:${newId('edit')}`) {
     commit();
     const field = document.createElement('textarea');
     field.className = 'text-editor cloud-editor';
@@ -256,7 +206,8 @@ export function createCloudTool({ viewer, store, overlay }) {
   overlay.registerDrawer('cloud', drawCloud, {
     hollow: true,
     handles: corners,
-    part: labelPart,
+    part,
+    moved,
     onDoubleTap: (el) => open(el),
     // Nach dem Antippen mit dem Werkzeug ist die Wolke gewählt; der zweite Tipp
     // geht an sie selbst.
@@ -311,7 +262,8 @@ export function createCloudTool({ viewer, store, overlay }) {
       const { bump, width, size } = cloudSizes(viewer.transformFor(pageId).scale);
       gesture = {
         pageId, id, from: pt, to: pt, size,
-        style: { color: options.color, bump, width: width * options.width },
+        // weight: die Wahl „dünn“ oder „dick“, ein Vielfaches der Strichstärke.
+        style: { color: options.color, bump, width: width * options.width, weight: options.width },
         moved: MOVED[event.pointerType] ?? MOVED.mouse, dragged: false,
       };
     },
@@ -347,7 +299,17 @@ export function createCloudTool({ viewer, store, overlay }) {
 
   return {
     options,
-    setOption(key, value) { options[key] = value; },
+    // Gilt auch für die Wolke, die gerade beschriftet wird.
+    setOption(key, value) {
+      options[key] = value;
+      const el = editor && elementById(editor.id);
+      if (!el) return;
+      const patch = key === 'width'
+        ? { width: (el.width ?? STROKE) * (value / (el.weight ?? 1)), weight: value }
+        : { [key]: value };
+      store.dispatch({ type: 'updateElement', id: el.id, patch, coalesceKey: editor.key });
+      place();
+    },
     commit,
     destroy() {
       commit();

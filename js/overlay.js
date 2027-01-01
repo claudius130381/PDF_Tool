@@ -31,7 +31,7 @@ function setBox(rect, { left, top, width, height }) {
 
 // getTool() -> Name des gewählten Werkzeugs; nach jedem Wechsel toolChanged() rufen.
 export function createOverlay(viewer, store, { getTool }) {
-  const drawers = new Map(); // Typ -> { draw, resizable, movable, hollow, handles, part, onTap, onDoubleTap }
+  const drawers = new Map(); // Typ -> { draw, resizable, movable, hollow, handles, part, moved, onTap, onDoubleTap }
   const tools = new Map(); // Name -> handlers
   const drawn = new Map(); // pageId -> { layer, key, elements }, was gerade gezeichnet ist
   const bounds = new WeakMap(); // g.element -> Rahmen des Elements in CSS-Pixeln der Seite
@@ -266,7 +266,11 @@ export function createOverlay(viewer, store, { getTool }) {
         const [px, py] = transform.toScreen(point);
         return transform.toPdf([px + x, py + y]);
       };
-      patch = part ? part.patch(map) : mapCoordinates(el, map);
+      if (part) patch = part.patch(map);
+      else {
+        patch = mapCoordinates(el, map);
+        patch = drawers.get(el.type).moved?.(el, patch) ?? patch;
+      }
       // Nur verschieben, nicht neu zeichnen: ein Finger meldet seine Bewegung
       // nur, solange das berührte SVG-Element im Dokument bleibt.
       for (const node of part ? [part.node] : [group, selection.group]) node.setAttribute('transform', `translate(${x} ${y})`);
@@ -426,10 +430,11 @@ export function createOverlay(viewer, store, { getTool }) {
     // Griffe an diesen Punkten statt an den Ecken des Rahmens.
     // part(el, g, ereignis) -> { node, box, patch(map) } oder null: das Ziehen
     // verschiebt nur diesen Teil.
+    // moved(el, patch) -> patch: letztes Wort nach dem Verschieben des Ganzen.
     registerDrawer(type, draw, {
-      resizable = true, movable = true, hollow = false, handles = null, part = null, onTap = null, onDoubleTap = null,
+      resizable = true, movable = true, hollow = false, handles = null, part = null, moved = null, onTap = null, onDoubleTap = null,
     } = {}) {
-      drawers.set(type, { draw, resizable, movable, hollow, handles, part, onTap, onDoubleTap });
+      drawers.set(type, { draw, resizable, movable, hollow, handles, part, moved, onTap, onDoubleTap });
       redraw();
     },
 

@@ -97,7 +97,17 @@ test('Polygon: Ecken, Wolkenrand-Eintrag, Rect, Namen', async () => {
   assertEqual([polygon, label].map((d) => d.lookup(PDFName.of('NM')).decodeText()), ['el-1', 'el-1-label']);
   const contents = label.lookup(PDFName.of('Contents'));
   assert(contents.toString().startsWith('<FEFF'), contents.toString());
-  assertEqual(contents.decodeText(), 'Änderung ?');
+  assertEqual(contents.decodeText(), 'Änderung Ω');
+  assertEqual(polygon.lookup(PDFName.of('Contents')).decodeText(), 'Änderung Ω');
+});
+
+test('Wolke und Beschriftung sind für andere Programme eine Gruppe', async () => {
+  const { bytes } = await exported(await makeTextPdf(1), [cloud(), cloud({ id: 'el-2' })]);
+  const [first, firstLabel, second, secondLabel] = await annotsOf(bytes, 0);
+  assertEqual([firstLabel.inReplyTo, firstLabel.replyType], [first.id, 'Group']);
+  assertEqual([secondLabel.inReplyTo, first.inReplyTo], [second.id, null]);
+  // In der Gruppe gilt der Text der Hauptanmerkung.
+  assertEqual([first.contentsObj.str, firstLabel.contentsObj.str], ['Rev. B', 'Rev. B']);
 });
 
 test('Fremde Zeichen in der Beschriftung: eine Warnung je Export', async () => {

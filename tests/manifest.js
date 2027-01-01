@@ -28,5 +28,6 @@ export const TESTS = [
   'note-ui',
   'cloud',
   'cloud-export',
+  'cloud-label',
   'cloud-ui',
 ];
