@@ -81,9 +81,10 @@ async function writeElements(doc, state, output, { flatten, getFont, warn }) {
     const elements = state.elements.filter((el) => el.pageId === pageState.id);
     if (elements.length === 0) continue;
     const page = output.get(pageState.id);
-    const rotation = turned(page.getRotation().angle);
-    const ctx = { doc, fonts, images, state, rotation, warn };
-    const rendered = elements.flatMap((el) => [renderElement(el, ctx) ?? []].flat()
+    const now = turned(page.getRotation().angle);
+    // el.rotation: die Drehung beim Erstellen, siehe turn.js.
+    const ctx = (el) => ({ doc, fonts, images, state, rotation: el.rotation ?? now, warn });
+    const rendered = elements.flatMap((el) => [renderElement(el, ctx(el)) ?? []].flat()
       .map((result) => ({ id: result.suffix ? `${el.id}-${result.suffix}` : el.id, element: el.id, result })));
     const fixed = rendered.filter(({ result }) => result.content || (flatten && !result.whenFlat));
     if (fixed.length > 0) appendContent(doc, page, fixed.map(({ result }) => result));

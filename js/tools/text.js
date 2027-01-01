@@ -3,6 +3,7 @@ import { newId } from '../model.js';
 import { svg, cssColor } from '../svg.js';
 import { layoutText, LINE_HEIGHT, BASELINE } from '../export/pdfops.js';
 import { markStrokes, markWidth } from '../export/elements.js';
+import { turnOf, turnBox, turnAttribute } from '../turn.js';
 
 const TEXT_WIDTH = 200; // pt, neuer Text
 const MIN_TEXT_WIDTH = 60; // pt, so viel Platz bleibt rechts vom Tipp mindestens
@@ -27,34 +28,43 @@ export function drawText(el, transform) {
   const lines = layoutText(el.text, el.size, el.w);
   const height = lines.length * size * LINE_HEIGHT;
   const written = Math.max(...lines.map((line) => line.width)) * scale;
+  const turn = turnOf(el, transform);
+  const area = (width) => {
+    const box = turnBox({ left: x, top: y, width, height }, turn, [x, y]);
+    return { x: box.left, y: box.top, width: box.width, height: box.height };
+  };
+  const texts = lines.map((line, i) => {
+    const text = svg('text', {
+      x, y: y + (i * LINE_HEIGHT + BASELINE) * size, 'font-size': size, fill: cssColor(el.color),
+    });
+    if (line.width > 0) text.setAttribute('textLength', line.width * scale);
+    text.textContent = line.text;
+    return text;
+  });
   return svg('g', { class: 'free-text' },
-    svg('rect', { class: 'bounds', x, y, width: el.w * scale, height }),
+    svg('rect', { class: 'bounds', ...area(el.w * scale) }),
     // Antippen lässt sich nur, wo auch Text steht, nicht die leere Breite.
-    svg('rect', { class: 'hit', x, y, width: written, height }),
-    ...lines.map((line, i) => {
-      const text = svg('text', {
-        x, y: y + (i * LINE_HEIGHT + BASELINE) * size, 'font-size': size, fill: cssColor(el.color),
-      });
-      if (line.width > 0) text.setAttribute('textLength', line.width * scale);
-      text.textContent = line.text;
-      return text;
-    }));
+    svg('rect', { class: 'hit', ...area(written) }),
+    ...(turn ? [svg('g', { transform: turnAttribute(turn, [x, y]) }, ...texts)] : texts));
 }
 
 export function drawMark(el, transform) {
   const { scale } = transform;
   const [x, y] = transform.toScreen([el.x, el.y]);
   const size = el.size * scale;
+  const turn = turnOf(el, transform);
+  const box = turnBox({ left: x, top: y, width: size, height: size }, turn, [x, y]);
+  const strokes = markStrokes(el).map((stroke) => svg('polyline', {
+    points: stroke.map(([u, v]) => `${x + u * scale},${y + v * scale}`).join(' '),
+    fill: 'none',
+    stroke: cssColor(el.color),
+    'stroke-width': markWidth(el) * scale,
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+  }));
   return svg('g', {},
-    svg('rect', { class: 'bounds', x, y, width: size, height: size }),
-    ...markStrokes(el).map((stroke) => svg('polyline', {
-      points: stroke.map(([u, v]) => `${x + u * scale},${y + v * scale}`).join(' '),
-      fill: 'none',
-      stroke: cssColor(el.color),
-      'stroke-width': markWidth(el) * scale,
-      'stroke-linecap': 'round',
-      'stroke-linejoin': 'round',
-    })));
+    svg('rect', { class: 'bounds', x: box.left, y: box.top, width: box.width, height: box.height }),
+    ...(turn ? [svg('g', { transform: turnAttribute(turn, [x, y]) }, ...strokes)] : strokes));
 }
 
 // --- Textwerkzeug ---

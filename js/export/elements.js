@@ -16,7 +16,7 @@
 //   extra      weitere Einträge der Anmerkung, wie für doc.context.obj (Texte als
 //              PDFHexString/PDFString); überschreibt auch die Standardeinträge.
 // ctx: { doc, fonts: { helv }, images, state, rotation, warn(msg) }; rotation ist
-//   die gesamte Drehung der Seite am Bildschirm (Datei und App), siehe upright().
+//   die Drehung, für die das Element aufrecht ist (siehe turn.js), und upright().
 //   images: Map imageId -> eingebettetes PDFImage (für Bilder mit bytes).
 import { PDFHexString, PDFString } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { MSG } from '../messages.js';
@@ -251,10 +251,10 @@ registerRenderer('ink', (el) => shape(el, 'Ink', el.points, [strokeOps(el.points
 
 // Die Beschriftung als freier Text in der Farbe der Wolke, umbrochen bei
 // label.w; ohne diese Angabe so breit wie ihre längste Zeile.
-export function labelElement({ label, color }) {
+export function labelElement({ label, color, rotation }) {
   const size = label.size ?? LABEL_SIZE;
   const w = label.w ?? Math.max(...layoutText(label.text, size, Infinity).map((line) => line.width));
-  return { type: 'text', ...label, size, w, color };
+  return { type: 'text', ...label, size, w, color, rotation };
 }
 
 // Polygon mit Wolkenrand; die Beschriftung ist eine eigene FreeText-Anmerkung.
