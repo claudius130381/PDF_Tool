@@ -913,6 +913,18 @@ button.sig-pick svg {
   pointer-events: none;
 }
 
+/* Liess sich die Seite nicht zeichnen. Auch im Dunkelmodus auf weisser Seite. */
+.page > .page-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 24px;
+  color: #3a4652;
+  text-align: center;
+  pointer-events: none;
+}
+
 /* Die oberen Ebenen fangen erst etwas ab, wenn ein Werkzeug das einschaltet. */
 .page > .formLayer,
 .page > .overlay {

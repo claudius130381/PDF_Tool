@@ -7,6 +7,7 @@ export const MSG = {
   PROTECTED: 'Dieses PDF ist geschützt und kann hier nicht bearbeitet werden.',
   UNSAVABLE: 'Dieses PDF lässt sich zwar anzeigen, aber nicht speichern. Deshalb wird es hier nicht geöffnet.',
   OPEN_FAILED: 'Dieses PDF lässt sich hier nicht anzeigen.',
+  PAGE_FAILED: 'Diese Seite lässt sich gerade nicht anzeigen. In der Datei ist sie weiterhin enthalten.',
   PAGES_LOST: 'Speichern nicht möglich: Nicht alle Seiten liessen sich übernehmen. Das Dokument bleibt offen.',
   CONTENT_MAY_REMAIN: 'Ein Seiteninhalt liess sich nicht lesen. Inhalte gelöschter Seiten können noch in der Datei stecken.',
   APPENDED: 'PDF angehängt.',
@@ -36,6 +37,9 @@ export const MSG = {
   DRAFT_OTHER_TAB: 'Die App ist noch in einem anderen Tab offen. Hier wird nicht automatisch gesichert, bitte regelmässig speichern.',
   DRAFT_WAITING: 'Bis dahin wird das offene Dokument nicht automatisch gesichert.',
   DRAFT_DAMAGED: 'Der letzte Arbeitsstand lässt sich nicht wiederherstellen.',
+  DRAFT_DROPPED: (n) => (n === 1
+    ? 'Ein Element aus dem letzten Arbeitsstand liess sich nicht wiederherstellen.'
+    : `${n} Elemente aus dem letzten Arbeitsstand liessen sich nicht wiederherstellen.`),
   DRAFT_NOT_READ: 'Das hat nicht geklappt, der Arbeitsstand ist noch da. Bitte nochmals versuchen oder die App neu laden.',
   DRAFT_NOT_CHECKED: 'Ob es einen früheren Arbeitsstand gibt, lässt sich gerade nicht feststellen. Die App versucht es weiter.',
   UPDATE_READY: 'Neue Version verfügbar',

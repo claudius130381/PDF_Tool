@@ -367,6 +367,25 @@ test('Nicht speicherbares PDF: Meldung beim Öffnen, das offene Dokument bleibt'
   app.remove();
 });
 
+test('Kein Speicher zum Zeichnen: die Seite sagt es lesbar, auch im Dunkelmodus, und erholt sich', async () => {
+  const app = await loadApp({ width: 390, height: 844 });
+  const { doc, win } = app;
+  const { prototype } = win.HTMLCanvasElement;
+  const { getContext } = prototype;
+  prototype.getContext = () => null; // so antwortet Safari, wenn nichts mehr frei ist
+  await chooseFile(app, new File([await makeTextPdf(1)], 'a.pdf'));
+  const note = () => doc.querySelector('.page > .page-error');
+  await until(note, 'Meldung auf der Seite');
+  const [box, page] = [note(), note().parentElement].map((el) => el.getBoundingClientRect());
+  assertEqual([note().textContent, box.width, box.height], [MSG.PAGE_FAILED, page.width, page.height]);
+  const style = win.getComputedStyle(note());
+  assertEqual([style.pointerEvents, style.color], ['none', 'rgb(58, 70, 82)']);
+  prototype.getContext = getContext;
+  doc.querySelector('#viewer').dispatchEvent(new win.Event('scroll'));
+  await until(() => !note() && doc.querySelector('canvas.base').width > 0, 'gezeichnet');
+  app.remove();
+});
+
 test('Ohne Dialog und Teilen: Download wird in der App angesagt', async () => {
   const app = await openedApp(390, 844);
   const { doc, win } = app;

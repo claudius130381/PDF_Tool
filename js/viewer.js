@@ -5,6 +5,7 @@ import { makeTransform } from './coords.js';
 import { planRender } from './renderplan.js';
 import { keepPlace } from './place.js';
 import { rotationOf } from './turn.js';
+import { MSG } from './messages.js';
 
 // Relativ zu dieser Datei, damit es auch unter einem Unterpfad läuft.
 GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
@@ -173,6 +174,19 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
     });
   }
 
+  // Eine weisse Seite sähe sonst aus wie eine leere. Beim nächsten Scrollen oder
+  // Zoomen versucht es die Anzeige von selbst wieder.
+  function showFailure(view, failed) {
+    const shown = view.el.querySelector('.page-error');
+    if (!failed) shown?.remove();
+    else if (!shown) {
+      const note = document.createElement('p');
+      note.className = 'page-error';
+      note.textContent = MSG.PAGE_FAILED;
+      view.el.querySelector('canvas.detail').after(note);
+    }
+  }
+
   // Zeichnet in ein neues Canvas und tauscht es erst fertig ein (kein Flackern).
   // ratio: Canvas-Pixel je PDF-Punkt; offset: linke obere Ecke in Canvas-Pixeln.
   async function paint(view, name, key, { w, h }, ratio, offset, place) {
@@ -202,7 +216,10 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
       freeCanvas(canvas);
       if (layer.job !== job) return false;
       layer.job = null;
-      if (error.name !== 'RenderingCancelledException') console.error(error);
+      if (error.name === 'RenderingCancelledException') return false;
+      console.error(error);
+      // Fehlt nur der scharfe Ausschnitt, ist die Seite trotzdem zu sehen.
+      if (name === 'base') showFailure(view, true);
       return false;
     }
     if (layer.job !== job) {
@@ -215,6 +232,7 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
     const old = view.el.querySelector(`canvas.${name}`);
     old.replaceWith(canvas);
     freeCanvas(old);
+    if (name === 'base') showFailure(view, false);
     return true;
   }
 

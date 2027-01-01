@@ -1,6 +1,7 @@
 import { test, assert, assertEqual, assertThrows, assertClose } from './runner.js';
 import { openPdf, createViewer } from '../js/viewer.js';
 import { createState, createStore } from '../js/model.js';
+import { MSG } from '../js/messages.js';
 import {
   makeTextPdf, makeRotatedPdf, makeFormPdf, makeScanPdf, makePlanPdf, makeHeaderlessPdf, makeMiscountedPdf, makeTurnedPdf,
 } from './fixtures.js';
@@ -162,6 +163,37 @@ const rendered = (viewer, pageId) => new Promise((resolve, reject) => {
 
 const sections = (container) => [...container.querySelectorAll('section.page')];
 const size = (el) => [parseFloat(el.style.width), parseFloat(el.style.height)];
+
+test('Lässt sich eine Seite nicht zeichnen, steht es auf ihr, bis es gelingt', async () => {
+  const { error } = console;
+  console.error = () => {};
+  try {
+    await withViewer(await makeTextPdf(1), async ({ viewer, container, opened }) => {
+      const page = await opened.pdf.getPage(1);
+      const proto = Object.getPrototypeOf(page);
+      const { render } = proto;
+      const message = () => container.querySelector('.page-error');
+      await rendered(viewer, 'p1');
+      assertEqual(message(), null);
+      try {
+        proto.render = () => { throw new Error('Speicher'); };
+        for (let i = 0; i < 2; i += 1) { // auch beim zweiten Mal nur eine Meldung
+          viewer.refresh();
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        assertEqual([container.querySelectorAll('.page-error').length, message().textContent], [1, MSG.PAGE_FAILED]);
+      } finally {
+        proto.render = render;
+      }
+      const done = rendered(viewer, 'p1');
+      viewer.refresh();
+      await done;
+      assertEqual(message(), null);
+    });
+  } finally {
+    console.error = error;
+  }
+});
 
 test('createViewer: Aufbau der Seiten und eingepasste Breite', async () => {
   await withViewer(await makeTextPdf(2), async ({ viewer, container }) => {
