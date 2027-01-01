@@ -1,0 +1,119 @@
+// Service Worker: hält die Programmdateien für den Betrieb ohne Internet bereit.
+// Er kennt nur die Dateien der Liste. Dokumente, Fotos und Unterschriften kommen
+// hier nie vorbei, und fremde Adressen werden nie angefragt.
+//
+// VERSION und PRECACHE schreibt tools/release.py. Nicht von Hand ändern.
+const VERSION = 1;
+const PRECACHE = {
+  'css/app.css': 'sha256-2T9g/4hJ21B7srITnmDRmORBDhEnDF+xoIV4R5d4Jm8=',
+  'icons/apple-touch-icon.png': 'sha256-IWXx5b786Ir80Gcc5tKubs9omaIkTvVOBYIsANGH3tE=',
+  'icons/icon-192.png': 'sha256-kxy0/gM3vKFJ7Fh3WmxAVaGZNJA3M2zsf7gFw4yWpY8=',
+  'icons/icon-512.png': 'sha256-4YHuWdv8BHZAJBY4QIl0JvswGG+0zoeOEKy+hTMEBzM=',
+  'icons/icon-maskable-512.png': 'sha256-YuCHLXTfFE3fHwPbG8gj1saJr26zLfMm281ZkBLgBh0=',
+  'icons/logo.svg': 'sha256-1S5Hi0/DdfDfbUz1FTG8xp38YUZkevzGD7/p+4/v75E=',
+  'index.html': 'sha256-FVnE1lU67BbL+2QTJNbKYKv4SzLBDmANhgViZ+VVGlY=',
+  'js/append.js': 'sha256-8gYXTBZz4Cp5fBae+8LtU5KBw6wbm7otKXREtWKCT2M=',
+  'js/cloudlabel.js': 'sha256-7JJk3Fc0Lk31ad7F1FvIBrJq3YzfZMz2+PTh5hC/ISU=',
+  'js/cloudpath.js': 'sha256-16kqddg6J8ezz7yla5HADmngn5Y12/XVMGr7gcKpFRE=',
+  'js/coords.js': 'sha256-kHharq1zhu7Vq2PzMjPsbOlRsKLzUwMdurgdoK/pQRk=',
+  'js/draft.js': 'sha256-R+jdsiQDrSQpKhn64kHb8XGdQRWwV0jcObACgsQM6xo=',
+  'js/draftformat.js': 'sha256-rYALLl8V+EplO1WIVee/eKQzzFshFB7qTlwmoh4WfhE=',
+  'js/exif.js': 'sha256-OXNBFsciDtRdQXgUsu+AuDFFkmqOuHEXa7vlC2lsIvE=',
+  'js/export/elements.js': 'sha256-BC6lPWsRq9jjJS7lOal6lyyketaIKqxcIOVXqVK9DfM=',
+  'js/export/forms.js': 'sha256-eWliZ6UZ/NZk2aUG50CDSpelwgwbRLfozwuVZm+UeS4=',
+  'js/export/images.js': 'sha256-qVIGNcQz6ylJsNRFaIbTTXsrm5hnqJBO6IsvggqYd1M=',
+  'js/export/index.js': 'sha256-UsLdNP8R1n57Kx0VbShBPvrMJy8Q5zEq7jjqesZ0eKw=',
+  'js/export/pages.js': 'sha256-mmwiICtvXPNxhrf1MvVWvdEmvtiET2j3dYrr3pcvU4w=',
+  'js/export/pdfops.js': 'sha256-qrknAMOgACxry0XTS2H4/Oz12m2RNMwGa6IvOTyOKAc=',
+  'js/export/prune.js': 'sha256-f8YKYscmyzhM0FNpVogCOt0BqdfEpnQVjQkNifgVngg=',
+  'js/forms.js': 'sha256-8FAWSGu00+8EeMp+DUORseDC0uaDp8VCHgeJAtWxH7M=',
+  'js/geometry.js': 'sha256-CIZgV55HSSMmpSabvztGOAG4LafxnTvbDUZ8ovk3xNo=',
+  'js/history.js': 'sha256-Gup0/l2l5832v2ea2VDnlgPVeM9Wr1Tyn7TAWK4ovzk=',
+  'js/hit.js': 'sha256-RqaTzjtXsdpQAbViIBjx18+heIetRycBJ8/gn6dOUyI=',
+  'js/images.js': 'sha256-5H0lOQ3Xf046Fqgyl7bLyZJnqmi4ni7wYSq93AzhEOM=',
+  'js/ink.js': 'sha256-aNRcIsmyzR/Z0aXyXf1xFipOulesr1DJ76mRyLr4BeQ=',
+  'js/main.js': 'sha256-eEJw3q96C1z9FlJ5KslhhVMe91m5tCaVr61Wjo3f9WI=',
+  'js/messages.js': 'sha256-8UeDiklOsAFl6GpT0fMxVOqm42cB0bQnIl3lUtFsdRc=',
+  'js/model.js': 'sha256-S14QHAHbqcOAgpBoOfnyL6hgvSradM4Wbteg5OXxKqs=',
+  'js/offline.js': 'sha256-uGkh5l56wdrWc/fnb8sDPDRCgQp0Rbprhh/+WunhuVw=',
+  'js/overlay.js': 'sha256-DPJszyDQzTfgcfYLgOXqEc05Qage3oSUP3bnBBJGRl8=',
+  'js/pagespanel.js': 'sha256-HNpWVBes5w+GXxig05j8nqEA5LOrGXFk3LvSQCbNeOs=',
+  'js/photopages.js': 'sha256-EqGU2WkONpUJjSxhbXO+Kf0uOJyqdW2t4LtxzuYuNJA=',
+  'js/photosheet.js': 'sha256-zCESexml06XmxbSCRfTjBjb587f4B3uxF8m3gYCPO6k=',
+  'js/place.js': 'sha256-kWdHNLdLkPpgAOwTwAOW9FNlIbKR8GuOQ0IMkUCvvhM=',
+  'js/previews.js': 'sha256-m4yHk+g6/9veOcG6kd/sqbqPRUqvuer3tY1LZZdWM/k=',
+  'js/renderplan.js': 'sha256-fv8smUlkVLVSjYfJ4V2hqSVMaH20j/N1IGlh8ZKr9LI=',
+  'js/save.js': 'sha256-izHxmYcrq+oLs9Z/hcpKPdlpKEVG0g4KsfzqXvGbbb8=',
+  'js/savesheet.js': 'sha256-Tk4ZCXMkOCn3FrvcNekl4h99jn/O09lpBxwqTrW7Xfw=',
+  'js/storage.js': 'sha256-K2iCyVExFPaApVkYGxbisxY+nd05GJaGYEhORpdBWn8=',
+  'js/svg.js': 'sha256-bNucFjPuCnBmiZ4aO+Mh31/gw/hXR5pXNsN3bA7ReAk=',
+  'js/textgeometry.js': 'sha256-M8LcUjQtZgmviBIMhuzJ5pVTzL75PmC4hjBaH/zWcgY=',
+  'js/toolbar.js': 'sha256-p4NngzEgPRW1k43zuFnuEiGBXIjMZqgjWegXN9onTR4=',
+  'js/tools/cloud.js': 'sha256-z6HXSZsQ/e7ZLn+MjFHBNux8IdKjDHod7aoOgxA9OF4=',
+  'js/tools/markup.js': 'sha256-6/0ZOklgcrAHDkbnjlY26f0hw9z59FN8huH4H17Xhpo=',
+  'js/tools/note.js': 'sha256-Z6ULifbbiLJptxExzOEs3fWJ1kpo8/RwHXWs8esWp5I=',
+  'js/tools/photo.js': 'sha256-pvtYB4w6O56zE6Pi3MSImUw0IEDaXy43+FjrBxOgrB0=',
+  'js/tools/shapes.js': 'sha256-HHb9PfboEWP4E4ETzmIV68LCU2gZG9une0AIhDgi6NQ=',
+  'js/tools/signature.js': 'sha256-cwnQmnLotnGZov8/U5Tmfz7ZrA3tTQBXQ2Acco4+RCw=',
+  'js/tools/text.js': 'sha256-92G81AMLACToS7rYBAxQPTnGMrsMwWPvqYi+aTnpfuE=',
+  'js/turn.js': 'sha256-R7IP5NHCHBI/NXaoOOIKwlu4pLdJ1D+YA3VLK8ITRhc=',
+  'js/viewer.js': 'sha256-OBwgGvwy+E1kqOhy9D7rbT3y2iNCoeZbAO/EUn8OPsY=',
+  'manifest.webmanifest': 'sha256-levvBaHsY+/sSt3rlAYdDrRfJ4hfgq0/YHY9q2RAsRA=',
+  'vendor/pdf-lib/pdf-lib.esm.min.js': 'sha256-csBS2XtNXZ+mzb3LetcJ8D1N2xEiOQyzr+uk2IZR2Wk=',
+  'vendor/pdfjs/pdf.min.mjs': 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=',
+  'vendor/pdfjs/pdf.worker.min.mjs': 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0=',
+};
+
+const PREFIX = 'pdfwerkzeug-'; // dieselbe Adresse kann noch andere Apps haben
+const CACHE = `${PREFIX}v${VERSION}`;
+const ROOT = new URL('./', self.location.href);
+// Beim Entwickeln zuerst das Netz, sonst sähe man dort Änderungen nicht.
+const NETWORK_FIRST = ['localhost', '127.0.0.1'].includes(ROOT.hostname);
+
+const addressOf = (path) => new URL(path, ROOT).href;
+
+// Ganz oder gar nicht: Fehlt eine Datei oder ist sie nicht von dieser Version
+// (integrity), bleibt die alte Version, und der Browser versucht es später wieder.
+self.addEventListener('install', (event) => {
+  const requests = Object.entries(PRECACHE)
+    .map(([path, integrity]) => new Request(addressOf(path), { cache: 'no-cache', integrity }));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(requests)));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(caches.keys().then((names) => Promise.all(names
+    .filter((name) => name.startsWith(PREFIX) && name !== CACHE)
+    .map((name) => caches.delete(name)))));
+});
+
+// Kommt von js/offline.js, wenn der Benutzer „Neu laden“ gewählt hat.
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING') self.skipWaiting();
+});
+
+// Der Pfad in PRECACHE oder null.
+function fileFor({ method, mode, url }) {
+  const { origin, pathname, search } = new URL(url);
+  if (method !== 'GET' || origin !== ROOT.origin || !pathname.startsWith(ROOT.pathname)) return null;
+  if (search && mode !== 'navigate') return null;
+  const path = pathname.slice(ROOT.pathname.length) || 'index.html';
+  return Object.hasOwn(PRECACHE, path) ? path : null;
+}
+
+async function respond(request, path) {
+  const cached = () => caches.match(addressOf(path), { cacheName: CACHE, ignoreVary: true });
+  if (!NETWORK_FIRST) return await cached() ?? fetch(request);
+  try {
+    return await fetch(request, { cache: 'no-cache' });
+  } catch (error) {
+    const response = await cached();
+    if (!response) throw error;
+    return response;
+  }
+}
+
+// Was nicht in der Liste steht, geht unverändert seinen Weg.
+self.addEventListener('fetch', (event) => {
+  const path = fileFor(event.request);
+  if (path) event.respondWith(respond(event.request, path));
+});

@@ -225,7 +225,7 @@ button svg {
 .tool-options {
   display: flex;
   gap: 4px;
-  padding: 4px 8px;
+  padding: 4px max(8px, env(safe-area-inset-right)) 4px max(8px, env(safe-area-inset-left));
   border-top: 1px solid var(--line);
   order: 1;
   overflow-x: auto;
@@ -308,6 +308,40 @@ button svg {
   #save { order: 5; }
 }
 
+/* --- Hinweis auf eine neue Version --- */
+
+#update {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
+  padding: 2px 8px 2px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+}
+
+#update .actions {
+  flex: none;
+  gap: 0;
+}
+
+#update .actions button {
+  flex: none;
+  padding: 0 10px;
+}
+
+#update-reload {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Ohne obere Leiste steht das erste Band zuoberst, also unter der Statusleiste. */
+#topbar[hidden] ~ #update,
+#topbar[hidden] ~ #update[hidden] ~ #message {
+  padding-top: max(4px, env(safe-area-inset-top));
+}
+
 /* --- Meldung --- */
 
 #message {
@@ -344,7 +378,9 @@ button svg {
   background: var(--accent-soft);
 }
 
-#topbar:not([hidden]) ~ #draft {
+#topbar:not([hidden]) ~ #draft,
+#update:not([hidden]) ~ #draft,
+#message:not([hidden]) ~ #draft {
   padding-top: 8px;
 }
 
@@ -1187,7 +1223,8 @@ button.sig-pick svg {
   display: flex;
   flex: none;
   flex-direction: column;
-  width: 264px;
+  width: calc(264px + env(safe-area-inset-left));
+  padding-left: env(safe-area-inset-left);
   border-right: 1px solid var(--line);
   background: var(--bar);
 }

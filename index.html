@@ -6,7 +6,12 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#F4F6F8" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#111A24" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="PDF-Werk">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>PDF-Werk</title>
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="icons/logo.svg">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="css/app.css">
@@ -31,6 +36,13 @@
     </div>
   </header>
   <nav id="tools" hidden></nav>
+  <section id="update" aria-label="Neue Version" hidden>
+    <span id="update-text" role="status"></span>
+    <div class="actions">
+      <button type="button" id="update-reload">Neu laden</button>
+      <button type="button" id="update-later">Später</button>
+    </div>
+  </section>
   <div id="message" role="alert" hidden>
     <span id="message-text"></span>
     <button type="button" id="message-close">OK</button>

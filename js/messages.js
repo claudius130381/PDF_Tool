@@ -37,5 +37,7 @@ export const MSG = {
   DRAFT_DAMAGED: 'Der letzte Arbeitsstand lässt sich nicht wiederherstellen.',
   DRAFT_NOT_READ: 'Das hat nicht geklappt, der Arbeitsstand ist noch da. Bitte nochmals versuchen oder die App neu laden.',
   DRAFT_NOT_CHECKED: 'Ob es einen früheren Arbeitsstand gibt, lässt sich gerade nicht feststellen. Die App versucht es weiter.',
+  UPDATE_READY: 'Neue Version verfügbar',
+  UPDATE_UNSAVED: 'Das offene Dokument ist noch nicht gespeichert. Trotzdem neu laden?',
   DISCARD: 'Die ungespeicherten Änderungen gehen verloren. Trotzdem ein anderes PDF öffnen?',
 };

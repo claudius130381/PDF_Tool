@@ -17,6 +17,7 @@ import { readFields, createForms } from './forms.js';
 import { createPagesPanel } from './pagespanel.js';
 import { appendPdf } from './append.js';
 import { createDrafts, openDraft } from './draft.js';
+import { startOffline } from './offline.js';
 
 const $ = (selector) => document.querySelector(selector);
 const container = $('#viewer');
@@ -27,6 +28,7 @@ const DRAFT_WAIT = 2000; // ms, so lange wartet das Öffnen höchstens auf den Z
 // { store, viewer, pdfs: Map docId -> Ergebnis von openPdf, tool, overlay,
 //   tools: Name -> Werkzeug mit { options, setOption(key, value) }, forms }
 let current = null;
+let leaving = null; // mit diesem Stand darf ohne Rückfrage neu geladen werden
 let openRequest = 0; // nur die zuletzt gewählte Datei wird angezeigt
 
 // notice: eine Mitteilung statt eines Fehlers.
@@ -279,7 +281,7 @@ window.addEventListener('beforeunload', (event) => {
     commitInput();
   } finally {
     drafts.flush(); // solange die Rückfrage steht, ist noch Zeit
-    warnWhenDirty(event, current?.store);
+    if (!current || current.store.get() !== leaving) warnWhenDirty(event, current?.store);
   }
 });
 fileInput.addEventListener('change', () => {
@@ -303,3 +305,14 @@ window.addEventListener('drop', (event) => {
 $('#zoom-in').addEventListener('click', () => current?.viewer.setScale(current.viewer.getScale() * 1.25));
 $('#zoom-out').addEventListener('click', () => current?.viewer.setScale(current.viewer.getScale() / 1.25));
 $('#zoom-fit').addEventListener('click', () => current?.viewer.fitWidth());
+
+// Für eine neue Version neu laden: nie ohne Einverständnis, wenn etwas ungespeichert ist.
+async function agreeToReload() {
+  commitInput();
+  const state = current?.store.get();
+  if (state?.dirty && !window.confirm(MSG.UPDATE_UNSAVED)) return false;
+  await Promise.race([drafts.flush(), new Promise((resolve) => setTimeout(resolve, DRAFT_WAIT))]);
+  leaving = state ?? null;
+  return true;
+}
+startOffline($('#update'), { agree: agreeToReload });

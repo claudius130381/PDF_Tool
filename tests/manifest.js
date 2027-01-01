@@ -42,4 +42,6 @@ export const TESTS = [
   'draft',
   'draft-ui',
   'design',
+  'precache',
+  'offline',
 ];

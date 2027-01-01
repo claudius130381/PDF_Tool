@@ -12,6 +12,15 @@
     import { run, fail } from './runner.js';
     import { TESTS } from './manifest.js';
 
+    // Wurde unter dieser Adresse auch die App benutzt, darf ihr Service Worker hier
+    // nichts Altes ausliefern: abmelden, Cache weg, ohne ihn neu laden.
+    for (const registration of await navigator.serviceWorker.getRegistrations()) await registration.unregister();
+    for (const name of await caches.keys()) if (name.startsWith('pdfwerkzeug-')) await caches.delete(name);
+    if (navigator.serviceWorker.controller) {
+      location.reload();
+      await new Promise(() => {});
+    }
+
     const only = new URLSearchParams(location.search).get('only');
     for (const name of only ? [only] : TESTS) {
       try {

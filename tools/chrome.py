@@ -1,6 +1,6 @@
 # Hilfen für die Entwicklungsskripte: ein lokaler Server und Headless Chrome,
 # gesteuert über das DevTools-Protokoll. Nichts davon gehört zur ausgelieferten App.
-import fcntl, functools, http.server, json, os, select, shutil, subprocess, tempfile, threading, time
+import fcntl, functools, http.server, json, os, select, shutil, subprocess, sys, tempfile, threading, time
 
 CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -10,12 +10,26 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    # Last-Modified zählt nur ganze Sekunden: eine zweite Änderung in derselben
+    # Sekunde bliebe sonst unbemerkt (304).
+    def send_head(self):
+        del self.headers['If-Modified-Since']
+        return super().send_head()
+
+
+class Threaded(http.server.ThreadingHTTPServer):
+    request_queue_size = 128
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):  # Chrome bricht Anfragen ab
+            super().handle_error(request, client_address)
+
 
 class Server:
     """Liefert folder auf einem freien Port aus, bis stop() ihn wirklich abstellt."""
 
     def __init__(self, folder=ROOT, handler=Quiet, port=0):
-        self.http = http.server.ThreadingHTTPServer(('127.0.0.1', port), functools.partial(handler, directory=folder))
+        self.http = Threaded(('127.0.0.1', port), functools.partial(handler, directory=folder))
         self.port = self.http.server_address[1]
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
 
@@ -110,7 +124,7 @@ class Page:
         deadline = time.time() + timeout
         while True:
             try:
-                if self.js(expression):
+                if self.js(f"(async () => Boolean(await ({expression})))()"):
                     return
             except RuntimeError:  # mitten im Laden
                 pass
