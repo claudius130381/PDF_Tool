@@ -14,9 +14,13 @@
 
     // Wurde unter dieser Adresse auch die App benutzt, darf ihr Service Worker hier
     // nichts Altes ausliefern: abmelden, Cache weg, ohne ihn neu laden.
-    for (const registration of await navigator.serviceWorker.getRegistrations()) await registration.unregister();
-    for (const name of await caches.keys()) if (name.startsWith('pdfwerkzeug-')) await caches.delete(name);
-    if (navigator.serviceWorker.controller) {
+    if (navigator.serviceWorker) {
+      for (const registration of await navigator.serviceWorker.getRegistrations()) await registration.unregister();
+    }
+    if (self.caches) {
+      for (const name of await caches.keys()) if (name.startsWith('pdfwerkzeug-')) await caches.delete(name);
+    }
+    if (navigator.serviceWorker?.controller) {
       location.reload();
       await new Promise(() => {});
     }

@@ -2,10 +2,10 @@
 export const ROOT = new URL('../', import.meta.url);
 export const load = (path) => fetch(new URL(path, ROOT), { cache: 'no-store' });
 export const text = async (path) => (await load(path)).text();
-const source = await text('sw.js');
+export const source = await text('sw.js');
 
-// base: Adresse der App. online: Pfad -> Antwort des Netzes; fehlt sie, ist es offline.
-export function worker({ base = 'https://example.test/PDF_Tool/', online = {} } = {}) {
+// code: der Text von sw.js. base: Adresse der App. online: Pfad -> Antwort des Netzes; fehlt sie, ist es offline.
+export function worker({ base = 'https://example.test/PDF_Tool/', online = {}, code = source } = {}) {
   const listeners = {};
   const stores = new Map();
   const asked = [];
@@ -35,7 +35,7 @@ export function worker({ base = 'https://example.test/PDF_Tool/', online = {} } 
   class FakeRequest {
     constructor(url, init) { Object.assign(this, { url: String(url), ...init }); }
   }
-  const { VERSION, PRECACHE, CACHE } = new Function('self', 'caches', 'fetch', 'Request', `${source}\nreturn { VERSION, PRECACHE, CACHE };`)(
+  const { VERSION, PRECACHE, CACHE } = new Function('self', 'caches', 'fetch', 'Request', `${code}\nreturn { VERSION, PRECACHE, CACHE };`)(
     scope, caches, net, FakeRequest,
   );
   const fire = async (type, init = {}) => {

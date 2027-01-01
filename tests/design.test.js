@@ -1,6 +1,7 @@
 // Design „PDF-Werk“: Name, Farben und Kontraste in beiden Darstellungen.
 import { test, assert, assertEqual } from './runner.js';
-import { loadApp } from './app-driver.js';
+import { makeFormPdf } from './fixtures.js';
+import { loadApp, openInApp } from './app-driver.js';
 
 const ROOT = new URL('../', import.meta.url);
 const text = async (path) => (await fetch(new URL(path, ROOT), { cache: 'no-store' })).text();
@@ -57,6 +58,7 @@ const PAIRS = [
   ['error-text', 'hover/error-bg', 4.5],
   ['#ffffff', 'control-line', 3], // Knopf des ausgeschalteten Schalters
   ['on-page', '#ffffff', 4.5], // Rahmen und Griffe auf der weissen Seite
+  ['on-page', 'field/#ffffff', 3], // Fokusrahmen auf den getönten Feldern
   ['#000000', 'field/#ffffff', 4.5],
   ['field-line/#ffffff', '#ffffff', 3],
 ];
@@ -105,6 +107,32 @@ test('Startseite und gewähltes Werkzeug in der echten App', async () => {
       const style = win.getComputedStyle(button);
       assertEqual([style.backgroundColor, style.color], [resolved('accent'), resolved('on-accent')]);
     }
+  } finally {
+    app.remove();
+  }
+});
+
+test('Fokusrahmen auf der weissen Seite ist auch im dunklen Modus zu sehen', async () => {
+  const app = await openInApp(await makeFormPdf());
+  const { doc, win } = app;
+  try {
+    for (const [name, value] of Object.entries(MODES.dunkel)) doc.documentElement.style.setProperty(`--${name}`, value);
+    const ring = (el) => {
+      el.focus();
+      assert(el.matches(':focus-visible'), `kein Fokus: ${el.className}`);
+      const { outlineStyle, outlineColor } = win.getComputedStyle(el);
+      assertEqual(outlineStyle, 'solid');
+      return parse(outlineColor.replaceAll(',', ''));
+    };
+    const field = color(MODES.dunkel, 'field/#ffffff');
+    for (const selector of ['input[type="checkbox"]', 'input[type="radio"]', '.form-signature', 'input[type="text"]', 'select']) {
+      const ratio = contrast(ring(doc.querySelector(`.formLayer ${selector}`)), field);
+      assert(ratio >= 3, `${selector}: ${ratio.toFixed(2)}`);
+    }
+    // „Heute“ liegt auf einem eigenen, dunklen Grund.
+    doc.querySelector('.formLayer [data-field="Datum"]').focus();
+    const ratio = contrast(ring(doc.querySelector('.form-today')), color(MODES.dunkel, 'sheet'));
+    assert(ratio >= 3, `Heute: ${ratio.toFixed(2)}`);
   } finally {
     app.remove();
   }

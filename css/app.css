@@ -316,7 +316,7 @@ button svg {
   align-items: center;
   justify-content: center;
   gap: 4px 12px;
-  padding: 2px 8px 2px 16px;
+  padding: 2px max(8px, env(safe-area-inset-right)) 2px max(16px, env(safe-area-inset-left));
   border-bottom: 1px solid var(--line);
   background: var(--accent-soft);
 }
@@ -349,7 +349,7 @@ button svg {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 4px 8px 4px 16px;
+  padding: 4px max(8px, env(safe-area-inset-right)) 4px max(16px, env(safe-area-inset-left));
   background: var(--error-bg);
   color: var(--error-text);
 }
@@ -373,7 +373,7 @@ button svg {
   align-items: center;
   justify-content: center;
   gap: 8px 16px;
-  padding: max(8px, env(safe-area-inset-top)) 16px 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
   border-bottom: 1px solid var(--line);
   background: var(--accent-soft);
 }
@@ -968,6 +968,12 @@ button.sig-pick svg {
   outline: 2px solid var(--on-page);
   background: rgb(255 255 255 / 95%);
   scroll-margin: 64px 8px;
+}
+
+/* Der helle Akzent des dunklen Modus wäre auf der weissen Seite nicht zu sehen.
+   „Heute“ hat einen eigenen Grund. */
+.formLayer :focus-visible:not(.form-today) {
+  outline-color: var(--on-page);
 }
 
 .formLayer .form-hit {

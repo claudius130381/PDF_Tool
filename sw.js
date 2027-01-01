@@ -3,9 +3,9 @@
 // hier nie vorbei, und fremde Adressen werden nie angefragt.
 //
 // VERSION und PRECACHE schreibt tools/release.py. Nicht von Hand ändern.
-const VERSION = 1;
+const VERSION = 2;
 const PRECACHE = {
-  'css/app.css': 'sha256-2T9g/4hJ21B7srITnmDRmORBDhEnDF+xoIV4R5d4Jm8=',
+  'css/app.css': 'sha256-gGvzFOb9S1ILECvwT1sUH08v1t6nEL/UD8dDFOFnohU=',
   'icons/apple-touch-icon.png': 'sha256-IWXx5b786Ir80Gcc5tKubs9omaIkTvVOBYIsANGH3tE=',
   'icons/icon-192.png': 'sha256-kxy0/gM3vKFJ7Fh3WmxAVaGZNJA3M2zsf7gFw4yWpY8=',
   'icons/icon-512.png': 'sha256-4YHuWdv8BHZAJBY4QIl0JvswGG+0zoeOEKy+hTMEBzM=',
@@ -19,7 +19,7 @@ const PRECACHE = {
   'js/draft.js': 'sha256-R+jdsiQDrSQpKhn64kHb8XGdQRWwV0jcObACgsQM6xo=',
   'js/draftformat.js': 'sha256-rYALLl8V+EplO1WIVee/eKQzzFshFB7qTlwmoh4WfhE=',
   'js/exif.js': 'sha256-OXNBFsciDtRdQXgUsu+AuDFFkmqOuHEXa7vlC2lsIvE=',
-  'js/export/elements.js': 'sha256-BC6lPWsRq9jjJS7lOal6lyyketaIKqxcIOVXqVK9DfM=',
+  'js/export/elements.js': 'sha256-xVnoTSDhNJkhTqK6RXFqbRANCvJHtmMqYmFROg93yM4=',
   'js/export/forms.js': 'sha256-eWliZ6UZ/NZk2aUG50CDSpelwgwbRLfozwuVZm+UeS4=',
   'js/export/images.js': 'sha256-qVIGNcQz6ylJsNRFaIbTTXsrm5hnqJBO6IsvggqYd1M=',
   'js/export/index.js': 'sha256-UsLdNP8R1n57Kx0VbShBPvrMJy8Q5zEq7jjqesZ0eKw=',
@@ -65,7 +65,11 @@ const PRECACHE = {
 };
 
 const PREFIX = 'pdfwerkzeug-'; // dieselbe Adresse kann noch andere Apps haben
-const CACHE = `${PREFIX}v${VERSION}`;
+// Kurze Prüfsumme der Liste (FNV-1a): Andere Dateien kommen nie in den Cache, aus
+// dem die laufende Version liest, auch wenn VERSION einmal gleich bleibt.
+const LIST_HASH = [...JSON.stringify(PRECACHE)]
+  .reduce((hash, char) => Math.imul(hash ^ char.charCodeAt(0), 0x01000193) >>> 0, 0x811c9dc5).toString(16);
+const CACHE = `${PREFIX}v${VERSION}-${LIST_HASH}`;
 const ROOT = new URL('./', self.location.href);
 // Beim Entwickeln zuerst das Netz, sonst sähe man dort Änderungen nicht.
 const NETWORK_FIRST = ['localhost', '127.0.0.1'].includes(ROOT.hostname);

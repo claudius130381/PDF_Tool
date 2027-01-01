@@ -32,11 +32,14 @@ python3 -m http.server 8000        # dann http://localhost:8000/ öffnen
 
 ### Vor jeder Veröffentlichung
 
+Zuerst alle Änderungen einchecken, dann:
+
 ```
 python3 tools/release.py
+git commit -m "Neue Version" sw.js
 ```
 
-**Ohne diesen Schritt bekommen die Geräte die Änderungen nicht.** Das Skript trägt alle Programmdateien mit ihren Prüfsummen in `sw.js` ein und erhöht dort `VERSION`, wenn sich etwas geändert hat. Danach `sw.js` mit einchecken. Der Test `precache` schlägt fehl, wenn der Schritt vergessen ging oder eine Datei in der Liste fehlt.
+**Ohne diesen Schritt bekommen die Geräte die Änderungen nicht.** Das Skript trägt alle Programmdateien mit ihren Prüfsummen in `sw.js` ein und erhöht dort `VERSION`, wenn sich etwas geändert hat. Bei nicht eingecheckten Programmdateien bricht es ab. Der Test `precache` schlägt fehl, wenn der Schritt vergessen ging oder eine Datei in der Liste fehlt.
 
 ### Tests
 
@@ -60,4 +63,4 @@ python3 tools/icons.py
 
 ### Fremde Bibliotheken
 
-pdf.js und pdf-lib liegen unverändert in `vendor/`, siehe `vendor/README.md`.
+pdf.js und pdf-lib liegen unverändert in `vendor/`, siehe `vendor/README.md`. Nach einem Austausch von pdf.js sollen alle, die noch einen alten Tab offen haben, diesen neu laden.

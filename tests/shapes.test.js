@@ -132,7 +132,7 @@ test('Bemerkung: Text mit /Contents (auch Sonderzeichen), Symbol 20×20 in Gelb'
   assertEqual([annot.subtype, annot.hasAppearance], ['Text', true]);
   // Zeilenwechsel im PDF: \r.
   assertEqual(annot.contentsObj.str, note.text.replace('\n', '\r'));
-  assertEqual(annot.titleObj.str, 'PDF-Werkzeug');
+  assertEqual(annot.titleObj.str, 'PDF-Werk');
   // Ecke oben links ist der Anker: dort halten Programme das Symbol fest.
   assertClose(annot.rect, [400, 480, 420, 500]);
   const [dict] = await dictsOf(bytes);

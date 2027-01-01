@@ -9,7 +9,7 @@ import { load, text, worker } from './worker-driver.js';
 test('Installieren lädt genau die Liste, am Zwischenspeicher vorbei und geprüft', async () => {
   const w = worker();
   await w.fire('install');
-  assertEqual(w.CACHE, `pdfwerkzeug-v${w.VERSION}`);
+  assert(w.CACHE.startsWith(`pdfwerkzeug-v${w.VERSION}-`), w.CACHE);
   assertEqual(w.asked.map(({ url, cache, integrity }) => [url, cache, integrity]),
     Object.entries(w.PRECACHE).map(([path, hash]) => [w.base + path, 'no-cache', hash]));
   assertEqual(w.calls, [], 'wartet, bis der Benutzer neu lädt:');

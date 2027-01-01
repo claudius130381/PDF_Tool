@@ -1,6 +1,6 @@
 // Die Liste der Programmdateien in sw.js: vollständig und zur Version passend.
 import { test, assert, assertEqual } from './runner.js';
-import { ROOT, load, text, worker } from './worker-driver.js';
+import { ROOT, load, source, text, worker } from './worker-driver.js';
 
 test('Jede Datei der Liste gibt es, ihr Inhalt gehört zu dieser Version', async () => {
   const { PRECACHE } = worker();
@@ -51,4 +51,13 @@ test('Die Liste ist vollständig und enthält nichts Überflüssiges', async () 
   const folders = (await Promise.all(['css/', 'js/', 'vendor/', 'icons/'].map(filesIn))).flat();
   const needed = [...new Set([...graph, ...folders])].sort();
   assertEqual(Object.keys(PRECACHE).sort(), needed);
+});
+
+test('Andere Dateien heisst anderer Cache, auch wenn VERSION gleich blieb', () => {
+  const { CACHE, PRECACHE, VERSION } = worker();
+  assertEqual(worker().CACHE, CACHE);
+  const hash = PRECACHE['js/main.js'];
+  const changed = worker({ code: source.replace(hash, hash.replace(/.=$/, (end) => (end === 'A=' ? 'E=' : 'A='))) });
+  assertEqual(changed.VERSION, VERSION);
+  assert(changed.PRECACHE['js/main.js'] !== hash && changed.CACHE !== CACHE, `gleicher Cache: ${changed.CACHE}`);
 });
