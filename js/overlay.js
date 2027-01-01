@@ -31,7 +31,7 @@ function setBox(rect, { left, top, width, height }) {
 
 // getTool() -> Name des gewählten Werkzeugs; nach jedem Wechsel toolChanged() rufen.
 export function createOverlay(viewer, store, { getTool }) {
-  const drawers = new Map(); // Typ -> { draw, resizable, movable, hollow, handles, onTap, onDoubleTap }
+  const drawers = new Map(); // Typ -> { draw, resizable, movable, hollow, handles, part, onTap, onDoubleTap }
   const tools = new Map(); // Name -> handlers
   const drawn = new Map(); // pageId -> { layer, key, elements }, was gerade gezeichnet ist
   const bounds = new WeakMap(); // g.element -> Rahmen des Elements in CSS-Pixeln der Seite
@@ -232,6 +232,8 @@ export function createOverlay(viewer, store, { getTool }) {
     const from = bounds.get(group);
     const threshold = event.pointerType === 'mouse' ? 3 : 8;
     const { movable } = drawers.get(el.type);
+    // Nur ein Teil des Elements (Beschriftung einer Wolke) unter dem Zeiger?
+    const part = corner ? null : drawers.get(el.type).part?.(el, group, event);
     let active = false;
     let patch = null;
 
@@ -257,15 +259,17 @@ export function createOverlay(viewer, store, { getTool }) {
     function move([dx, dy]) {
       // Die Mitte bleibt auf der Seite, sonst wäre das Element nicht mehr zu fassen.
       const keep = (delta, at, size) => Math.max(-at, Math.min(size - at, delta));
-      const x = keep(dx, from.left + from.width / 2, transform.width);
-      const y = keep(dy, from.top + from.height / 2, transform.height);
-      patch = mapCoordinates(el, (point) => {
+      const box = part ? toBox(part.box) : from;
+      const x = keep(dx, box.left + box.width / 2, transform.width);
+      const y = keep(dy, box.top + box.height / 2, transform.height);
+      const map = (point) => {
         const [px, py] = transform.toScreen(point);
         return transform.toPdf([px + x, py + y]);
-      });
+      };
+      patch = part ? part.patch(map) : mapCoordinates(el, map);
       // Nur verschieben, nicht neu zeichnen: ein Finger meldet seine Bewegung
       // nur, solange das berührte SVG-Element im Dokument bleibt.
-      for (const node of [group, selection.group]) node.setAttribute('transform', `translate(${x} ${y})`);
+      for (const node of part ? [part.node] : [group, selection.group]) node.setAttribute('transform', `translate(${x} ${y})`);
       selection.button.hidden = true;
     }
 
@@ -420,10 +424,12 @@ export function createOverlay(viewer, store, { getTool }) {
     // onTap(el): nach jedem Antippen des Elements (nicht nach einem Ziehen).
     // handles: { of(el) -> zwei PDF-Punkte, move(el, i, punkt) -> patch } gibt
     // Griffe an diesen Punkten statt an den Ecken des Rahmens.
+    // part(el, g, ereignis) -> { node, box, patch(map) } oder null: das Ziehen
+    // verschiebt nur diesen Teil.
     registerDrawer(type, draw, {
-      resizable = true, movable = true, hollow = false, handles = null, onTap = null, onDoubleTap = null,
+      resizable = true, movable = true, hollow = false, handles = null, part = null, onTap = null, onDoubleTap = null,
     } = {}) {
-      drawers.set(type, { draw, resizable, movable, hollow, handles, onTap, onDoubleTap });
+      drawers.set(type, { draw, resizable, movable, hollow, handles, part, onTap, onDoubleTap });
       redraw();
     },
 

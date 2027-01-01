@@ -854,6 +854,11 @@ button.sig-pick svg {
   pointer-events: none;
 }
 
+/* Die Beschriftung steht gerade im Eingabefeld, siehe tools/cloud.js. */
+.overlay .element.editing .cloud-label {
+  display: none;
+}
+
 /* Noch nicht Übernommenes, siehe tools/markup.js, shapes.js und note.js. */
 .overlay .markup-preview,
 .overlay .shape-preview,

@@ -38,7 +38,16 @@ const SHAPE_OPTIONS = [
   ...[1, 2, 4].map((width) => ({ key: 'width', value: width, label: `Stärke ${width} pt`, html: `${width} pt` })),
 ];
 
+const CLOUD_OPTIONS = [
+  swatch('Rot', [0.85, 0, 0]),
+  swatch('Blau', [0, 0.2, 0.7]),
+  swatch('Grün', [0, 0.5, 0.2]),
+  swatch('Schwarz', [0, 0, 0]),
+  ...[1, 2].map((width) => ({ key: 'width', value: width, label: `Stärke ${width} pt`, html: `${width} pt` })),
+];
+
 const OPTIONS = {
+  cloud: CLOUD_OPTIONS,
   line: SHAPE_OPTIONS,
   arrow: SHAPE_OPTIONS,
   rect: SHAPE_OPTIONS,

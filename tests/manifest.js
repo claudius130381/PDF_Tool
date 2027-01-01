@@ -26,4 +26,7 @@ export const TESTS = [
   'shapes',
   'shapes-ui',
   'note-ui',
+  'cloud',
+  'cloud-export',
+  'cloud-ui',
 ];

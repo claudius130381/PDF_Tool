@@ -1,7 +1,8 @@
 // Je Elementtyp ein Renderer: macht aus dem Modell-Element PDF-Operatoren und
 // die Angaben für die Anmerkung.
 //
-// Renderer: fn(el, ctx) -> { subtype, rect, ops, resources, extra } oder null.
+// Renderer: fn(el, ctx) -> { subtype, rect, ops, resources, extra } oder null,
+// oder eine Liste davon (mehrere Anmerkungen zu einem Element).
 //   rect       [x0, y0, x1, y1] im Benutzerraum der Seite; ausserhalb wird abgeschnitten.
 //   ops        Inhaltsoperatoren im Benutzerraum, ohne umschliessendes q/Q. Texte
 //              nur als <hex> (encodeText); Ressourcennamen nur einmal je Renderer
@@ -10,6 +11,7 @@
 //   content    true: immer in den Seiteninhalt, nie Anmerkung (subtype entfällt)
 //   whenFlat   bleibt auch beim Einbetten Anmerkung und bekommt dann diese
 //              zusätzlichen Einträge.
+//   suffix     nur in Listen: /NM wird „<id>-<suffix>“, sonst die id des Elements.
 //   extra      weitere Einträge der Anmerkung, wie für doc.context.obj (Texte als
 //              PDFHexString/PDFString); überschreibt auch die Standardeinträge.
 // ctx: { doc, fonts: { helv }, images, state, rotation, warn(msg) }; rotation ist
@@ -19,6 +21,7 @@ import { PDFHexString, PDFString } from '../../vendor/pdf-lib/pdf-lib.esm.min.js
 import { MSG } from '../messages.js';
 import { fitRect } from '../coords.js';
 import { inkCurves } from '../ink.js';
+import { cloudOps, cloudBounds, BUMP } from '../cloudpath.js';
 import {
   toWinAnsi, layoutText, upright, frameOf, boundsOf, nums, fillColor, strokeColor, polylineOps,
   LINE_HEIGHT, BASELINE,
@@ -238,6 +241,35 @@ registerRenderer('ellipse', (el) => {
 
 // Geglättet wie die Unterschrift; die Bögen bleiben innerhalb der Punkte.
 registerRenderer('ink', (el) => shape(el, 'Ink', el.points, [strokeOps(el.points)], { InkList: [el.points.flat()] }));
+
+// --- Änderungswolke ---
+
+// Die Beschriftung als freier Text in der Farbe der Wolke, ohne Umbruch: so
+// breit wie ihre längste Zeile.
+export function labelElement({ label, color }) {
+  const w = Math.max(...layoutText(label.text, label.size, Infinity).map((line) => line.width));
+  return { type: 'text', ...label, w, color };
+}
+
+// Polygon mit Wolkenrand; die Beschriftung ist eine eigene FreeText-Anmerkung.
+registerRenderer('cloud', (el, ctx) => {
+  const [x0, y0, x1, y1] = el.rect;
+  const polygon = {
+    subtype: 'Polygon',
+    rect: cloudBounds(el.rect, BUMP, el.width),
+    ops: [strokeColor(el.color), `${nums(el.width)} w 1 J 1 j`, cloudOps(el.rect, BUMP), 'S'].join('\n'),
+    resources: {},
+    extra: {
+      Vertices: [x0, y1, x1, y1, x1, y0, x0, y0],
+      BE: { S: 'C', I: 1 },
+      IT: 'PolygonCloud',
+      C: el.color,
+      BS: { W: el.width },
+    },
+  };
+  if (!el.label?.text) return polygon;
+  return [polygon, { ...renderElement(labelElement(el), ctx), suffix: 'label' }];
+});
 
 // --- Unterschriften und Fotos ---
 

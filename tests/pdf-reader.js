@@ -18,7 +18,7 @@ export const textItemsOf = (bytes, pageIndex) => withPage(bytes, pageIndex, asyn
   (await page.getTextContent()).items.filter((item) => item.str.trim() !== '')));
 
 // Zeichnet die Seite (samt Anmerkungen) und liefert ink(rect): Anzahl Pixel, die
-// im PDF-Rechteck nicht weiss sind, sowie box(rect) -> Umriss davon am Bildschirm
+// im PDF-Rechteck nicht weiss sind, red(rect): Anzahl roter, sowie box(rect) -> Umriss davon am Bildschirm
 // in PDF-Punkten { left, top, width, height } (oder null).
 export const renderPage = (bytes, pageIndex, { addRotation = 0, scale = 2 } = {}) => (
   withPage(bytes, pageIndex, async (page, info) => {
@@ -30,19 +30,22 @@ export const renderPage = (bytes, pageIndex, { addRotation = 0, scale = 2 } = {}
     canvas.height = Math.ceil(viewport.height);
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     await page.render({ canvasContext: ctx, viewport }).promise;
-    const scan = (rect) => {
+    const dark = (r, g, b) => r < 200 || g < 200 || b < 200;
+    const isRed = (r, g, b) => r > 120 && r - g > 40 && r - b > 40;
+    const scan = (rect, match = dark) => {
       const area = transform.rectToScreen(rect);
       const [left, top] = [Math.floor(area.left), Math.floor(area.top)];
       const [w, h] = [Math.ceil(area.width), Math.ceil(area.height)];
       const { data } = ctx.getImageData(left, top, w, h);
       const hits = [];
       for (let i = 0; i < w * h; i += 1) {
-        if (data[i * 4] < 200 || data[i * 4 + 1] < 200 || data[i * 4 + 2] < 200) hits.push([i % w, Math.floor(i / w)]);
+        if (match(data[i * 4], data[i * 4 + 1], data[i * 4 + 2])) hits.push([i % w, Math.floor(i / w)]);
       }
       return { left, top, hits };
     };
     return {
       ink: (rect) => scan(rect).hits.length,
+      red: (rect) => scan(rect, isRed).hits.length,
       box(rect) {
         const { left, top, hits } = scan(rect);
         if (hits.length === 0) return null;

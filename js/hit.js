@@ -11,20 +11,23 @@ const distance = ([x, y], { left, top, width, height }) => Math.hypot(
   Math.max(left - x, 0, x - left - width), Math.max(top - y, 0, y - top - height));
 
 // Abstand vom sichtbaren Strich; der Rand liegt über ihm und hat seinen Verlauf.
+// Rechnet eine Form ihn selbst (halo.strokeDistance), entfällt das Abtasten.
 function strokeDistance(halo, [x, y]) {
-  const length = halo.getTotalLength();
-  let best = Infinity;
-  for (let at = 0; ; at += STEP) {
-    const point = halo.getPointAtLength(Math.min(at, length));
-    best = Math.min(best, Math.hypot(point.x - x, point.y - y));
-    if (at >= length) break;
+  let best = halo.strokeDistance?.([x, y]) ?? Infinity;
+  if (!halo.strokeDistance) {
+    const length = halo.getTotalLength();
+    for (let at = 0; ; at += STEP) {
+      const point = halo.getPointAtLength(Math.min(at, length));
+      best = Math.min(best, Math.hypot(point.x - x, point.y - y));
+      if (at >= length) break;
+    }
   }
   return Math.max(0, best - Number(halo.previousElementSibling.getAttribute('stroke-width')) / 2);
 }
 
-// Umschliesst der Umriss (Rechteck, Oval) die Fläche? Dann ist sie umrahmt.
+// Umschliesst der Umriss (Rechteck, Oval, Wolke) die Fläche? Dann ist sie umrahmt.
 function frames(halo, core) {
-  if (!['rect', 'ellipse'].includes(halo.tagName)) return false;
+  if (!halo.matches('rect, ellipse, .frames')) return false;
   const { x, y, width, height } = halo.getBBox();
   return core.left >= x && core.top >= y && core.left + core.width <= x + width && core.top + core.height <= y + height;
 }

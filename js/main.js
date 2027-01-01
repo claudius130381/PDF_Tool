@@ -9,6 +9,7 @@ import { createSignatureTool } from './tools/signature.js';
 import { createMarkupTools } from './tools/markup.js';
 import { createNoteTool } from './tools/note.js';
 import { createShapeTools } from './tools/shapes.js';
+import { createCloudTool } from './tools/cloud.js';
 import { createSaveSheet } from './savesheet.js';
 import { bindHistory, historyShortcut, warnWhenDirty } from './history.js';
 import { readFields, createForms } from './forms.js';
@@ -40,6 +41,7 @@ const toolbar = createToolbar($('#tools'), {
 function commitInput() {
   current?.tools.text.commit();
   current?.tools.note.commit();
+  current?.tools.cloud.commit();
 }
 
 function chooseTool(name) {
@@ -82,6 +84,7 @@ function close() {
   if (!current) return;
   current.tools.text.destroy();
   current.tools.note.destroy();
+  current.tools.cloud.destroy();
   current.tools.signature.destroy();
   current.forms.destroy();
   current.overlay.destroy();
@@ -116,6 +119,7 @@ function show(bytes, name, opened, fields) {
     ...createMarkupTools({ viewer, store, overlay, getPdfFor: (docId) => pdfs.get(docId) }),
     note: createNoteTool({ viewer, store, overlay }),
     ...createShapeTools({ viewer, store, overlay }),
+    cloud: createCloudTool({ viewer, store, overlay }),
     signature: createSignatureTool({
       viewer,
       store,
