@@ -7,36 +7,9 @@ import { renderElement } from './elements.js';
 import { addAnnotation, appendContent } from './pdfops.js';
 import { writeForm } from './forms.js';
 import { embedImage, shareImages } from './images.js';
+import { assemblePages } from './pages.js';
 
 const turned = (degrees) => ((degrees % 360) + 360) % 360;
-
-// Fügt die Seiten der übrigen Dokumente (Fotoseiten) an ihrer Stelle ein und
-// liefert zu jeder Seite des Modells die Seite in der Datei: Map pageId -> PDFPage.
-// Vorerst stehen die Seiten des Hauptdokuments vollzählig in ihrer Reihenfolge.
-async function placePages(doc, state) {
-  const own = [...doc.getPages()];
-  const output = new Map();
-  for (const [docId, { bytes }] of Object.entries(state.docs)) {
-    const pages = state.pages.filter((page) => page.docId === docId);
-    if (docId === 'd1' || pages.length === 0) continue;
-    const source = await PDFDocument.load(bytes.slice(), { updateMetadata: false });
-    const copies = await doc.copyPages(source, pages.map((page) => page.srcIndex));
-    pages.forEach((page, i) => output.set(page.id, copies[i]));
-  }
-  state.pages.forEach((page, i) => {
-    const copy = output.get(page.id);
-    if (!copy) {
-      output.set(page.id, own[page.srcIndex]);
-      return;
-    }
-    // Ausdrücklich, sonst erbt sie beides vom Seitenbaum des Hauptdokuments.
-    const { x, y, width, height } = copy.getCropBox();
-    copy.setCropBox(x, y, width, height);
-    copy.setRotation(copy.getRotation());
-    doc.insertPage(i, copy);
-  });
-  return output;
-}
 
 // Eintrag eines Feld-Widgets, notfalls von einem Elternfeld geerbt.
 function inherited(widget, key) {
@@ -108,7 +81,7 @@ async function writeElements(doc, state, output, { flatten, getFont, warn }) {
     const elements = state.elements.filter((el) => el.pageId === pageState.id);
     if (elements.length === 0) continue;
     const page = output.get(pageState.id);
-    const rotation = turned(page.getRotation().angle + pageState.addRotation);
+    const rotation = turned(page.getRotation().angle);
     const ctx = { doc, fonts, images, state, rotation, warn };
     const rendered = elements.flatMap((el) => [renderElement(el, ctx) ?? []].flat()
       .map((result) => ({ id: result.suffix ? `${el.id}-${result.suffix}` : el.id, element: el.id, result })));
@@ -139,7 +112,7 @@ export async function exportPdf(state, { flatten = false } = {}) {
   let helv;
   const getFont = async () => (helv ??= await doc.embedFont(StandardFonts.Helvetica));
   const options = { flatten, getFont, warn: (message) => warnings.add(message) };
-  const output = await placePages(doc, state);
+  const output = await assemblePages(doc, state, options.warn);
   // Zuerst das Formular: die Elemente liegen darüber.
   uncoverSignatures(doc, state, output); // vorher: Einbetten zeichnet die Feldbilder ein
   await writeForm(doc, state, options);

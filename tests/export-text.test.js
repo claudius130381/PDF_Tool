@@ -98,7 +98,7 @@ for (const addRotation of [90, 180, 270]) {
     test(`Seite in der App um ${addRotation}° gedreht, flatten ${flatten}: aufrecht`, async () => {
       const src = await (async () => { const doc = await PDFDocument.create(); doc.addPage([595, 842]); return doc.save(); })();
       const elements = [text({ x: 300, y: 400, text: 'Messingzug' })];
-      const view = await renderPage((await exported(src, 1, elements, { flatten }, addRotation)).bytes, 0, { addRotation });
+      const view = await renderPage((await exported(src, 1, elements, { flatten }, addRotation)).bytes, 0);
       const box = view.box([0, 0, 595, 842]);
       const [x, y] = makeTransform({ box: [0, 0, 595, 842], rotation: addRotation, scale: 1 }).toScreen([300, 400]);
       assert(box.width > 50 && box.height < 14, JSON.stringify(box));

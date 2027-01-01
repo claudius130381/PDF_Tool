@@ -57,7 +57,7 @@ for (const addRotation of [90, 180, 270]) {
     const [a, b] = [transform.toPdf([100, 100]), transform.toPdf([300, 200])];
     const rect = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
     const bytes = await exported(await blank(), [signature(rect)], { addRotation });
-    const view = await renderPage(bytes, 0, { addRotation });
+    const view = await renderPage(bytes, 0);
     const pdfRect = (left, top, right, bottom) => {
       const [p, q] = [transform.toPdf([left, top]), transform.toPdf([right, bottom])];
       return [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])];

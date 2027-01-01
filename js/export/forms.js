@@ -240,6 +240,16 @@ function dropUnplaced(doc, form) {
   return removed;
 }
 
+// form.flatten() löscht Widgets, lässt ihre Verweise aber in /Annots stehen.
+function dropMissingAnnots(doc) {
+  for (const page of doc.getPages()) {
+    const annots = page.node.Annots();
+    for (let i = (annots?.size() ?? 0) - 1; i >= 0; i -= 1) {
+      if (annots.lookup(i) === undefined) annots.remove(i);
+    }
+  }
+}
+
 // Die Feldnamen aller Widgets auf den Seiten, also aller, die man ausfüllen kann.
 function shownNames(doc) {
   const names = new Set();
@@ -315,6 +325,7 @@ export async function writeForm(doc, state, { flatten, getFont, warn }) {
       }
     }
     form.flatten({ updateFieldAppearances: false });
+    dropMissingAnnots(doc);
   } catch (error) {
     console.warn(error);
     warn(MSG.NOT_FLATTENED);

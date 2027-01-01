@@ -346,6 +346,29 @@ export async function makeTextPdf(pages = 3) {
   return doc.save();
 }
 
+// Drei Textseiten mit Lesezeichen, benanntem Ziel und Verweisen: auf Seite 1
+// einer direkt auf Seite 3, einer über den Namen „zwei“ auf Seite 2.
+export async function makeLinkedPdf() {
+  const doc = await PDFDocument.load(await makeTextPdf(3));
+  const { context } = doc;
+  const [first, second, third] = doc.getPages();
+  const link = (y, extra) => first.node.addAnnot(context.register(context.obj({
+    Type: 'Annot', Subtype: 'Link', Rect: [72, y, 200, y + 20], Border: [0, 0, 0], ...extra,
+  })));
+  link(600, { Dest: [third.ref, 'Fit'] });
+  link(560, { A: { S: 'GoTo', D: PDFString.of('zwei') } });
+  doc.catalog.set(PDFName.of('Names'), context.obj({
+    Dests: { Names: [PDFString.of('zwei'), context.obj([second.ref, 'Fit'])] },
+  }));
+  const outlines = context.nextRef();
+  const item = context.register(context.obj({
+    Title: PDFString.of('Kapitel zwei'), Parent: outlines, Dest: [second.ref, 'Fit'],
+  }));
+  context.assign(outlines, context.obj({ Type: 'Outlines', First: item, Last: item, Count: 1 }));
+  doc.catalog.set(PDFName.of('Outlines'), outlines);
+  return doc.save();
+}
+
 // MD5 und RC4 braucht nur das geschützte Fixture (Standard-Handler, Stufe 2).
 function md5(input) {
   const length = (((input.length + 8) >> 6) + 1) * 64;
