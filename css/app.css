@@ -1,32 +1,41 @@
 /* Farben: hell und dunkel nach Systemeinstellung. Die PDF-Seiten bleiben weiss. */
+/* Jede Paarung von Schrift und Grund prüft tests/design.test.js auf genug Kontrast. */
 :root {
   color-scheme: light dark;
-  --bg: #f2f2f4;
-  --bar: #fbfbfc;
+  --bg: #f4f6f8;
+  --bar: #fff;
   --sheet: #fff;
-  --text: #1c1c1e;
-  --muted: #66666c;
-  --line: #d6d6da;
+  --text: #16202b;
+  --muted: #556270;
+  --line: #d3dae1; /* trennt nur */
+  --control-line: #6f7d8a; /* Rand von Bedienelementen */
   --hover: rgb(0 0 0 / 6%);
-  --accent: #0a5fd1;
-  --accent-soft: rgb(10 95 209 / 14%);
-  --backdrop: #d7d7db;
+  --accent: #16324f; /* Hauptknopf, gewähltes Werkzeug, Links */
+  --on-accent: #fff;
+  --accent-soft: rgb(22 50 79 / 10%);
+  --backdrop: #dbe1e7;
   --error-bg: #fdecea;
   --error-text: #8a1c12;
+  /* Auf der weissen PDF-Seite, darum in beiden Darstellungen gleich. */
+  --on-page: #16324f;
+  --field: rgb(22 50 79 / 12%);
+  --field-line: rgb(22 50 79 / 60%);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1c1c1e;
-    --bar: #252527;
-    --sheet: #2c2c2e;
-    --text: #f2f2f4;
-    --muted: #a0a0a8;
-    --line: #3c3c40;
+    --bg: #111a24;
+    --bar: #1a2633;
+    --sheet: #1a2633;
+    --text: #f4f6f8;
+    --muted: #a9b5c1;
+    --line: #34424f;
+    --control-line: #7f8e9d;
     --hover: rgb(255 255 255 / 9%);
-    --accent: #4c9bff;
-    --accent-soft: rgb(76 155 255 / 24%);
-    --backdrop: #111113;
+    --accent: #f5c542;
+    --on-accent: #16202b;
+    --accent-soft: rgb(245 197 66 / 16%);
+    --backdrop: #0b1118;
     --error-bg: #4a1f1b;
     --error-text: #ffd9d4;
   }
@@ -118,7 +127,15 @@ button:disabled {
 button.primary,
 #start button {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
+}
+
+/* Auf gefüllten Knöpfen wäre der Ring in der Akzentfarbe unsichtbar. */
+button.primary:focus-visible,
+#start button:focus-visible,
+.tool-row button[aria-pressed="true"]:focus-visible {
+  outline-color: var(--on-accent);
+  outline-offset: -4px;
 }
 
 button.primary:hover:not(:disabled),
@@ -201,8 +218,8 @@ button svg {
 }
 
 .tool-row button[aria-pressed="true"] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .tool-options {
@@ -225,8 +242,10 @@ button svg {
   margin-right: auto;
 }
 
+/* Nicht gefüllt: die Farbtupfer sollen erkennbar bleiben. */
 .tool-options button[aria-pressed="true"] {
   background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
   color: var(--accent);
 }
 
@@ -244,7 +263,7 @@ button svg {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--line);
+  box-shadow: 0 0 0 1px var(--control-line);
 }
 
 @media (max-width: 767.98px) {
@@ -358,9 +377,17 @@ button svg {
 }
 
 #start h1 {
+  display: flex;
+  align-items: center;
+  gap: 14px;
   margin: 0;
   font-size: 28px;
   letter-spacing: -0.01em;
+}
+
+#start h1 img {
+  width: 56px;
+  height: 56px;
 }
 
 #start p {
@@ -434,7 +461,7 @@ dialog h2 {
   appearance: none;
   -webkit-appearance: none;
   border-radius: 16px;
-  background: var(--line);
+  background: var(--control-line);
   cursor: pointer;
 }
 
@@ -451,11 +478,16 @@ dialog h2 {
   transition: translate 0.15s;
 }
 
+.switch input:focus-visible {
+  outline-offset: 2px;
+}
+
 .switch input:checked {
   background: var(--accent);
 }
 
 .switch input:checked::after {
+  background: var(--on-accent);
   translate: 20px 0;
 }
 
@@ -527,7 +559,7 @@ dialog:focus-visible {
 /* Immer weiss, wie die Seite. touch-action nur hier: nichts scrollt beim Zeichnen. */
 #sig-pad {
   height: clamp(140px, 32dvh, 260px);
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 10px;
   background: #fff;
   touch-action: none;
@@ -552,6 +584,7 @@ dialog:focus-visible {
 
 .sig-inks button[aria-pressed="true"] {
   background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .sig-name {
@@ -565,7 +598,7 @@ dialog:focus-visible {
   min-width: 0;
   min-height: 44px;
   padding: 0 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 9px;
   background: var(--bg);
   color: inherit;
@@ -598,7 +631,7 @@ dialog:focus-visible {
   justify-content: flex-start;
   gap: 12px;
   padding: 6px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
 }
 
 .sig-pick svg,
@@ -672,7 +705,7 @@ button.sig-pick svg {
 
 .choices button {
   flex: 1;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
 }
 
 .choices button[aria-pressed="true"] {
@@ -758,7 +791,7 @@ button.sig-pick svg {
   width: 100%;
   min-height: 44px;
   padding: 0 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 9px;
   background: var(--bg);
   color: inherit;
@@ -874,7 +907,8 @@ button.sig-pick svg {
   padding: 0 2px;
   border: 0;
   border-radius: 0;
-  background: rgb(10 95 209 / 12%);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--field-line);
   color: inherit;
   font-family: Helvetica, Arial, sans-serif;
   line-height: 1.2;
@@ -895,7 +929,7 @@ button.sig-pick svg {
 .formLayer select:focus {
   z-index: 1;
   overflow: auto;
-  outline: 2px solid #0a5fd1;
+  outline: 2px solid var(--on-page);
   background: rgb(255 255 255 / 95%);
   scroll-margin: 64px 8px;
 }
@@ -916,6 +950,7 @@ button.sig-pick svg {
   justify-content: center;
   padding: 0;
   border: 1px solid #55555c;
+  box-shadow: none;
   line-height: 1;
   cursor: pointer;
 }
@@ -949,9 +984,9 @@ button.sig-pick svg {
   min-width: 0;
   min-height: 0;
   padding: 0;
-  border: 1px dashed #0a5fd1;
+  border: 1px dashed var(--on-page);
   border-radius: 4px;
-  background: rgb(10 95 209 / 8%);
+  background: var(--field);
 }
 
 /* Auch unter dem Zeiger deckend. */
@@ -964,7 +999,7 @@ button.sig-pick svg {
   z-index: 2;
   min-width: 64px;
   height: 44px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   background: var(--sheet);
   color: var(--text);
   box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
@@ -1022,14 +1057,14 @@ button.sig-pick svg {
 
 .overlay .frame {
   fill: transparent;
-  stroke: #0a5fd1;
+  stroke: var(--on-page);
   stroke-width: 1;
   stroke-dasharray: 4 3;
 }
 
 .overlay .knob {
   fill: #fff;
-  stroke: #0a5fd1;
+  stroke: var(--on-page);
   stroke-width: 1.5;
 }
 
@@ -1051,7 +1086,7 @@ button.sig-pick svg {
   inset: auto;
   width: 44px;
   height: 44px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   background: var(--sheet);
   color: var(--text);
   box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
@@ -1112,7 +1147,7 @@ button.sig-pick svg {
   width: 100%;
   height: 88px;
   padding: 6px 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 8px;
   background: var(--bg);
   color: inherit;
@@ -1135,7 +1170,7 @@ button.sig-pick svg {
   padding: 0;
   border: 0;
   border-radius: 0;
-  outline: 2px solid #0a5fd1;
+  outline: 2px solid var(--on-page);
   outline-offset: 2px;
   background: rgb(255 255 255 / 92%);
   color-scheme: light;
@@ -1174,7 +1209,7 @@ button.sig-pick svg {
 
 .pages-header .pages-append {
   width: 100%;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   color: var(--accent);
   font-weight: 600;
 }
@@ -1211,7 +1246,7 @@ button.sig-pick svg {
 }
 
 .pages-list li[aria-current] {
-  background: var(--accent-soft);
+  background: linear-gradient(var(--accent), var(--accent)) left / 4px 100% no-repeat var(--accent-soft);
 }
 
 .pages-list .page-thumb {

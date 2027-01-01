@@ -23,7 +23,7 @@ async function pageWith(database, before) {
   const storage = new URL('js/storage.js', INDEX).href;
   const setup = `<script type="module">import { useDatabase } from '${storage}'; useDatabase('${database}');</script><script>${before}</script>`;
   return html
-    .replaceAll(/(href|src)="(css|js)\//g, (_, name, folder) => `${name}="${new URL(folder, INDEX).href}/`)
+    .replaceAll(/(href|src)="(css|js|icons)\//g, (_, name, folder) => `${name}="${new URL(folder, INDEX).href}/`)
     .replace('<script type="module"', `${setup}<script type="module"`);
 }
 

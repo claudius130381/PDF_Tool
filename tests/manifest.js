@@ -41,4 +41,5 @@ export const TESTS = [
   'turn-ui',
   'draft',
   'draft-ui',
+  'design',
 ];
