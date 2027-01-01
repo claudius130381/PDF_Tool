@@ -424,6 +424,102 @@ draftTest('Zweiter Tab: überschreibt nichts, sagt es, und bietet nach dem erste
   assertEqual(b.band().hidden, true);
 });
 
+// Hält gerade jemand die Sperre oder wartet auf sie?
+async function held() {
+  const { held: locks, pending } = await navigator.locks.query();
+  return [...locks, ...pending].some(({ name }) => name === `${DB}-draft`);
+}
+
+// Startet die App und wartet, bis sie nachgesehen und die Sperre freigegeben hat.
+async function startIdle(start) {
+  const requests = 'const real = navigator.locks.request; navigator.locks.request = function log(...args) { const done = real.apply(this, args); done.then(() => { window.letGo = true; }); return done; };';
+  const a = await start({ before: requests });
+  a.win.confirm = () => { throw new Error('unerwartete Rückfrage'); };
+  await until(() => a.win.letGo, 'freigegeben');
+  return a;
+}
+
+draftTest('Ein Tab auf der Startseite hindert keinen anderen am Sichern', async ({ start }) => {
+  const idle = await startIdle(start);
+  const b = await start();
+  await b.opensNew(1);
+  await until2(held, 'belegt', 3000);
+  await b.mark();
+  await until2(async () => (await draftInfo())?.name === 'neu.pdf', 'gesichert', 5000);
+  assertEqual([b.note(), b.band().hidden, idle.band().hidden], ['', true, true]);
+
+  // Öffnet der erste jetzt auch etwas, gehört der Zwischenstand weiter dem zweiten.
+  const before = await draftInfo();
+  await chooseFile(idle, pdfFile(await makeTextPdf(2), 'spaet.pdf'));
+  await until(() => idle.$('canvas.base')?.width > 0, 'gezeichnet');
+  await idle.mark();
+  idle.hide();
+  await until(() => idle.note() === MSG.DRAFT_OTHER_TAB, 'Hinweis');
+  await wait(500);
+  assertEqual(await draftInfo(), before);
+});
+
+draftTest('Solange ein Angebot oder ein Dokument offen ist, bleibt die Sperre; nach „Verwerfen“ nicht', async ({ start }) => {
+  await saveDraft(await draftState());
+  const a = await start();
+  await until(() => !a.band().hidden, 'Band');
+  await wait(300);
+  assertEqual(await held(), true);
+  a.$('#draft-discard').click();
+  await until2(async () => !await held(), 'freigegeben', 3000);
+  assertEqual(await draftInfo(), null); // erst gelöscht, dann freigegeben
+  await a.opensNew(1);
+  await until2(held, 'belegt', 3000);
+  await a.mark();
+  await a.save({ keep: true });
+  await wait(300);
+  assertEqual(await held(), true); // das Dokument ist noch offen
+  a.remove();
+  await until2(async () => !await held(), 'freigegeben', 3000);
+});
+
+draftTest('Was ein anderer Tab inzwischen hinterliess: auf der Startseite angeboten, beim Öffnen nie überschrieben', async ({ start }) => {
+  for (const comesBack of [true, false]) {
+    const a = await startIdle(start);
+    await saveDraft(await draftState());
+    if (comesBack) {
+      a.doc.dispatchEvent(new a.win.Event('visibilitychange'));
+      await until(() => !a.band().hidden, 'Band');
+      assertEqual([a.$('#draft-name').textContent, a.note()], ['alt.pdf', '']);
+    } else {
+      await a.opensNew(1);
+      await a.mark();
+      await until(() => !a.band().hidden, 'Band');
+      a.hide();
+      await wait(500);
+      assertEqual([(await draftInfo()).name, a.note()], ['alt.pdf', MSG.DRAFT_WAITING]);
+      a.$('#draft-discard').click();
+      await until2(async () => (await draftInfo())?.name === 'neu.pdf', 'eigener Stand');
+    }
+    a.remove();
+    await dropDatabase(DB);
+  }
+});
+
+draftTest('Scheitert ein anderes PDF ohne Angebot: die Sperre wird frei, der letzte Stand ist nicht verloren', async ({ open }) => {
+  const a = await open(await makeTextPdf(1), { name: 'erster.pdf' });
+  await a.mark();
+  await saved();
+  const Real = a.win.IntersectionObserver;
+  a.win.IntersectionObserver = class { constructor() { throw new Error('Test'); } };
+  a.win.confirm = () => true;
+  await chooseFile(a, pdfFile(await makeTextPdf(2)));
+  await until(() => a.message() === MSG.OPEN_FAILED, 'Meldung');
+  a.win.IntersectionObserver = Real;
+  await until(() => !a.band().hidden, 'Angebot');
+  assertEqual([a.$('#draft-name').textContent, a.$('#start').hidden], ['erster.pdf', false]);
+  a.$('#draft-discard').click();
+  await until2(async () => !await held(), 'freigegeben', 3000);
+  await a.opensNew(1);
+  await a.mark();
+  await until2(async () => (await draftInfo())?.name === 'neu.pdf', 'gesichert', 5000);
+});
+
 // --- Fehler beim Start und Wiederherstellen ---
 
 const text = { id: 'el-1', pageId: 'p1', type: 'text', x: 50, y: 700, w: 100, text: 'eins', size: 12, color: [0, 0, 0] };

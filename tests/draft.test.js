@@ -3,7 +3,7 @@ import { test, assert, assertEqual, assertThrows } from './runner.js';
 import { dropDatabase } from './app-driver.js';
 import { makeTextPdf, makePhoto, afterStart, gpsSegment, includesBytes, GPS_BYTES } from './fixtures.js';
 import {
-  useDatabase, saveDraft, loadDraft, draftInfo, clearDraft, claimDraft, listSignatures, saveSignature,
+  useDatabase, saveDraft, loadDraft, draftInfo, clearDraft, claimDraft, releaseDraft, listSignatures, saveSignature,
 } from '../js/storage.js';
 import { createState, createStore } from '../js/model.js';
 import { previewImage, prepareImage } from '../js/images.js';
@@ -265,6 +265,10 @@ draftTest('Die Datenbank von vor dem Zwischenstand behält ihre Unterschriften',
 draftTest('Nur ein Tab hält den Zwischenstand', async () => {
   assertEqual(await claimDraft(), true);
   assertEqual(await claimDraft(), false);
+  releaseDraft();
+  assertEqual(await claimDraft(), true);
+  releaseDraft();
+  releaseDraft(); // ohne Wirkung
 });
 
 draftTest('Eine hängende Transaktion wird abgebrochen, danach geht es weiter', async () => {

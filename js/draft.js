@@ -1,9 +1,10 @@
 // Zwischenstand: sichert von selbst und bietet den letzten Stand beim Start an.
 //
 // Nur ein Tab hält den Zwischenstand (claimDraft). Ein zweiter sichert, löscht
-// und bietet nichts an. Solange ein gefundener Stand nicht wiederhergestellt oder
+// und bietet nichts an. Gehalten wird er nur, solange ein Dokument offen ist oder
+// ein Angebot wartet: ein vergessener Tab auf der Startseite stört keinen. Solange ein gefundener Stand nicht wiederhergestellt oder
 // verworfen ist, wird er nicht überschrieben.
-import { saveDraft, loadDraft, draftInfo, clearDraft, claimDraft } from './storage.js';
+import { saveDraft, loadDraft, draftInfo, clearDraft, claimDraft, releaseDraft } from './storage.js';
 import { damaged } from './draftformat.js';
 import { openPdf } from './viewer.js';
 import { MSG } from './messages.js';
@@ -61,7 +62,7 @@ export function createDrafts(root, { commit, onNotice, onRestore }) {
   let stored = null; // der zuletzt gesicherte Zustand; null: von diesem Dokument nichts
   let owner = false;
   let elsewhere = false; // hält ihn ein anderer Tab?
-  let checked = false; // wissen wir, was schon gespeichert war?
+  let checked = false; // wissen wir, was schon gespeichert war? Gilt nur, solange owner gilt
   let misses = 0; // gescheiterte Versuche, das herauszufinden
   let claimTimer = 0;
   let uncleared = 0; // gescheiterte Versuche zu löschen
@@ -84,6 +85,13 @@ export function createDrafts(root, { commit, onNotice, onRestore }) {
       const job = [claim, clear, save].find((one) => wanted.delete(one));
       if (!job) break;
       await job().catch((error) => console.warn(error));
+    }
+    if (owner && !store && !offer && uncleared === 0) {
+      // Nichts zu schützen. Bis zum nächsten Dokument kann ein anderer Tab etwas
+      // hinterlassen: danach ist neu nachzusehen.
+      owner = false;
+      checked = false;
+      releaseDraft();
     }
     running = null;
   }
@@ -131,6 +139,7 @@ export function createDrafts(root, { commit, onNotice, onRestore }) {
       if (owner) {
         offer = await draftInfo();
         checked = true;
+        misses = 0;
       }
     } catch (error) {
       console.warn(error);
@@ -248,7 +257,8 @@ export function createDrafts(root, { commit, onNotice, onRestore }) {
   });
   window.addEventListener('pagehide', leave);
 
-  function release() {
+  // Vom bisherigen Dokument ist nichts mehr zu sichern.
+  function detach() {
     unsubscribe();
     unsubscribe = () => {};
     stop();
@@ -262,14 +272,23 @@ export function createDrafts(root, { commit, onNotice, onRestore }) {
     ready: wake(claim),
     offered: () => offer !== null,
     flush,
-    release,
+
+    release() {
+      detach();
+      if (offer) return;
+      // Liegt noch ein Stand da, obwohl sein Dokument zu ist (das nächste liess
+      // sich nicht anzeigen), wird er wieder angeboten.
+      checked = false;
+      wake(claim);
+    },
 
     watch(opened, { restored = false } = {}) {
-      release();
+      detach();
       store = opened;
       stored = restored ? store.get() : null;
       offer = null;
       render();
+      if (!checked) wake(claim);
       if (!restored) wake(clear);
       unsubscribe = store.subscribe((state) => {
         if (state.dirty) {

@@ -109,8 +109,11 @@ export async function deleteSignature(id) {
 
 // --- Zwischenstand ---
 
-// Gehört der Zwischenstand diesem Tab? Wenn ja, bis er zugeht: der Browser gibt
-// die Sperre dann von selbst frei, auch nach einem Absturz. Ohne Web Locks (nur
+let letGo = null; // gibt die Sperre frei, solange dieser Tab sie hält
+
+// Gehört der Zwischenstand diesem Tab? Wenn ja, bis releaseDraft() oder bis er
+// zugeht: der Browser gibt die Sperre dann von selbst frei, auch nach einem
+// Absturz. Ohne Web Locks (nur
 // über https vorhanden) gilt jeder Tab als der einzige.
 export const claimDraft = () => new Promise((resolve) => {
   if (!navigator.locks) {
@@ -122,9 +125,14 @@ export const claimDraft = () => new Promise((resolve) => {
   navigator.locks.request(`${database}-draft`, { signal: giveUp.signal }, () => {
     clearTimeout(timer);
     resolve(true);
-    return new Promise(() => {});
+    return new Promise((release) => { letGo = release; });
   }).catch((error) => resolve(error.name !== 'AbortError'));
 });
+
+export function releaseDraft() {
+  letGo?.();
+  letGo = null;
+}
 
 // Ganz oder gar nicht: In einer Transaktion kommen neue grosse Daten dazu, was
 // nichts mehr braucht, verschwindet, und der Eintrag wird ersetzt. false, wenn der
