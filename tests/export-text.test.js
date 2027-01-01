@@ -83,11 +83,10 @@ test('Gedrehte Seite: Anker unverändert, Text am Bildschirm aufrecht', async ()
   const flat = await exported(src, 1, [text()], { flatten: true });
   await withPage(flat.bytes, 0, async (page) => {
     const [item] = (await page.getTextContent()).items.filter((i) => i.str === 'Hallo');
-    const [a, b, c, d, e, f] = page.getViewport({ scale: 1 }).transform;
+    const [a, b, c, d] = page.getViewport({ scale: 1 }).transform;
     const [ta, tb] = item.transform;
     // Schreibrichtung am Bildschirm: waagrecht nach rechts.
     assertClose([a * ta + c * tb, b * ta + d * tb], [12, 0]);
-    assert(Number.isFinite(e + f));
   });
 });
 

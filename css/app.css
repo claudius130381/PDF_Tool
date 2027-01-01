@@ -163,6 +163,8 @@ button svg {
 /* --- Werkzeugleiste: oben, auf schmalen Bildschirmen unten --- */
 
 #tools {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   border-bottom: 1px solid var(--line);
@@ -194,16 +196,50 @@ button svg {
 
 .tool-options {
   display: flex;
-  justify-content: center;
-  gap: 8px;
+  gap: 4px;
   padding: 4px 8px;
   border-top: 1px solid var(--line);
   order: 1;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  background: var(--bar);
+}
+
+.tool-options > :first-child {
+  margin-left: auto;
+}
+
+.tool-options > :last-child {
+  margin-right: auto;
+}
+
+.tool-options button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Beim Bearbeiten aus dem Werkzeug Hand: über der Seite statt daneben. */
+.tool-options.floating {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0;
+  left: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--line);
 }
 
 @media (max-width: 767.98px) {
   #tools {
     order: 1;
+    translate: 0 calc(-1 * var(--keyboard, 0px));
     padding-bottom: env(safe-area-inset-bottom);
     border-top: 1px solid var(--line);
     border-bottom: 0;
@@ -213,6 +249,12 @@ button svg {
     border-top: 0;
     border-bottom: 1px solid var(--line);
     order: -1;
+  }
+
+  .tool-options.floating {
+    top: auto;
+    bottom: 100%;
+    border-top: 1px solid var(--line);
   }
 
   /* Wie in der Skizze: nur Symbole, gezoomt wird mit zwei Fingern. */
@@ -467,4 +509,105 @@ dialog:focus-visible {
 
 .formLayer > * {
   pointer-events: auto;
+}
+
+/* --- Ebene für Elemente, siehe overlay.js --- */
+
+.page > .overlay {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Ein Werkzeug ist gewählt: die Ebene fängt alles ab. Zum Tippen darf ein
+   Finger weiter scrollen, beim Zeichnen nicht. */
+.overlay[data-mode="tap"],
+.overlay[data-mode="draw"] {
+  pointer-events: auto;
+}
+
+.overlay[data-mode="draw"] {
+  touch-action: none;
+}
+
+.overlay .element,
+.overlay .selection {
+  pointer-events: auto;
+}
+
+.overlay:not([data-mode="tap"]) .element,
+.overlay .selection {
+  touch-action: none;
+}
+
+.overlay[data-mode=""] .element,
+.overlay .selection {
+  cursor: move;
+}
+
+.overlay .bounds {
+  fill: none;
+  pointer-events: none;
+}
+
+.overlay .pad,
+.overlay .grip {
+  fill: transparent;
+}
+
+.overlay .free-text text {
+  font-family: Helvetica, Arial, sans-serif;
+  font-kerning: none;
+  white-space: pre;
+}
+
+.overlay .frame {
+  fill: transparent;
+  stroke: #0a5fd1;
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.overlay .knob {
+  fill: #fff;
+  stroke: #0a5fd1;
+  stroke-width: 1.5;
+}
+
+.overlay [data-corner="left top"],
+.overlay [data-corner="right bottom"] {
+  cursor: nwse-resize;
+}
+
+.overlay [data-corner="right top"],
+.overlay [data-corner="left bottom"] {
+  cursor: nesw-resize;
+}
+
+.page > .delete-element {
+  inset: auto;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  background: var(--sheet);
+  color: var(--text);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+}
+
+/* Liegt auf der weissen Seite, auch im Dunkelmodus. */
+.page > .text-editor {
+  right: auto;
+  bottom: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 2px solid #0a5fd1;
+  outline-offset: 2px;
+  background: rgb(255 255 255 / 92%);
+  color-scheme: light;
+  font-family: Helvetica, Arial, sans-serif;
+  font-kerning: none;
+  overflow: hidden;
+  resize: none;
+  scroll-margin: 64px 8px; /* frei vom schwebenden Optionsstreifen */
 }

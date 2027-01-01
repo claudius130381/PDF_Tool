@@ -3,6 +3,8 @@ import { createState, createStore } from './model.js';
 import { openPdf, createViewer } from './viewer.js';
 import { MSG } from './messages.js';
 import { createToolbar } from './toolbar.js';
+import { createOverlay } from './overlay.js';
+import { createTextTool, createMarkTool } from './tools/text.js';
 import { createSaveSheet } from './savesheet.js';
 import { bindHistory, historyShortcut, warnWhenDirty } from './history.js';
 
@@ -10,7 +12,8 @@ const $ = (selector) => document.querySelector(selector);
 const container = $('#viewer');
 const fileInput = $('#file');
 
-// { store, viewer, pdfs: Map docId -> Ergebnis von openPdf, tool }
+// { store, viewer, pdfs: Map docId -> Ergebnis von openPdf, tool, overlay,
+//   tools: Name -> Werkzeug mit { options, setOption(key, value) } }
 let current = null;
 let openRequest = 0; // nur die zuletzt gewählte Datei wird angezeigt
 
@@ -24,9 +27,25 @@ function showMessage(text, { notice = false } = {}) {
 $('#message-close').addEventListener('click', () => showMessage(''));
 
 const toolbar = createToolbar($('#tools'), {
-  onTool: (name) => { if (current) current.tool = name; },
-  onOption: () => {}, // Optionen kommen mit den Werkzeugen
+  onTool: chooseTool,
+  onOption: (key, value) => current?.tools[current.editing ? 'text' : current.tool]?.setOption(key, value),
 });
+
+function chooseTool(name) {
+  if (!current) return;
+  current.tools.text.commit();
+  current.tool = name;
+  current.overlay.toolChanged();
+  toolbar.setOptions(name, current.tools[name]?.options);
+}
+
+// Auch aus dem Werkzeug Hand heraus lässt sich ein Text bearbeiten (Doppeltipp).
+function showEditing(options) {
+  const { tool, tools } = current;
+  current.editing = options !== null;
+  if (options) toolbar.setOptions('text', options, { editing: true, floating: tool !== 'text' });
+  else toolbar.setOptions(tool, tools[tool]?.options);
+}
 const attachHistory = bindHistory({ undo: $('#undo'), redo: $('#redo') });
 const saveSheet = createSaveSheet($('#save-sheet'), {
   onDone: (texts) => showMessage(texts.join(' '), { notice: true }),
@@ -42,6 +61,8 @@ function showZoom(scale) {
 
 function close() {
   if (!current) return;
+  current.tools.text.destroy();
+  current.overlay.destroy();
   current.viewer.destroy();
   for (const opened of current.pdfs.values()) opened.pdf.destroy();
   current = null;
@@ -64,7 +85,12 @@ function show(bytes, name, opened) {
   viewer.onScaleChange(showZoom);
   showZoom(viewer.getScale());
   attachHistory(store);
-  current = { store, viewer, pdfs, tool: 'hand' };
+  const overlay = createOverlay(viewer, store, { getTool: () => current?.tool ?? 'hand' });
+  const tools = {
+    text: createTextTool({ viewer, store, overlay, onEditing: showEditing }),
+    mark: createMarkTool({ viewer, store, overlay }),
+  };
+  current = { store, viewer, pdfs, tool: 'hand', editing: false, overlay, tools };
 }
 
 // Bei einem Fehler bleibt alles, wie es war, und die App bedienbar.
@@ -82,6 +108,7 @@ async function openFile(file) {
     if (request === openRequest) showMessage(MSG[error.code] ?? MSG.NOT_PDF);
     return;
   }
+  current?.tools.text.commit(); // eine offene Eingabe zählt als Änderung
   if (request !== openRequest || (current?.store.get().dirty && !window.confirm(MSG.DISCARD))) {
     opened.pdf.destroy();
     return;
@@ -93,11 +120,15 @@ $('#open').addEventListener('click', () => fileInput.click());
 $('#topbar-open').addEventListener('click', () => fileInput.click());
 $('#save').addEventListener('click', () => {
   if (!current) return;
+  current.tools.text.commit();
   showMessage('');
   saveSheet.open(current.store);
 });
 window.addEventListener('keydown', (event) => historyShortcut(event, current?.store));
-window.addEventListener('beforeunload', (event) => warnWhenDirty(event, current?.store));
+window.addEventListener('beforeunload', (event) => {
+  current?.tools.text.commit();
+  warnWhenDirty(event, current?.store);
+});
 fileInput.addEventListener('change', () => {
   const [file] = fileInput.files;
   fileInput.value = ''; // dieselbe Datei soll erneut wählbar sein

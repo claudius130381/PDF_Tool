@@ -10,5 +10,7 @@ export const TESTS = [
   'export',
   'pdfops',
   'export-text',
+  'geometry',
+  'overlay',
   'ui',
 ];

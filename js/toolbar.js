@@ -1,4 +1,5 @@
 // Werkzeugleiste mit dem Streifen für die Optionen des gewählten Werkzeugs.
+import { cssColor } from './svg.js';
 
 const icon = (paths) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" '
   + `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
@@ -21,11 +22,48 @@ export const TOOLS = [
   { name: 'ink', label: 'Freihand', icon: '<path d="M4 20l1-4L16 5a2.100 2.100 0 0 1 3 3L8 19zM14 7l3 3"/>' },
 ];
 
-// onOption(key, value) melden die Optionen, die spätere Werkzeuge hier anlegen.
+// Optionen je Werkzeug. Mehrere Knöpfe mit demselben key sind eine Auswahl;
+// ohne value ist es ein Befehl. editing: nur, solange ein Text bearbeitet wird.
+const swatch = (label, color) => ({
+  key: 'color', value: color, label, html: `<span class="swatch" style="background:${cssColor(color)}"></span>`,
+});
+
+const OPTIONS = {
+  text: [
+    { key: 'today', label: 'Heutiges Datum einfügen', html: 'Heute', editing: true },
+    swatch('Schwarz', [0, 0, 0]),
+    swatch('Blau', [0, 0.2, 0.7]),
+    swatch('Rot', [0.85, 0, 0]),
+    ...[8, 10, 12, 14, 18, 24].map((size) => ({ key: 'size', value: size, label: `Grösse ${size}`, html: String(size) })),
+  ],
+  mark: [
+    { key: 'kind', value: 'check', label: 'Häkchen', html: icon('<path d="M4 12.500l5.500 6L20 5.500"/>') },
+    { key: 'kind', value: 'cross', label: 'Kreuz', html: icon('<path d="M5.500 5.500l13 13M18.500 5.500l-13 13"/>') },
+  ],
+};
+
+// Auf dem iPhone liegt die Bildschirmtastatur über der Seite, ohne dass diese
+// kleiner wird: --keyboard sagt, wie weit die untere Leiste ausweichen muss.
+function followKeyboard(root) {
+  const view = window.visualViewport;
+  const update = () => {
+    const covered = view.scale > 1.01 ? 0 : window.innerHeight - view.height - view.offsetTop;
+    root.style.setProperty('--keyboard', `${Math.max(0, covered)}px`);
+  };
+  view?.addEventListener('resize', update);
+  view?.addEventListener('scroll', update);
+}
+
+// onTool(name) nach einem Klick auf ein Werkzeug (der Aufrufer ruft dann
+// setOptions), onOption(key, value) nach einem Klick auf eine Option.
 export function createToolbar(root, { onTool, onOption }) {
   const options = document.createElement('div');
   options.className = 'tool-options';
   options.hidden = true;
+  options.setAttribute('role', 'group');
+  options.setAttribute('aria-label', 'Optionen');
+  // Ein Klick auf eine Option lässt den Fokus im Eingabefeld.
+  options.addEventListener('mousedown', (event) => event.preventDefault());
   const row = document.createElement('div');
   row.className = 'tool-row';
   row.setAttribute('role', 'toolbar');
@@ -40,13 +78,13 @@ export function createToolbar(root, { onTool, onOption }) {
     button.innerHTML = icon(tool.icon);
     button.addEventListener('click', () => {
       setActive(tool.name);
-      setOptions(tool.name);
       onTool(tool.name);
     });
     row.append(button);
     return button;
   });
   root.replaceChildren(options, row);
+  followKeyboard(root);
 
   function setActive(name) {
     for (const button of buttons) {
@@ -57,10 +95,38 @@ export function createToolbar(root, { onTool, onOption }) {
     }
   }
 
-  // Noch hat kein Werkzeug Optionen: der Streifen bleibt leer und unsichtbar.
-  function setOptions() {
-    options.replaceChildren();
-    options.hidden = true;
+  // values: gewählte Werte je key. editing: wird gerade ein Text bearbeitet?
+  // floating: der Streifen schwebt, statt die Seiten zu verschieben.
+  function setOptions(name, values = {}, { editing = false, floating = false } = {}) {
+    const items = OPTIONS[name] ?? [];
+    const scrolled = options.scrollLeft;
+    const entries = items.map((item) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.option = item.key;
+      button.title = item.label;
+      button.setAttribute('aria-label', item.label);
+      button.innerHTML = item.html;
+      button.disabled = Boolean(item.editing) && !editing;
+      return { item, button };
+    });
+    const mark = (key, value) => {
+      for (const { item, button } of entries) {
+        if (item.key !== key || item.value === undefined) continue;
+        button.setAttribute('aria-pressed', String(JSON.stringify(item.value) === JSON.stringify(value)));
+      }
+    };
+    for (const { item, button } of entries) {
+      mark(item.key, values[item.key]);
+      button.addEventListener('click', () => {
+        mark(item.key, item.value);
+        onOption(item.key, item.value);
+      });
+    }
+    options.replaceChildren(...entries.map(({ button }) => button));
+    options.hidden = items.length === 0;
+    options.classList.toggle('floating', floating);
+    options.scrollLeft = scrolled;
   }
 
   setActive('hand');

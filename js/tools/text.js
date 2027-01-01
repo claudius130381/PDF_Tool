@@ -1,7 +1,216 @@
-// Freier Text und „Heute“.
+// Freier Text, „Heute“ sowie Häkchen und Kreuz.
+import { newId } from '../model.js';
+import { svg, cssColor } from '../svg.js';
+import { layoutText, LINE_HEIGHT, BASELINE } from '../export/pdfops.js';
+import { markStrokes, markWidth } from '../export/elements.js';
+
+const TEXT_WIDTH = 200; // pt, neuer Text
+const MIN_TEXT_WIDTH = 60; // pt, so viel Platz bleibt rechts vom Tipp mindestens
+const MIN_FONT_PX = 16; // darunter zoomt Safari beim Tippen in die Seite
+const FIELD_MARGIN = 4; // px, damit der Rand des Eingabefelds auf der Seite sichtbar bleibt
+const MARK_SIZE = 14; // pt
 
 // Im Format TT.MM.JJJJ.
 export function todayString(date = new Date()) {
   const two = (value) => String(value).padStart(2, '0');
   return `${two(date.getDate())}.${two(date.getMonth() + 1)}.${date.getFullYear()}`;
+}
+
+// --- Zeichner ---
+
+// Umbruch und Grundlinie wie im Export, siehe Renderer „text“.
+export function drawText(el, transform) {
+  const { scale } = transform;
+  const [x, y] = transform.toScreen([el.x, el.y]);
+  const size = el.size * scale;
+  const lines = layoutText(el.text, el.size, el.w);
+  const height = lines.length * size * LINE_HEIGHT;
+  const written = Math.max(...lines.map((line) => line.width)) * scale;
+  return svg('g', { class: 'free-text' },
+    svg('rect', { class: 'bounds', x, y, width: el.w * scale, height }),
+    // Antippen lässt sich nur, wo auch Text steht, nicht die leere Breite.
+    svg('rect', { class: 'pad', x, y, width: written, height }),
+    ...lines.map((line, i) => {
+      const text = svg('text', {
+        x, y: y + (i * LINE_HEIGHT + BASELINE) * size, 'font-size': size, fill: cssColor(el.color),
+      });
+      if (line.width > 0) text.setAttribute('textLength', line.width * scale);
+      text.textContent = line.text;
+      return text;
+    }));
+}
+
+export function drawMark(el, transform) {
+  const { scale } = transform;
+  const [x, y] = transform.toScreen([el.x, el.y]);
+  const size = el.size * scale;
+  return svg('g', {},
+    svg('rect', { class: 'bounds', x, y, width: size, height: size }),
+    ...markStrokes(el).map((stroke) => svg('polyline', {
+      points: stroke.map(([u, v]) => `${x + u * scale},${y + v * scale}`).join(' '),
+      fill: 'none',
+      stroke: cssColor(el.color),
+      'stroke-width': markWidth(el) * scale,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+    })));
+}
+
+// --- Textwerkzeug ---
+
+// onEditing(options) beim Öffnen des Eingabefelds mit Grösse und Farbe des
+// Texts, onEditing(null) beim Schliessen.
+//
+// Ins Modell geschrieben wird erst beim Verlassen des Felds, in einem Schritt.
+export function createTextTool({ viewer, store, overlay, onEditing }) {
+  const options = { size: 12, color: [0, 0, 0] };
+  let editor = null; // { el, isNew, field }
+  let pressed = null;
+
+  function place() {
+    const { el, field } = editor;
+    const transform = viewer.transformFor(el.pageId);
+    if (!transform) return;
+    const [x, y] = transform.toScreen([el.x, el.y]);
+    const size = el.size * transform.scale;
+    // Kleine Schrift wird zum Schreiben vergrössert, der Umbruch bleibt gleich.
+    const enlarge = Math.max(1, MIN_FONT_PX / size);
+    const width = Math.min(el.w * transform.scale * enlarge, transform.width - 2 * FIELD_MARGIN);
+    Object.assign(field.style, {
+      left: `${Math.max(0, Math.min(x, transform.width - FIELD_MARGIN - width))}px`,
+      top: `${y}px`,
+      width: `${width}px`,
+      fontSize: `${size * enlarge}px`,
+      lineHeight: LINE_HEIGHT,
+      color: cssColor(el.color),
+      height: '0',
+    });
+    field.style.height = `${field.scrollHeight}px`;
+  }
+
+  function open(el, isNew) {
+    commit();
+    const field = document.createElement('textarea');
+    field.className = 'text-editor';
+    field.rows = 1;
+    field.value = el.text;
+    field.setAttribute('aria-label', 'Text');
+    field.addEventListener('input', place);
+    field.addEventListener('blur', commit);
+    field.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      commit();
+    });
+    editor = { el, isNew, field };
+    overlay.select(null);
+    overlay.setHidden(el.id);
+    viewer.pageElement(el.pageId).append(field);
+    onEditing({ size: el.size, color: el.color });
+    place();
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+  }
+
+  // Übernimmt die Eingabe; leerer Text hinterlässt kein Element.
+  function commit() {
+    if (!editor) return;
+    const { el, isNew, field } = editor;
+    editor = null; // zuerst: remove() löst blur aus
+    const text = field.value.trimEnd();
+    field.remove();
+    overlay.setHidden(null);
+    const { elements, pages } = store.get();
+    const before = elements.find(({ id }) => id === el.id);
+    if (isNew) {
+      if (text && pages.some(({ id }) => id === el.pageId)) store.dispatch({ type: 'addElement', element: { ...el, text } });
+    } else if (!text) {
+      store.dispatch({ type: 'removeElement', id: el.id });
+    } else if (before && (before.text !== text || before.size !== el.size || before.color !== el.color)) {
+      store.dispatch({ type: 'updateElement', id: el.id, patch: { text, size: el.size, color: el.color } });
+    }
+    onEditing(null);
+  }
+
+  function create([x, y], pageId) {
+    const transform = viewer.transformFor(pageId);
+    const { scale } = transform;
+    const line = options.size * LINE_HEIGHT * scale;
+    const [sx, sy] = transform.toScreen([x, y]);
+    // Der Tipp trifft die Mitte der ersten Zeile; das Feld bleibt auf der Seite.
+    const left = Math.max(0, Math.min(sx, transform.width - MIN_TEXT_WIDTH * scale));
+    const top = Math.max(0, Math.min(sy - line / 2, transform.height - line));
+    const [ax, ay] = transform.toPdf([left, top]);
+    const w = Math.min(TEXT_WIDTH, transform.width / scale - left / scale);
+    open({ id: newId('el'), pageId, type: 'text', x: ax, y: ay, w, text: '', ...options }, true);
+  }
+
+  overlay.registerDrawer('text', drawText, { onDoubleTap: (el) => open(el, false) });
+  overlay.registerTool('text', {
+    cursor: 'text',
+    onDown(pt, pageId, event) {
+      pressed = { pt, pageId, id: event.target.closest('.element')?.dataset.id };
+    },
+    onUp() {
+      const { pt, pageId, id } = pressed;
+      const el = store.get().elements.find((other) => other.id === id);
+      if (el?.type === 'text') open(el, false);
+      else create(pt, pageId);
+    },
+  });
+  const stopScale = viewer.onScaleChange(() => { if (editor) place(); });
+
+  // Auf Touch nimmt ein Tipp auf einen Knopf dem Feld den Fokus nicht.
+  const listening = new AbortController();
+  document.addEventListener('pointerdown', (event) => {
+    if (editor && event.target !== editor.field && !event.target.closest('.tool-options')) commit();
+  }, { capture: true, signal: listening.signal });
+
+  return {
+    options,
+    commit,
+
+    setOption(key, value) {
+      if (key === 'today') {
+        if (!editor) return;
+        const { field } = editor;
+        field.setRangeText(todayString(), field.selectionStart, field.selectionEnd, 'end');
+        place();
+        return;
+      }
+      options[key] = value;
+      if (!editor) return;
+      editor.el = { ...editor.el, [key]: value };
+      place();
+    },
+
+    destroy() {
+      commit();
+      listening.abort();
+      stopScale();
+    },
+  };
+}
+
+// --- Häkchen und Kreuz ---
+
+export function createMarkTool({ viewer, store, overlay }) {
+  const options = { kind: 'check' };
+  let pressed = null;
+  overlay.registerDrawer('mark', drawMark);
+  overlay.registerTool('mark', {
+    cursor: 'crosshair',
+    onDown(pt, pageId) { pressed = { pt, pageId }; },
+    onUp() {
+      const { pt, pageId } = pressed;
+      const transform = viewer.transformFor(pageId);
+      const half = (MARK_SIZE / 2) * transform.scale;
+      const [x, y] = transform.toPdf(transform.toScreen(pt).map((value) => value - half)); // der Tipp ist die Mitte
+      store.dispatch({
+        type: 'addElement',
+        element: { id: newId('el'), pageId, type: 'mark', x, y, size: MARK_SIZE, kind: options.kind, color: [0, 0, 0] },
+      });
+    },
+  });
+  return { options, setOption(key, value) { options[key] = value; } };
 }

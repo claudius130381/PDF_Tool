@@ -35,6 +35,8 @@ export function makeTransform({ box: [x0, y0, x1, y1], rotation, scale }) {
   };
 
   return {
+    scale,
+    rotation,
     width: (sideways ? h : w) * scale,
     height: (sideways ? w : h) * scale,
     toScreen,

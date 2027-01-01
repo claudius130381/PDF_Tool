@@ -237,7 +237,7 @@ test('Werkzeugleiste: Standard Hand, Klick wählt, setOptions vorhanden', () => 
   toolbar.setActive('text');
   toolbar.setOptions('text');
   assertEqual([active(), chosen], [['text'], ['cloud']]);
-  for (const button of root.querySelectorAll('button')) {
+  for (const button of root.querySelectorAll('[data-tool]')) {
     assert(button.getAttribute('aria-label') && button.title && button.querySelector('svg'), button.dataset.tool);
   }
 });
