@@ -22,6 +22,7 @@ import { PDFHexString, PDFString } from '../../vendor/pdf-lib/pdf-lib.esm.min.js
 import { MSG } from '../messages.js';
 import { fitRect } from '../coords.js';
 import { inkCurves } from '../ink.js';
+import { turnPoint } from '../exif.js';
 import { cloudOps, cloudBounds, BUMP, STROKE, LABEL_SIZE } from '../cloudpath.js';
 import {
   toWinAnsi, layoutText, upright, frameOf, boundsOf, nums, fillColor, strokeColor, polylineOps,
@@ -316,10 +317,12 @@ function picture(el, { state, images, rotation }) {
     ];
     return { ...result, ops: ops.join('\n'), resources: {} };
   }
-  // Das Bild füllt das Einheitsquadrat mit y nach oben.
-  const [x, y] = at(0, 1);
-  const [ax, ay] = at(1, 1);
-  const [bx, by] = at(0, 0);
+  // Das Bild füllt das Einheitsquadrat mit y nach oben; ein gedreht abgelegtes
+  // Original (orientation, siehe images.js) wird dabei aufgerichtet.
+  const stored = (s, t) => at(...turnPoint(source.orientation ?? 1, [s, t]));
+  const [x, y] = stored(0, 1);
+  const [ax, ay] = stored(1, 1);
+  const [bx, by] = stored(0, 0);
   return {
     ...result,
     ops: `${nums(ax - x, ay - y, bx - x, by - y, x, y)} cm\n/Img Do`,

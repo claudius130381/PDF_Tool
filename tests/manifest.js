@@ -30,4 +30,7 @@ export const TESTS = [
   'cloud-export',
   'cloud-label',
   'cloud-ui',
+  'images',
+  'photopages',
+  'export-photo',
 ];

@@ -426,6 +426,63 @@ export async function makeOwnerProtectedPdf() {
   return new TextEncoder().encode(pdf);
 }
 
+// --- Fotos ---
+
+const CORNER_COLORS = ['#ff0000', '#00c000', '#0000ff', '#ffd000'];
+
+// Foto mit den Ecken rot, grün, blau, gelb (oben links, oben rechts, unten
+// links, unten rechts) und etwas Körnung, damit die Dateigrösse der Pixelzahl folgt.
+// alpha: die Mitte bleibt durchsichtig, ohne Körnung.
+export async function makePhoto(width, height, { type = 'image/jpeg', quality = 0.92, alpha = false, hue = 200 } = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!alpha) {
+    const grain = document.createElement('canvas');
+    grain.width = 256;
+    grain.height = 256;
+    const noise = grain.getContext('2d');
+    for (let i = 0, seed = 7; i < 65536; i += 1) {
+      seed = (seed * 16807) % 2147483647;
+      noise.fillStyle = `hsl(${hue} 30% ${45 + (seed % 20)}%)`;
+      noise.fillRect(i % 256, i >> 8, 1, 1);
+    }
+    ctx.fillStyle = ctx.createPattern(grain, 'repeat');
+    ctx.fillRect(0, 0, width, height);
+  }
+  const [w, h] = [Math.round(width / 4), Math.round(height / 4)];
+  CORNER_COLORS.forEach((color, i) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(i % 2 ? width - w : 0, i < 2 ? 0 : height - h, w, h);
+  });
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+  canvas.width = 0;
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+// Setzt einem JPEG ein EXIF-Segment mit dieser Ausrichtung voran, wie eine Kamera.
+export function withExif(jpeg, orientation, { littleEndian = false } = {}) {
+  const segment = new Uint8Array(36);
+  const view = new DataView(segment.buffer);
+  view.setUint16(0, 0xffe1);
+  view.setUint16(2, 34);
+  segment.set(new TextEncoder().encode('Exif'), 4);
+  const tiff = 10;
+  const u16 = (at, value) => view.setUint16(tiff + at, value, littleEndian);
+  const u32 = (at, value) => view.setUint32(tiff + at, value, littleEndian);
+  segment.set(new TextEncoder().encode(littleEndian ? 'II' : 'MM'), tiff);
+  u16(2, 42);
+  u32(4, 8);
+  u16(8, 1); // ein Eintrag
+  u16(10, 0x0112);
+  u16(12, 3);
+  u32(14, 1);
+  u16(18, orientation);
+  u32(22, 0);
+  return new Uint8Array([...jpeg.subarray(0, 2), ...segment, ...jpeg.subarray(2)]);
+}
+
 // Für die Entwicklungsseite tests/view.html.
 export const FIXTURES = {
   form: makeFormPdf, scan: makeScanPdf, plan: makePlanPdf, rotated: makeRotatedPdf, text: makeTextPdf,

@@ -1,0 +1,210 @@
+// Fotos lesen und verkleinern.
+import { test, assert, assertEqual, assertThrows } from './runner.js';
+import {
+  QUALITY, fitSize, estimateBytes, prepareImage, prepareImages, previewImage, inspectImage,
+} from '../js/images.js';
+import { readImageHeader, turnPoint, withoutOrientation } from '../js/exif.js';
+import { makePhoto, withExif } from './fixtures.js';
+
+const fileOf = (bytes, name = 'foto.jpg', type = 'image/jpeg') => new File([bytes], name, { type });
+const textFile = () => new File(['kein Bild'], 'notiz.txt', { type: 'text/plain' });
+const sameBytes = (a, b) => a.length === b.length && a.every((value, i) => value === b[i]);
+
+// Farben in den vier Ecken des Bilds, wie der Browser es zeigt.
+async function cornersOf({ bytes, mime }) {
+  const bitmap = await createImageBitmap(new Blob([bytes], { type: mime }));
+  const canvas = document.createElement('canvas');
+  const { width, height } = bitmap;
+  Object.assign(canvas, { width, height });
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(bitmap, 0, 0);
+  const at = (x, y) => {
+    const [r, g, b] = ctx.getImageData(Math.floor(x * width), Math.floor(y * height), 1, 1).data;
+    if (r > 200 && g > 150) return 'gelb';
+    return { [r]: 'rot', [g]: 'grün', [b]: 'blau' }[Math.max(r, g, b)];
+  };
+  return [at(0.1, 0.1), at(0.9, 0.1), at(0.1, 0.9), at(0.9, 0.9)];
+}
+
+test('fitSize', () => {
+  assertEqual(fitSize(4000, 3000, 1000), { w: 1000, h: 750 });
+  assertEqual(fitSize(3000, 4000, 2000), { w: 1500, h: 2000 });
+  assertEqual(fitSize(800, 600, 1000), { w: 800, h: 600 });
+  assertEqual(fitSize(5000, 1, 1000), { w: 1000, h: 1 });
+});
+
+test('Schätzung', () => {
+  assertEqual(estimateBytes(4000, 3000, 5_000_000, 'original'), 5_000_000);
+  assertEqual(estimateBytes(4000, 3000, 5_000_000, 'klein'), 90_000);
+  assertEqual(estimateBytes(100, 100, 500, 'mittel'), 500);
+});
+
+test('Qualitätsstufen', () => {
+  assertEqual([QUALITY.klein, QUALITY.mittel, QUALITY.original.jpeg], [{ maxSide: 1000, jpeg: 0.6 }, { maxSide: 2000, jpeg: 0.8 }, 0.92]);
+  assertEqual(QUALITY.original.maxSide === Infinity, true);
+});
+
+test('Klein verkleinert auf 1000 px, Original lässt die Bytes unverändert', async () => {
+  const bytes = await makePhoto(4000, 3000);
+  const small = await prepareImage(fileOf(bytes), 'klein');
+  assertEqual([small.width, small.height, small.mime], [1000, 750, 'image/jpeg']);
+  const { width, height } = readImageHeader(small.bytes);
+  assertEqual([width, height], [1000, 750]);
+  const original = await prepareImage(fileOf(bytes), 'original');
+  assertEqual([original.width, original.height, original.mime, original.orientation], [4000, 3000, 'image/jpeg', undefined]);
+  assert(sameBytes(original.bytes, bytes), 'Bytes verändert');
+});
+
+test('Sehr grosses Foto (8000×6000) in allen Stufen', async () => {
+  const bytes = await makePhoto(8000, 6000, { quality: 0.8 });
+  const sizes = [];
+  for (const quality of ['klein', 'mittel', 'original']) {
+    const image = await prepareImage(fileOf(bytes), quality);
+    sizes.push(image.bytes.length);
+    assertEqual(image.width, Math.min(8000, QUALITY[quality].maxSide));
+  }
+  assert(sizes[0] * 2 < sizes[1] && sizes[1] * 2 < sizes[2], `Grössen ${sizes}`);
+});
+
+test('Nie vergrössern', async () => {
+  const image = await prepareImage(fileOf(await makePhoto(400, 300)), 'mittel');
+  assertEqual([image.width, image.height], [400, 300]);
+});
+
+test('EXIF-Ausrichtung: verkleinert steht das Foto aufrecht, genau einmal gedreht', async () => {
+  const raw = await makePhoto(1600, 1200);
+  // Ecken nach dem Anwenden der Ausrichtung.
+  const expected = {
+    1: ['rot', 'grün', 'blau', 'gelb'],
+    3: ['gelb', 'blau', 'grün', 'rot'],
+    6: ['blau', 'rot', 'gelb', 'grün'],
+    8: ['grün', 'gelb', 'rot', 'blau'],
+  };
+  for (const [orientation, corners] of Object.entries(expected)) {
+    const image = await prepareImage(fileOf(withExif(raw, Number(orientation))), 'klein');
+    assertEqual([image.width, image.height], orientation > 4 ? [750, 1000] : [1000, 750], `Ausrichtung ${orientation}:`);
+    assertEqual(await cornersOf(image), corners, `Ausrichtung ${orientation}:`);
+    assertEqual(readImageHeader(image.bytes).orientation, 1);
+  }
+});
+
+test('Original mit EXIF-Drehung: Bytes unverändert, aufrechte Masse, Ausrichtung vermerkt', async () => {
+  for (const littleEndian of [false, true]) {
+    const bytes = withExif(await makePhoto(800, 600), 6, { littleEndian });
+    const image = await prepareImage(fileOf(bytes), 'original');
+    assertEqual([image.width, image.height, image.orientation], [600, 800, 6]);
+    assert(sameBytes(image.bytes, bytes), 'Bytes verändert');
+    const plain = withoutOrientation(bytes);
+    assertEqual([readImageHeader(plain).orientation, readImageHeader(bytes).orientation], [1, 6]);
+    assertEqual(plain.length, bytes.length);
+    const preview = await previewImage(image, 400);
+    assertEqual([preview.width, preview.height, await cornersOf(preview)], [300, 400, ['blau', 'rot', 'gelb', 'grün']]);
+  }
+});
+
+test('turnPoint: die Ecke oben links der Datei je Ausrichtung', () => {
+  const corners = [1, 2, 3, 4, 5, 6, 7, 8].map((orientation) => turnPoint(orientation, [0, 0]).join());
+  assertEqual(corners, ['0,0', '1,0', '1,1', '0,1', '0,0', '1,0', '1,1', '0,1']);
+  assertEqual(turnPoint(6, [1, 0]), [1, 1]);
+  assertEqual(turnPoint(8, [1, 0]), [0, 0]);
+});
+
+test('PNG mit Transparenz: Original bleibt PNG, sonst auf Weiss', async () => {
+  const bytes = await makePhoto(1200, 900, { type: 'image/png', alpha: true });
+  const file = fileOf(bytes, 'plan.png', 'image/png');
+  const original = await prepareImage(file, 'original');
+  assertEqual([original.mime, original.width], ['image/png', 1200]);
+  assert(sameBytes(original.bytes, bytes), 'Bytes verändert');
+  const small = await prepareImage(file, 'klein');
+  assertEqual(small.mime, 'image/jpeg');
+  const bitmap = await createImageBitmap(new Blob([small.bytes]));
+  const ctx = new OffscreenCanvas(1000, 750).getContext('2d');
+  ctx.drawImage(bitmap, 0, 0);
+  const middle = [...ctx.getImageData(500, 375, 1, 1).data];
+  assert(middle.every((value) => value > 250), `nicht weiss: ${middle}`);
+});
+
+test('Andere Bildformate werden auch in „Original“ zu JPEG', async () => {
+  const image = await prepareImage(fileOf(await makePhoto(300, 200, { type: 'image/webp' }), 'a.webp', 'image/webp'), 'original');
+  assertEqual([image.mime, image.width, image.height], ['image/jpeg', 300, 200]);
+});
+
+test('Kein Bild, leer, abgeschnitten, falsche Endung: NOT_IMAGE in jeder Stufe', async () => {
+  const jpeg = await makePhoto(800, 600);
+  const png = await makePhoto(800, 600, { type: 'image/png' });
+  const bad = {
+    Text: textFile(),
+    leer: fileOf(new Uint8Array()),
+    'Text als jpg': fileOf(new TextEncoder().encode('hallo')),
+    'halbes JPEG': fileOf(jpeg.slice(0, jpeg.length / 2)),
+    'halbes PNG': fileOf(png.slice(0, png.length / 2), 'a.png', 'image/png'),
+    'nur der Anfang': fileOf(jpeg.slice(0, 20)),
+  };
+  for (const file of Object.values(bad)) {
+    for (const quality of ['klein', 'original']) await assertThrows(() => prepareImage(file, quality), 'NOT_IMAGE');
+    await assertThrows(() => inspectImage(file), 'NOT_IMAGE');
+  }
+});
+
+test('Ohne createImageBitmap geht es über ein Bild-Element, ebenfalls aufrecht', async () => {
+  const keep = window.createImageBitmap;
+  const file = fileOf(withExif(await makePhoto(1600, 1200), 6));
+  let image;
+  window.createImageBitmap = undefined;
+  try {
+    image = await prepareImage(file, 'klein');
+    await assertThrows(() => prepareImage(textFile(), 'klein'), 'NOT_IMAGE');
+  } finally {
+    window.createImageBitmap = keep;
+  }
+  assertEqual([image.width, image.height, await cornersOf(image)], [750, 1000, ['blau', 'rot', 'gelb', 'grün']]);
+});
+
+test('Ignoriert der Browser die Ausrichtung, hilft das Bild-Element', async () => {
+  const keep = window.createImageBitmap;
+  const file = fileOf(withExif(await makePhoto(1600, 1200), 6));
+  let image;
+  window.createImageBitmap = (blob) => keep(blob, { imageOrientation: 'none' });
+  try {
+    image = await prepareImage(file, 'klein');
+  } finally {
+    window.createImageBitmap = keep;
+  }
+  assertEqual([image.width, image.height, await cornersOf(image)], [750, 1000, ['blau', 'rot', 'gelb', 'grün']]);
+});
+
+test('prepareImages: nacheinander, Unlesbares wird ausgelassen und genannt', async () => {
+  const bytes = await makePhoto(1200, 900);
+  const progress = [];
+  const keep = window.createImageBitmap;
+  let open = 0;
+  let most = 0;
+  window.createImageBitmap = async (...args) => {
+    const bitmap = await keep(...args);
+    open += 1;
+    most = Math.max(most, open);
+    const close = bitmap.close.bind(bitmap);
+    bitmap.close = () => { open -= 1; close(); };
+    return bitmap;
+  };
+  let result;
+  try {
+    result = await prepareImages([fileOf(bytes), textFile(), fileOf(bytes)], 'klein', (...args) => progress.push(args));
+  } finally {
+    window.createImageBitmap = keep;
+  }
+  assertEqual([result.images.length, result.failed], [2, [{ name: 'notiz.txt', code: 'NOT_IMAGE', index: 1 }]]);
+  assertEqual(progress, [[0, 3], [1, 3], [2, 3], [3, 3]]);
+  assertEqual([open, most], [0, 1], 'gleichzeitig offene Bitmaps:');
+});
+
+test('prepareImages lässt sich abbrechen', async () => {
+  const files = Array.from({ length: 5 }, () => textFile());
+  const stop = new AbortController();
+  let last = 0;
+  await assertThrows(() => prepareImages(files, 'klein', (done) => {
+    last = done;
+    if (done === 2) stop.abort();
+  }, { signal: stop.signal }), 'abort');
+  assertEqual(last, 2);
+});
