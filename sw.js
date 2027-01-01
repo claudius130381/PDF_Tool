@@ -3,7 +3,7 @@
 // hier nie vorbei, und fremde Adressen werden nie angefragt.
 //
 // VERSION und PRECACHE schreibt tools/release.py. Nicht von Hand ändern.
-const VERSION = 3;
+const VERSION = 4;
 const PRECACHE = {
   'css/app.css': 'sha256-gGvzFOb9S1ILECvwT1sUH08v1t6nEL/UD8dDFOFnohU=',
   'icons/apple-touch-icon.png': 'sha256-IWXx5b786Ir80Gcc5tKubs9omaIkTvVOBYIsANGH3tE=',
@@ -57,7 +57,7 @@ const PRECACHE = {
   'js/tools/signature.js': 'sha256-cwnQmnLotnGZov8/U5Tmfz7ZrA3tTQBXQ2Acco4+RCw=',
   'js/tools/text.js': 'sha256-92G81AMLACToS7rYBAxQPTnGMrsMwWPvqYi+aTnpfuE=',
   'js/turn.js': 'sha256-R7IP5NHCHBI/NXaoOOIKwlu4pLdJ1D+YA3VLK8ITRhc=',
-  'js/viewer.js': 'sha256-v77G7NvbECO+HxZT64slw/3Jg/oVc0cr7K3Hz+bIxgI=',
+  'js/viewer.js': 'sha256-IKQgAqIzXd6LkLpunR4OILxeT35EkAr4uSqz8jzQe+o=',
   'manifest.webmanifest': 'sha256-levvBaHsY+/sSt3rlAYdDrRfJ4hfgq0/YHY9q2RAsRA=',
   'vendor/pdf-lib/pdf-lib.esm.min.js': 'sha256-csBS2XtNXZ+mzb3LetcJ8D1N2xEiOQyzr+uk2IZR2Wk=',
   'vendor/pdfjs/pdf.min.mjs': 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=',
