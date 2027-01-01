@@ -1,8 +1,11 @@
 // Werkzeugleiste mit dem Streifen für die Optionen des gewählten Werkzeugs.
 import { cssColor } from './svg.js';
 
-const icon = (paths) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" '
+export const icon = (paths) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" '
   + `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+
+// Wird hauptsächlich mit dem Finger bedient?
+export const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 
 export const TOOLS = [
   { name: 'hand', label: 'Hand', icon: '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11V4a1.5 1.5 0 0 1 3 0v7V5.5a1.5 1.5 0 0 1 3 0V12v-3a1.5 1.5 0 0 1 3 0v6c0 3.9-2.7 6.5-6.5 6.5-3 0-4.6-1.3-6.1-3.8L4.3 13.900a1.6 1.6 0 0 1 2.6-1.800L8 13.500"/>' },
@@ -23,7 +26,8 @@ export const TOOLS = [
 ];
 
 // Optionen je Werkzeug. Mehrere Knöpfe mit demselben key sind eine Auswahl;
-// ohne value ist es ein Befehl. editing: nur, solange ein Text bearbeitet wird.
+// ohne value ist es ein Befehl. editing: nur, solange ein Text bearbeitet wird;
+// touch: nur auf Geräten mit Touch-Bedienung.
 const swatch = (label, color) => ({
   key: 'color', value: color, label, html: `<span class="swatch" style="background:${cssColor(color)}"></span>`,
 });
@@ -69,6 +73,10 @@ const OPTIONS = {
     swatch('Blau', [0, 0.2, 0.7]),
     swatch('Rot', [0.85, 0, 0]),
     ...[8, 10, 12, 14, 18, 24].map((size) => ({ key: 'size', value: size, label: `Grösse ${size}`, html: String(size) })),
+  ],
+  photo: [
+    { key: 'choose', label: 'Fotos wählen', html: 'Fotos wählen' },
+    { key: 'capture', label: 'Foto aufnehmen', html: 'Aufnehmen', touch: true },
   ],
   mark: [
     { key: 'kind', value: 'check', label: 'Häkchen', html: icon('<path d="M4 12.500l5.500 6L20 5.500"/>') },
@@ -132,7 +140,7 @@ export function createToolbar(root, { onTool, onOption }) {
   // values: gewählte Werte je key. editing: wird gerade ein Text bearbeitet?
   // floating: der Streifen schwebt, statt die Seiten zu verschieben.
   function setOptions(name, values = {}, { editing = false, floating = false } = {}) {
-    const items = OPTIONS[name] ?? [];
+    const items = (OPTIONS[name] ?? []).filter((item) => !item.touch || isTouch());
     const scrolled = options.scrollLeft;
     const entries = items.map((item) => {
       const button = document.createElement('button');

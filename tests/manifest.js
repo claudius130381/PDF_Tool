@@ -33,4 +33,5 @@ export const TESTS = [
   'images',
   'photopages',
   'export-photo',
+  'photo-ui',
 ];

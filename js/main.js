@@ -10,6 +10,7 @@ import { createMarkupTools } from './tools/markup.js';
 import { createNoteTool } from './tools/note.js';
 import { createShapeTools } from './tools/shapes.js';
 import { createCloudTool } from './tools/cloud.js';
+import { createPhotoTool } from './tools/photo.js';
 import { createSaveSheet } from './savesheet.js';
 import { bindHistory, historyShortcut, warnWhenDirty } from './history.js';
 import { readFields, createForms } from './forms.js';
@@ -52,6 +53,7 @@ function chooseTool(name) {
   toolbar.setOptions(name, current.tools[name]?.options);
   if (name === 'signature') current.tools.signature.open();
   else current.tools.signature.reset();
+  if (name === 'photo') current.tools.photo.open();
 }
 
 // Nimmt nur den eigenen Hinweis wieder weg, keine andere Meldung.
@@ -86,6 +88,7 @@ function close() {
   current.tools.note.destroy();
   current.tools.cloud.destroy();
   current.tools.signature.destroy();
+  current.tools.photo.destroy();
   current.forms.destroy();
   current.overlay.destroy();
   current.viewer.destroy();
@@ -113,6 +116,10 @@ function show(bytes, name, opened, fields) {
   showZoom(viewer.getScale());
   attachHistory(store);
   const overlay = createOverlay(viewer, store, { getTool: () => current?.tool ?? 'hand' });
+  const backToHand = () => {
+    toolbar.setActive('hand');
+    chooseTool('hand');
+  };
   const tools = {
     text: createTextTool({ viewer, store, overlay, onEditing: showEditing }),
     mark: createMarkTool({ viewer, store, overlay }),
@@ -128,9 +135,20 @@ function show(bytes, name, opened, fields) {
       dialog: $('#signature-sheet'),
       onHint: showHint,
       onNotice: (text) => showMessage(text, { notice: true }),
-      onDone: () => {
-        toolbar.setActive('hand');
-        chooseTool('hand');
+      onDone: backToHand,
+    }),
+    photo: createPhotoTool({
+      viewer,
+      store,
+      overlay,
+      root: container,
+      dialog: $('#photo-sheet'),
+      library: $('#photo-files'),
+      camera: $('#photo-camera'),
+      addDocument: (docId, doc) => pdfs.set(docId, doc),
+      onDone: (text) => {
+        backToHand();
+        showMessage(text); // ohne Text verschwindet die Meldung zur vorigen Auswahl
       },
     }),
   };

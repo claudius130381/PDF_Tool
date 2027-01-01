@@ -1,0 +1,148 @@
+// Fotos: Auswahl, ein Foto auf der Seite und ganze Fotoseiten.
+import { newId } from '../model.js';
+import { svg } from '../svg.js';
+import { openPdf } from '../viewer.js';
+import { boundsOf } from '../export/pdfops.js';
+import { prepareImages, previewImage } from '../images.js';
+import { buildPhotoPagesPdf, captionElement, gridCells } from '../photopages.js';
+import { createPreviews } from '../previews.js';
+import { createPhotoSheet } from '../photosheet.js';
+import { MSG } from '../messages.js';
+
+const PLACE_WIDTH = 240; // pt
+// Längste Seite der Fotos in der Bildschirmfassung der Fotoseiten, je Raster.
+const SCREEN_SIDE = { 1: 2000, 2: 2000, 4: 1000, 6: 1000 };
+
+// root: der scrollende Bereich; dialog, library, camera: Blatt und Dateifelder
+// aus index.html. addDocument(docId, opened) meldet, womit Seiten eines neuen
+// Dokuments angezeigt werden (wie openPdf), vor der Aktion appendDoc.
+// onDone(text): fertig oder abgebrochen; text nennt unlesbare Dateien.
+// Liefert { options, open(), setOption(key), destroy() }.
+export function createPhotoTool({ viewer, store, overlay, root, dialog, library, camera, addDocument, onDone }) {
+  const previews = createPreviews(root, (imageId) => store.get().images[imageId]);
+  const nodes = new Map(); // id des Elements -> sein <image>; so flackert beim Ziehen nichts
+
+  function picture(el) {
+    if (!nodes.has(el.id)) {
+      const node = svg('image');
+      nodes.set(el.id, node);
+      previews.watch(node, el.imageId);
+    }
+    return nodes.get(el.id);
+  }
+
+  // Das Foto ist aufrecht und wird wie im Export eingepasst (Vorgabe von SVG).
+  overlay.registerDrawer('image', (el, transform) => {
+    const { left: x, top: y, width, height } = transform.rectToScreen(el.rect);
+    const node = picture(el);
+    for (const [key, value] of Object.entries({ x, y, width, height })) node.setAttribute(key, value);
+    return svg('g', { class: 'photo' },
+      svg('rect', { class: 'bounds', x, y, width, height }),
+      svg('rect', { class: 'hit', x, y, width, height }),
+      node,
+      svg('rect', { class: 'photo-blank', x, y, width, height }));
+  });
+
+  // 240 pt breit um die Mitte des Sichtbaren, aber ganz auf der Seite.
+  function placeOnPage(image) {
+    const { pageId, center: [x, y] } = viewer.currentPlace();
+    const transform = viewer.transformFor(pageId);
+    const wanted = PLACE_WIDTH * transform.scale;
+    const tall = wanted * (image.height / image.width);
+    const shrink = Math.min(1, transform.width / wanted, transform.height / tall);
+    const [width, height] = [wanted * shrink, tall * shrink];
+    const left = Math.max(0, Math.min(x - width / 2, transform.width - width));
+    const top = Math.max(0, Math.min(y - height / 2, transform.height - height));
+    const rect = boundsOf([transform.toPdf([left, top]), transform.toPdf([left + width, top + height])]);
+    const coalesceKey = newId('photo'); // Bild und Element sind ein Rückgängig-Schritt
+    const imageId = newId('img');
+    const element = { id: newId('el'), pageId, type: 'image', rect, imageId };
+    store.dispatch({ type: 'addImage', id: imageId, image, coalesceKey });
+    store.dispatch({ type: 'addElement', element, coalesceKey });
+    return element.id;
+  }
+
+  // Was pdf.js für die Fotoseiten bekommt: dieselben Seiten mit verkleinerten
+  // Fotos. Mit den Originalen würde es sie in voller Grösse dekodieren.
+  async function screenVersion(images, perPage, full, { signal, step }) {
+    const small = [];
+    for (const [i, image] of images.entries()) {
+      step(MSG.PHOTO_PAGES, i, images.length);
+      small.push(await previewImage(image, SCREEN_SIDE[perPage]));
+      signal.throwIfAborted();
+    }
+    if (small.every((image, i) => image === images[i])) return full;
+    return (await buildPhotoPagesPdf(small.map((image) => ({ image })), perPage)).bytes;
+  }
+
+  // Die Fotos stehen im PDF der Fotoseiten, die Bildunterschriften als freie
+  // Texte darüber: so bleiben sie änderbar.
+  async function addPages(images, captions, perPage, job) {
+    const { bytes, pageCount } = await buildPhotoPagesPdf(images.map((image) => ({ image })), perPage);
+    job.signal.throwIfAborted();
+    const opened = await openPdf(await screenVersion(images, perPage, bytes, job));
+    if (job.signal.aborted) {
+      opened.pdf.destroy();
+      throw job.signal.reason;
+    }
+    const docId = newId('photos');
+    const coalesceKey = newId('photo'); // alles zusammen ist ein Rückgängig-Schritt
+    addDocument(docId, opened);
+    const { pageId: afterPageId } = viewer.currentPlace();
+    store.dispatch({ type: 'appendDoc', docId, bytes, name: 'Fotos', pageCount, afterPageId, coalesceKey });
+    const pages = store.get().pages.filter((page) => page.docId === docId);
+    const cells = gridCells(perPage);
+    images.forEach((image, i) => {
+      if (!captions[i]) return;
+      const pageId = pages[Math.floor(i / perPage)].id;
+      const element = { id: newId('el'), pageId, ...captionElement(cells[i % perPage], image, captions[i]) };
+      store.dispatch({ type: 'addElement', element, coalesceKey });
+    });
+    viewer.scrollToPage(pages[0].id);
+  }
+
+  let placed = null; // eben auf die Seite gesetztes Foto
+
+  async function insert({ files, captions, quality, target, perPage }, job) {
+    const progress = (done, total) => job.step(MSG.PHOTO_STEP(Math.min(done + 1, total), total), done, total);
+    const { images, failed } = await prepareImages(files, quality, progress, job);
+    const skipped = new Set(failed.map(({ index }) => index));
+    if (images.length > 0) {
+      if (target === 'page') placed = placeOnPage(images[0]);
+      else await addPages(images, captions.filter((_, i) => !skipped.has(i)), perPage, job);
+    }
+    return failed.map(({ name }) => name);
+  }
+
+  const sheet = createPhotoSheet(dialog, {
+    insert,
+    onClose(text) {
+      onDone(text); // mit der Hand lässt sich das Foto gleich verschieben
+      if (placed) overlay.select(placed);
+      placed = null;
+    },
+  });
+
+  const listening = new AbortController();
+  const { signal } = listening;
+  for (const input of [library, camera]) {
+    input.addEventListener('change', () => {
+      const files = [...input.files];
+      input.value = ''; // dasselbe Foto soll erneut wählbar sein
+      sheet.add(files);
+    }, { signal });
+  }
+  dialog.querySelector('#photo-add').addEventListener('click', () => library.click(), { signal });
+  dialog.querySelector('#photo-capture').addEventListener('click', () => camera.click(), { signal });
+
+  return {
+    options: {},
+    open: () => library.click(), // braucht einen frischen Klick
+    setOption(key) { (key === 'capture' ? camera : library).click(); },
+    destroy() {
+      listening.abort();
+      sheet.destroy();
+      previews.destroy();
+    },
+  };
+}

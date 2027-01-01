@@ -17,5 +17,11 @@ export const MSG = {
   FIELD_NOT_SAVED: 'Dieses Feld konnte nicht gespeichert werden: ', // gefolgt vom Namen in „“
   FORM_NOT_SAVED: 'Die Formularfelder konnten nicht gespeichert werden. Alles andere ist gespeichert.',
   NOT_FLATTENED: 'Einige Formularfelder liessen sich nicht endgültig einbetten und bleiben änderbar.',
+  // names: die Dateien, in der Reihenfolge der Auswahl.
+  PHOTO_FAILED: (n, names = []) => `${n} Datei(en) liessen sich nicht als Bild lesen und wurden ausgelassen${names.length > 0 ? `: ${names.join(', ')}` : '.'}`,
+  PHOTO_READING: (n, total) => `Fotos werden gelesen … ${n} von ${total}`,
+  PHOTO_STEP: (n, total) => `Foto ${n} von ${total} …`,
+  PHOTO_PAGES: 'Seiten werden erstellt …',
+  PHOTO_NOT_INSERTED: 'Die Fotos liessen sich nicht einfügen. Mit weniger Fotos oder kleinerer Qualität nochmals versuchen.',
   DISCARD: 'Die ungespeicherten Änderungen gehen verloren. Trotzdem ein anderes PDF öffnen?',
 };

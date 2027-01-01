@@ -79,6 +79,44 @@
       </div>
     </div>
   </dialog>
+  <input type="file" id="photo-files" accept="image/*" multiple hidden>
+  <input type="file" id="photo-camera" accept="image/*" capture="environment" hidden>
+  <dialog id="photo-sheet" aria-labelledby="photo-title" tabindex="-1">
+    <h2 id="photo-title">Fotos einfügen</h2>
+    <p id="photo-status" role="status" hidden></p>
+    <div id="photo-form">
+      <div class="choices" id="photo-quality" role="group" aria-label="Qualität">
+        <button type="button" data-quality="klein">Klein<small></small></button>
+        <button type="button" data-quality="mittel">Mittel<small></small></button>
+        <button type="button" data-quality="original">Original<small></small></button>
+      </div>
+      <p id="photo-total" role="status"></p>
+      <div class="choices" id="photo-target" role="group" aria-label="Einfügen">
+        <button type="button" data-target="page">Auf diese Seite</button>
+        <button type="button" data-target="pages">Als Fotoseite</button>
+      </div>
+      <div class="choices" id="photo-grid" role="group" aria-label="Fotos pro Seite">
+        <span>Fotos pro Seite</span>
+        <button type="button" data-grid="1">1</button>
+        <button type="button" data-grid="2">2</button>
+        <button type="button" data-grid="4">4</button>
+        <button type="button" data-grid="6">6</button>
+      </div>
+      <ul id="photo-list"></ul>
+      <div class="photo-more">
+        <button type="button" id="photo-add">Weitere Fotos</button>
+        <button type="button" id="photo-capture" hidden>Aufnehmen</button>
+      </div>
+    </div>
+    <div id="photo-progress" hidden>
+      <p id="photo-step" role="status"></p>
+      <progress id="photo-bar" aria-labelledby="photo-step"></progress>
+    </div>
+    <div class="actions">
+      <button type="button" id="photo-cancel">Abbrechen</button>
+      <button type="button" id="photo-insert" class="primary">Einfügen</button>
+    </div>
+  </dialog>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

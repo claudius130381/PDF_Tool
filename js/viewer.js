@@ -458,6 +458,16 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
       return page ? transformOf(page) : null;
     },
 
+    // Die Seite, an der man gerade ist, und die Mitte ihres sichtbaren Teils in
+    // CSS-Pixeln der Seite.
+    currentPlace() {
+      const view = currentView();
+      const { x, y, w, h } = visibleArea(view);
+      const { width, height } = transformOf(pageState(view.pageId));
+      const middle = (from, size, whole) => (Math.max(0, from) + Math.min(whole, from + size)) / 2;
+      return { pageId: view.pageId, center: [middle(x, w, width), middle(y, h, height)] };
+    },
+
     pageElement: (pageId) => views.get(pageId)?.el ?? null,
 
     // fn(pageId) nach jedem Zeichnen einer Seite; liefert die Abmeldung.
