@@ -115,7 +115,7 @@ async function withViewer(bytes, run) {
   document.body.append(container);
   const viewer = createViewer(container, store, () => opened);
   try {
-    await run({ viewer, store, container });
+    await run({ viewer, store, container, opened });
   } finally {
     viewer.destroy();
     container.remove();
@@ -188,5 +188,86 @@ test('createViewer: Drehen und Löschen im Modell wirken auf die Anzeige', async
     store.dispatch({ type: 'removePage', pageId: 'p2' });
     assertEqual(sections(container).map((p) => p.dataset.pageId), ['p1']);
     assertEqual(viewer.pageElement('p2'), null);
+  });
+});
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Hält alle ab jetzt begonnenen Zeichenaufträge der Seite offen, bis open() läuft.
+function holdRenders(pageProxy) {
+  let open;
+  const gate = new Promise((resolve) => { open = resolve; });
+  const render = pageProxy.render.bind(pageProxy);
+  const held = { started: 0, open };
+  pageProxy.render = (params) => {
+    held.started += 1;
+    const task = render(params);
+    return { promise: gate.then(() => task.promise), cancel: () => task.cancel() };
+  };
+  return held;
+}
+
+function spyOnCleanup(pageProxy) {
+  const cleanup = pageProxy.cleanup.bind(pageProxy);
+  const results = [];
+  pageProxy.cleanup = (...args) => {
+    const done = cleanup(...args);
+    results.push(done);
+    return done;
+  };
+  return results;
+}
+
+test('createViewer: überholter Detail-Auftrag überschreibt den richtigen nicht', async () => {
+  await withViewer(await makePlanPdf(), async ({ viewer, container, opened }) => {
+    viewer.setScale(8);
+    await rendered(viewer, 'p1');
+    await sleep(600);
+    const [page] = sections(container);
+    const detail = () => page.querySelector('canvas.detail');
+    const shown = detail();
+    assert(shown.width > 0, 'kein Detail');
+    const held = holdRenders(await opened.pdf.getPage(1));
+
+    const start = container.scrollLeft;
+    container.scrollLeft = start + 3000;
+    await sleep(400);
+    assertEqual(held.started, 1, 'Detail-Auftrag für den neuen Ausschnitt:');
+    container.scrollLeft = start;
+    await sleep(400);
+    held.open();
+    await sleep(1000);
+    assert(detail() === shown, `Detail wurde ersetzt, jetzt bei left ${detail().style.left}`);
+  });
+});
+
+test('createViewer: Seite ausser Sicht gibt ihre pdf.js-Daten frei', async () => {
+  await withViewer(await makeTextPdf(8), async ({ viewer, container, opened }) => {
+    await rendered(viewer, 'p1');
+    await sleep(400);
+    const results = spyOnCleanup(await opened.pdf.getPage(1));
+    viewer.scrollToPage('p8');
+    await sleep(600);
+    assertEqual(sections(container)[0].querySelector('canvas.base').width, 0, 'Canvas nicht frei:');
+    assert(results.includes(true), `cleanup ohne Erfolg: ${JSON.stringify(results)}`);
+  });
+});
+
+test('createViewer: cleanup wird nach dem Ende des abgebrochenen Auftrags wiederholt', async () => {
+  await withViewer(await makeTextPdf(8), async ({ viewer, opened }) => {
+    await rendered(viewer, 'p1');
+    const proxy = await opened.pdf.getPage(1);
+    const held = holdRenders(proxy);
+    viewer.setScale(viewer.getScale() * 1.5);
+    await sleep(400);
+    assert(held.started > 0, 'kein offener Auftrag');
+    const results = spyOnCleanup(proxy);
+    viewer.scrollToPage('p8');
+    await sleep(600);
+    const before = results.length;
+    assert(before > 0, 'kein cleanup beim Freigeben');
+    held.open();
+    await sleep(400);
+    assert(results.length > before, 'kein cleanup nach dem Ende des Auftrags');
   });
 });

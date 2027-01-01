@@ -126,12 +126,24 @@ export function createViewer(container, store, getPdfFor) {
     layer.job = null;
   }
 
+  // Gibt die Canvas und die Daten frei, die pdf.js zur Seite hält (Befehlsliste,
+  // dekodierte Bilder).
   function release(view) {
+    const { page } = view;
+    const tasks = [view.base.job?.task, view.detail.job?.task].filter(Boolean);
     for (const name of ['base', 'detail']) {
       cancel(view[name]);
       view[name] = {};
       freeCanvas(view.el.querySelector(`canvas.${name}`));
     }
+    if (!page) return;
+    view.page = null;
+    page.cleanup();
+    // Solange ein abgebrochener Auftrag läuft, lehnt pdf.js das ab: wiederholen.
+    if (tasks.length === 0) return;
+    Promise.allSettled(tasks.map((task) => task.promise)).then(() => {
+      if (!view.page) page.cleanup();
+    });
   }
 
   // Zeichnet in ein neues Canvas und tauscht es erst fertig ein (kein Flackern).
@@ -147,6 +159,7 @@ export function createViewer(container, store, getPdfFor) {
     try {
       const page = await getPdfFor(pageInState.docId).pdf.getPage(pageInState.srcIndex + 1);
       if (layer.job !== job) return false;
+      view.page = page;
       canvas.className = name;
       canvas.width = w;
       canvas.height = h;
@@ -215,7 +228,11 @@ export function createViewer(container, store, getPdfFor) {
     const covered = done.source === source
       && done.area[0] <= area[0] + 1 && done.area[1] <= area[1] + 1
       && done.area[2] >= area[2] - 1 && done.area[3] >= area[3] - 1;
-    if (covered) return;
+    if (covered) {
+      // Ein noch laufender Auftrag für einen anderen Ausschnitt ist überholt.
+      cancel(done);
+      return;
+    }
     // Ein Ausschnitt eines anderen Zooms oder Inhalts darf nicht stehen bleiben.
     if (done.source && done.source !== source) dropDetail(view);
     // In Prozent, damit er beim Zoomen bis zum Neuzeichnen mitwächst.
