@@ -6,6 +6,9 @@ const ORIENTATION_TAG = 0x0112;
 const viewOf = (bytes) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 const textAt = (bytes, at, length) => String.fromCharCode(...bytes.subarray(at, at + length));
 
+const isJpeg = (bytes) => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+const isPng = (bytes) => textAt(bytes, 0, 8) === '\x89PNG\r\n\x1a\n';
+
 // Die Segmente eines JPEG bis und mit Beginn der Bilddaten (0xDA).
 function* jpegSegments(bytes) {
   const view = viewOf(bytes);
@@ -42,6 +45,8 @@ function findOrientation(bytes, { marker, start }) {
   return null;
 }
 
+const UNKNOWN = [0, 0];
+
 function readJpeg(bytes) {
   const view = viewOf(bytes);
   let size = null;
@@ -60,12 +65,14 @@ function readJpeg(bytes) {
     if (marker === 0xda) data = end;
   }
   // Das Ende erst nach den Kopfdaten suchen: auch die Vorschau im EXIF hat eines.
+  // Steht im Kopf Unverständliches (data < 0), entscheidet der Browser.
   let complete = false;
-  for (let at = data; at > 0 && !complete; at += 1) {
+  for (let at = Math.max(data, 2); !complete; at += 1) {
     at = bytes.indexOf(0xff, at);
     if (at < 0) break;
     complete = bytes[at + 1] === 0xd9;
   }
+  if (data < 0) size ??= UNKNOWN;
   return {
     mime: 'image/jpeg', size, orientation: orientation >= 1 && orientation <= 8 ? orientation : 1, complete,
   };
@@ -83,29 +90,97 @@ function readPng(bytes) {
 
 // { mime, width, height, orientation, complete } oder null, wenn die Bytes weder
 // JPEG noch PNG sind. width, height: wie gespeichert, also vor dem Drehen.
-// complete false: Die Datei ist abgeschnitten oder hat keine Masse.
+// complete false: Die Datei ist abgeschnitten oder hat keine Masse. Masse 0 mit
+// complete true: JPEG mit unverständlichem Kopf.
 export function readImageHeader(bytes) {
   let header = null;
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) header = readJpeg(bytes);
-  else if (textAt(bytes, 0, 8) === '\x89PNG\r\n\x1a\n') header = readPng(bytes);
+  if (isJpeg(bytes)) header = readJpeg(bytes);
+  else if (isPng(bytes)) header = readPng(bytes);
   if (!header) return null;
   const { size, ...rest } = header;
   const [width, height] = size ?? [0, 0];
-  return { ...rest, width, height, complete: rest.complete && width > 0 && height > 0 };
+  return { ...rest, width, height, complete: rest.complete && (size === UNKNOWN || (width > 0 && height > 0)) };
 }
 
-// Dasselbe JPEG mit Ausrichtung 1. Ins PDF kommt es so: Gedreht wird dort beim
-// Zeichnen, und kein Programm soll es ein zweites Mal tun.
-export function withoutOrientation(bytes) {
-  for (const segment of jpegSegments(bytes)) {
-    const found = findOrientation(bytes, segment);
-    if (!found) continue;
-    const copy = bytes.slice();
-    viewOf(copy).setUint16(found.at, 1, found.littleEndian);
-    return copy;
+// --- Metadaten ---
+
+const join = (parts) => {
+  const result = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    result.set(part, at);
+    at += part.length;
   }
-  return bytes;
+  return result;
+};
+
+// Behalten wird nur, was zum Anzeigen nötig ist: von den APP-Segmenten JFIF
+// (APP0), das Farbprofil (APP2) und Adobe (APP14), dazu alles ausser COM.
+function keepsSegment(bytes, marker, start) {
+  if (marker === 0xe2) return textAt(bytes, start, 11) === 'ICC_PROFILE';
+  if (marker >= 0xe0 && marker <= 0xef) return marker === 0xe0 || marker === 0xee;
+  return marker !== 0xfe;
 }
+
+// Ende der Bilddaten ab at: der nächste Marker, der nicht zu ihnen gehört.
+function endOfScan(bytes, from) {
+  for (let at = bytes.indexOf(0xff, from); at >= 0; at = bytes.indexOf(0xff, at + 1)) {
+    const next = bytes[at + 1];
+    if (next !== 0 && next !== 0xff && !(next >= 0xd0 && next <= 0xd7)) return at;
+  }
+  return bytes.length;
+}
+
+// Auch nach den ersten Bilddaten folgen Segmente (progressive JPEG). Nach dem
+// Ende hängen iPhones weitere Bilder mit eigenem EXIF an: die fallen weg.
+function stripJpeg(bytes) {
+  const view = viewOf(bytes);
+  const parts = [bytes.subarray(0, 2)];
+  let at = 2;
+  while (at + 2 <= bytes.length) {
+    if (bytes[at] !== 0xff) return null;
+    const marker = bytes[at + 1];
+    if (marker === 0xff) { // Füllbyte
+      at += 1;
+      continue;
+    }
+    if (marker === 0xd9) return join([...parts, bytes.subarray(at, at + 2)]);
+    if (at + 4 > bytes.length || marker < 0xc0 || (marker >= 0xd0 && marker <= 0xd8)) return null;
+    const length = view.getUint16(at + 2);
+    let end = at + 2 + length;
+    if (length < 2 || end > bytes.length) return null;
+    if (marker === 0xda) end = endOfScan(bytes, end);
+    if (keepsSegment(bytes, marker, at + 4)) parts.push(bytes.subarray(at, end));
+    at = end;
+  }
+  return null;
+}
+
+const PNG_METADATA = ['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME'];
+
+function stripPng(bytes) {
+  const view = viewOf(bytes);
+  const parts = [bytes.subarray(0, 8)];
+  for (let at = 8; at + 12 <= bytes.length;) {
+    const end = at + 12 + view.getUint32(at);
+    if (end > bytes.length) return null;
+    const type = textAt(bytes, at + 4, 4);
+    if (!PNG_METADATA.includes(type)) parts.push(bytes.subarray(at, end));
+    if (type === 'IEND') return join(parts);
+    at = end;
+  }
+  return null;
+}
+
+// Dasselbe JPEG oder PNG ohne Metadaten wie Aufnahmeort, Zeit und Kamera; die
+// Pixel bleiben unangetastet. Die Ausrichtung geht mit verloren: vorher lesen.
+// null, wenn sich die Datei nicht bis zum Ende sicher zerlegen lässt.
+export function withoutMetadata(bytes) {
+  if (isJpeg(bytes)) return stripJpeg(bytes);
+  return isPng(bytes) ? stripPng(bytes) : null;
+}
+
+// --- Ausrichtung ---
 
 // Wohin ein Punkt des gespeicherten Bilds aufrecht gesehen gehört. Beide als
 // Anteile von Breite und Höhe, v nach unten.

@@ -483,6 +483,53 @@ export function withExif(jpeg, orientation, { littleEndian = false } = {}) {
   return new Uint8Array([...jpeg.subarray(0, 2), ...segment, ...jpeg.subarray(2)]);
 }
 
+const concat = (...parts) => new Uint8Array(parts.flatMap((part) => [...part]));
+const ascii = (text) => Uint8Array.from(text, (char) => char.charCodeAt(0));
+
+// Ein JPEG-Segment (Marker 0xffe1 usw.) mit diesem Inhalt.
+export const jpegSegment = (marker, body) => (
+  concat([0xff, marker, (body.length + 2) >> 8, (body.length + 2) & 0xff], body));
+
+// Fügt Bytes gleich nach dem Anfang eines JPEG ein.
+export const afterStart = (jpeg, ...parts) => concat(jpeg.subarray(0, 2), ...parts, jpeg.subarray(2));
+
+// Breite 47° 22' 33.44" als drei Brüche, wie sie im GPS-Teil des EXIF stehen.
+export const GPS_BYTES = Uint8Array.from([0, 0, 0, 47, 0, 0, 0, 1, 0, 0, 0, 22, 0, 0, 0, 1, 0, 0, 13, 16, 0, 0, 0, 100]);
+
+// EXIF-Segment mit Ausrichtung und Aufnahmeort.
+export function gpsSegment(orientation) {
+  const u16 = (value) => [value >> 8, value & 0xff];
+  const u32 = (value) => [0, 0, ...u16(value)];
+  const entry = (tag, type, count, value) => [...u16(tag), ...u16(type), ...u32(count), ...value];
+  return jpegSegment(0xe1, concat(
+    ascii('Exif\0\0MM'), u16(42), u32(8),
+    u16(2), entry(0x0112, 3, 1, [...u16(orientation), 0, 0]), entry(0x8825, 4, 1, u32(38)), u32(0),
+    u16(2), entry(1, 2, 2, ascii('N\0\0\0')), entry(2, 5, 3, u32(68)), u32(0),
+    GPS_BYTES,
+  ));
+}
+
+// Fügt einem PNG nach dem Kopf einen Chunk ein (Prüfsumme gerechnet).
+export function withPngChunk(png, type, text) {
+  const body = concat(ascii(type), ascii(text));
+  let crc = 0xffffffff;
+  for (const byte of body) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+  }
+  const u32 = (value) => [value >>> 24, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
+  return concat(png.subarray(0, 33), u32(text.length), body, u32((crc ^ 0xffffffff) >>> 0), png.subarray(33));
+}
+
+// Kommen die gesuchten Bytes (oder der Text) in bytes vor?
+export function includesBytes(bytes, wanted) {
+  const needle = typeof wanted === 'string' ? ascii(wanted) : wanted;
+  for (let at = bytes.indexOf(needle[0]); at >= 0; at = bytes.indexOf(needle[0], at + 1)) {
+    if (needle.every((value, i) => bytes[at + i] === value)) return true;
+  }
+  return false;
+}
+
 // Für die Entwicklungsseite tests/view.html.
 export const FIXTURES = {
   form: makeFormPdf, scan: makeScanPdf, plan: makePlanPdf, rotated: makeRotatedPdf, text: makeTextPdf,

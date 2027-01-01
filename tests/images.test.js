@@ -3,8 +3,10 @@ import { test, assert, assertEqual, assertThrows } from './runner.js';
 import {
   QUALITY, fitSize, estimateBytes, prepareImage, prepareImages, previewImage, inspectImage,
 } from '../js/images.js';
-import { readImageHeader, turnPoint, withoutOrientation } from '../js/exif.js';
-import { makePhoto, withExif } from './fixtures.js';
+import { readImageHeader, turnPoint, withoutMetadata } from '../js/exif.js';
+import {
+  makePhoto, withExif, jpegSegment, afterStart, gpsSegment, withPngChunk, includesBytes, GPS_BYTES,
+} from './fixtures.js';
 
 const fileOf = (bytes, name = 'foto.jpg', type = 'image/jpeg') => new File([bytes], name, { type });
 const textFile = () => new File(['kein Bild'], 'notiz.txt', { type: 'text/plain' });
@@ -94,11 +96,73 @@ test('Original mit EXIF-Drehung: Bytes unverändert, aufrechte Masse, Ausrichtun
     const image = await prepareImage(fileOf(bytes), 'original');
     assertEqual([image.width, image.height, image.orientation], [600, 800, 6]);
     assert(sameBytes(image.bytes, bytes), 'Bytes verändert');
-    const plain = withoutOrientation(bytes);
-    assertEqual([readImageHeader(plain).orientation, readImageHeader(bytes).orientation], [1, 6]);
-    assertEqual(plain.length, bytes.length);
+    assertEqual([readImageHeader(withoutMetadata(bytes)).orientation, readImageHeader(bytes).orientation], [1, 6]);
     const preview = await previewImage(image, 400);
     assertEqual([preview.width, preview.height, await cornersOf(preview)], [300, 400, ['blau', 'rot', 'gelb', 'grün']]);
+  }
+});
+
+const text = (value) => new TextEncoder().encode(value);
+
+test('withoutMetadata: JPEG verliert EXIF, XMP, IPTC, Kommentar und Angehängtes, sonst nichts', async () => {
+  const raw = await makePhoto(400, 300);
+  const icc = jpegSegment(0xe2, text('ICC_PROFILE\0\x01\x01profil'));
+  const adobe = jpegSegment(0xee, text('Adobe\0\x64\0\0\0\0\x01'));
+  const bytes = afterStart(raw, gpsSegment(6), jpegSegment(0xe1, text('http://ns.adobe.com/xap/1.0/\0<x/>')), icc,
+    jpegSegment(0xe2, text('MPF\0verweis')), jpegSegment(0xed, text('Photoshop 3.0\0')), jpegSegment(0xfe, text('Kommentar')), adobe);
+  // iPhones hängen weitere Bilder mit eigenem EXIF hinten an.
+  const whole = new Uint8Array([...bytes, ...afterStart(raw, gpsSegment(1))]);
+  const clean = withoutMetadata(whole);
+  const expected = afterStart(raw, icc, adobe);
+  assert(sameBytes(clean, expected), `${clean.length} statt ${expected.length} Bytes`);
+  assertEqual([includesBytes(whole, GPS_BYTES), includesBytes(clean, GPS_BYTES)], [true, false]);
+});
+
+test('withoutMetadata: auch zwischen den Durchgängen eines JPEG', async () => {
+  const raw = await makePhoto(64, 64);
+  const end = raw.length - 2;
+  const scans = new Uint8Array([...raw.subarray(0, end), ...gpsSegment(1), ...raw.subarray(end)]);
+  assert(sameBytes(withoutMetadata(scans), raw), 'Segment nach den Bilddaten übersehen');
+});
+
+test('withoutMetadata: PNG verliert Texte, EXIF und Zeit, sonst nichts', async () => {
+  const raw = await makePhoto(200, 100, { type: 'image/png' });
+  const kept = withPngChunk(raw, 'pHYs', '\0\0\x0b\x13\0\0\x0b\x13\x01');
+  let bytes = kept;
+  for (const type of ['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME']) bytes = withPngChunk(bytes, type, 'Ort: Mast 3');
+  const clean = withoutMetadata(bytes);
+  assert(sameBytes(clean, kept), `${clean.length} statt ${kept.length} Bytes`);
+  assertEqual(readImageHeader(clean).complete, true);
+});
+
+test('withoutMetadata: null, wenn sich die Datei nicht sicher zerlegen lässt', async () => {
+  const raw = await makePhoto(64, 64);
+  assertEqual(withoutMetadata(afterStart(raw, gpsSegment(1), [0, 1, 2])), null);
+  assertEqual(withoutMetadata(raw.slice(0, raw.length - 2)), null);
+  assertEqual(withoutMetadata(text('hallo')), null);
+});
+
+test('Nicht zerlegbares JPEG: „Original“ kodiert in voller Grösse neu, aufrecht und ohne Ort', async () => {
+  const raw = await makePhoto(800, 600);
+  const garbled = {
+    vorne: afterStart(raw, jpegSegment(0xfe, text('x')), [0, 1, 2], gpsSegment(6)),
+    hinten: afterStart(raw, gpsSegment(6), [0, 1, 2]),
+  };
+  for (const [where, bytes] of Object.entries(garbled)) {
+    const image = await prepareImage(fileOf(bytes), 'original');
+    assertEqual([image.width, image.height, image.orientation], [600, 800, undefined], where);
+    assertEqual(await cornersOf(image), ['blau', 'rot', 'gelb', 'grün'], where);
+    assertEqual([includesBytes(image.bytes, 'Exif'), includesBytes(image.bytes, GPS_BYTES)], [false, false], where);
+    assert(withoutMetadata(image.bytes), 'neu kodiert, aber nicht zerlegbar');
+  }
+});
+
+test('Klein und Mittel enthalten keine Metadaten', async () => {
+  const bytes = afterStart(await makePhoto(1600, 1200), gpsSegment(6), jpegSegment(0xfe, text('Kommentar')));
+  for (const quality of ['klein', 'mittel']) {
+    const image = await prepareImage(fileOf(bytes), quality);
+    assertEqual(['Exif', GPS_BYTES, 'Kommentar'].map((part) => includesBytes(image.bytes, part)), [false, false, false]);
+    assert(sameBytes(withoutMetadata(image.bytes), image.bytes), 'enthält noch Metadaten');
   }
 });
 

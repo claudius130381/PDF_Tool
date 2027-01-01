@@ -5,7 +5,7 @@
 // Ein fertiges Foto: { bytes, mime: 'image/jpeg'|'image/png', width, height,
 // orientation? }. width, height gelten aufrecht gesehen. orientation (2 bis 8)
 // steht nur bei einem unveränderten Original, das die Kamera gedreht abgelegt hat.
-import { readImageHeader } from './exif.js';
+import { readImageHeader, withoutMetadata } from './exif.js';
 
 export const QUALITY = {
   klein: { maxSide: 1000, jpeg: 0.6 },
@@ -130,12 +130,14 @@ async function encode(source, maxSide, jpeg, mime = 'image/jpeg') {
 
 // --- Fotos ---
 
-// quality: Name aus QUALITY. „original“ lässt JPEG und PNG unverändert.
+// quality: Name aus QUALITY. „original“ lässt JPEG und PNG unverändert; die
+// Metadaten fallen erst beim Einbetten weg (export/images.js). Geht das bei einer
+// Datei nicht, wird auch sie neu kodiert, in voller Grösse.
 // Wirft mit code 'NOT_IMAGE'.
 export async function prepareImage(file, quality) {
   const { bytes, header, source } = await open(file);
   try {
-    if (quality === 'original' && header) {
+    if (quality === 'original' && header && withoutMetadata(bytes)) {
       const { mime, orientation } = header;
       const { width, height } = source;
       return { bytes, mime, width, height, ...(orientation !== 1 && { orientation }) };

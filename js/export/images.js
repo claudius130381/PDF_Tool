@@ -2,12 +2,16 @@
 import {
   PDFArray, PDFDict, PDFName, PDFRawStream, PDFRef, PDFStream,
 } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
-import { withoutOrientation } from '../exif.js';
+import { withoutMetadata } from '../exif.js';
 
-// image: Foto aus state.images, siehe images.js. Liefert ein PDFImage.
-export function embedImage(doc, { bytes, mime, orientation = 1 }) {
-  if (mime === 'image/png') return doc.embedPng(bytes);
-  return doc.embedJpg(orientation === 1 ? bytes : withoutOrientation(bytes));
+// image: Foto aus state.images, siehe images.js. Liefert ein PDFImage. Ins PDF
+// kommt es immer ohne Metadaten, also auch ohne Aufnahmeort. Damit fällt die
+// Ausrichtung im EXIF weg: gedreht wird beim Zeichnen, und kein Programm tut es
+// ein zweites Mal. Was prepareImage liefert, lässt sich immer zerlegen.
+export async function embedImage(doc, { bytes, mime }) {
+  const clean = withoutMetadata(bytes);
+  if (!clean) throw new Error('Metadaten des Fotos lassen sich nicht entfernen');
+  return mime === 'image/png' ? doc.embedPng(clean) : doc.embedJpg(clean);
 }
 
 const sameBytes = (a, b) => a === b || (a.length === b.length && a.every((value, i) => value === b[i]));
