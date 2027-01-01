@@ -11,5 +11,8 @@ export const MSG = {
   TAP_AGAIN: 'Bitte nochmals auf „Speichern“ tippen.',
   DOWNLOADED: 'Als Download gespeichert: ', // gefolgt vom Dateinamen
   SIGNATURE_LATER: 'Unterschrift folgt.',
+  FIELD_NOT_SAVED: 'Dieses Feld konnte nicht gespeichert werden: ', // gefolgt vom Namen in „“
+  FORM_NOT_SAVED: 'Die Formularfelder konnten nicht gespeichert werden. Alles andere ist gespeichert.',
+  NOT_FLATTENED: 'Einige Formularfelder liessen sich nicht endgültig einbetten und bleiben änderbar.',
   DISCARD: 'Die ungespeicherten Änderungen gehen verloren. Trotzdem ein anderes PDF öffnen?',
 };

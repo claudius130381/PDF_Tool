@@ -6,7 +6,11 @@ import { openPdf } from '../js/viewer.js';
 import { createState } from '../js/model.js';
 import { MSG } from '../js/messages.js';
 import { PDFDocument, PDFName, PDFString } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
-import { makeFormPdf, makeFormEdgePdf, makeBareFormPdf, makeTextPdf, makeRotatedFormPdf } from './fixtures.js';
+import {
+  makeFormPdf, makeFormEdgePdf, makeBareFormPdf, makeTextPdf, makeRotatedFormPdf,
+  makeYesNoPdf, makeDanglingFieldPdf, makeOrphanWidgetPdf, makeNoRectPdf, makeUnreadableFormPdf,
+  makeNoFieldListPdf,
+} from './fixtures.js';
 import { annotsOf, textItemsOf, renderPage } from './pdf-reader.js';
 import { fieldValue, formNames } from './pdf-fields.js';
 
@@ -161,4 +165,96 @@ test('Feste Schriftgrösse aus dem Formular gilt, auch vom Formular geerbt', asy
     const box = (await renderPage(bytes, 0, { scale: 4 })).box([182, 732, 300, 748]);
     assert(box && box.height > 4 && box.height < 6, `${inherited}: ${JSON.stringify(box)}`);
   }
+});
+
+// /V des Felds und /AS seiner Widgets.
+async function states(bytes, name) {
+  const { acroField } = (await PDFDocument.load(bytes.slice())).getForm().getField(name);
+  return [acroField.getValue().decodeText(), ...acroField.getWidgets().map((w) => w.getAppearanceState().decodeText())];
+}
+
+test('Ja/Nein-Kästchen: gespeichert wird die gewählte Antwort', async () => {
+  const src = await makeYesNoPdf();
+  const fields = await fieldsOf(src);
+  assertEqual(fields.map((field) => [field.exportValue, field.value]), [['Ja', ''], ['Nein', ''], ['weiblich', ''], ['männlich', '']]);
+  const no = await run(src, { Antwort: 'Nein', Anrede: 'männlich' }, {}, 1);
+  assertEqual([await states(no.bytes, 'Antwort'), no.warnings], [['Nein', 'Off', 'Nein'], []]);
+  assertEqual(await states(no.bytes, 'Anrede'), ['männlich', 'Off', 'männlich']);
+  assertEqual((await fieldsOf(no.bytes)).map((field) => field.value), ['Nein', 'Nein', 'männlich', 'männlich']);
+  const yes = await run(no.bytes, { Antwort: 'Ja' }, {}, 1);
+  assertEqual(await states(yes.bytes, 'Antwort'), ['Ja', 'Ja', 'Off']);
+  const none = await run(no.bytes, { Antwort: '' }, {}, 1);
+  assertEqual(await states(none.bytes, 'Antwort'), ['Off', 'Off', 'Off']);
+  const flat = await run(src, { Antwort: 'Nein' }, { flatten: true }, 1);
+  assertEqual([await formNames(flat.bytes), flat.warnings], [[], []]);
+  const view = await renderPage(flat.bytes, 0);
+  assertEqual([view.ink([183, 733, 195, 745]) > 0, view.ink([263, 733, 275, 745]) > 0], [false, true]);
+});
+
+const note = { id: 'el-1', pageId: 'p1', type: 'text', x: 100, y: 200, w: 200, text: 'Gruss', size: 12, color: [0, 0, 0] };
+const withNote = (src, formValues, flatten) => (
+  exportPdf({ ...createState(src, 'a.pdf', 2), formValues, elements: [note] }, { flatten }));
+const hasNote = async (bytes, flatten) => (flatten
+  ? (await textItemsOf(bytes, 0)).some((item) => item.str === 'Gruss')
+  : (await annotsOf(bytes, 0)).some((annot) => annot.subtype === 'FreeText'));
+const valueOn = async (bytes, name) => (await annotsOf(bytes, 0)).find((annot) => annot.fieldName === name)?.fieldValue;
+const lost = (name) => `${MSG.FIELD_NOT_SAVED}„${name}“`;
+
+test('Verweise ins Leere in /Fields und /Kids: alles wird gespeichert', async () => {
+  const src = await makeDanglingFieldPdf();
+  const radios = (await fieldsOf(src)).filter((field) => field.name === 'Anrede');
+  assertEqual(radios.map((field) => field.exportValue), ['Herr', 'Frau']);
+  for (const flatten of [false, true]) {
+    const { bytes, warnings } = await withNote(src, { Name: 'Müller', Ort: 'Basel', Anrede: 'Frau' }, flatten);
+    assertEqual([warnings, await hasNote(bytes, flatten)], [[], true], `flatten ${flatten}`);
+    if (flatten) {
+      const strings = (await textItemsOf(bytes, 0)).map((item) => item.str);
+      assert(strings.includes('Müller') && strings.includes('Basel'), JSON.stringify(strings));
+      assertEqual((await annotsOf(bytes, 0)).length, 0);
+    } else {
+      assertEqual([await valueOn(bytes, 'Name'), await valueOn(bytes, 'Ort')], ['Müller', 'Basel']);
+    }
+  }
+});
+
+test('Widget auf keiner Seite: Einbetten gelingt, verlorener Wert wird gemeldet', async () => {
+  const src = await makeOrphanWidgetPdf();
+  const open = await withNote(src, { Name: 'Müller', Ort: 'Basel' }, false);
+  assertEqual([await valueOn(open.bytes, 'Name'), open.warnings], ['Müller', []]);
+  const { bytes, warnings } = await withNote(src, { Name: 'Müller', Ort: 'Basel', Verwaist: 'weg' }, true);
+  const strings = (await textItemsOf(bytes, 0)).map((item) => item.str);
+  assert(['Müller', 'Basel', 'Gruss'].every((text) => strings.includes(text)) && !strings.includes('weg'), JSON.stringify(strings));
+  assertEqual([await formNames(bytes), warnings], [[], [lost('Verwaist')]]);
+});
+
+test('Ein kaputtes Feld hält die anderen nicht auf und wird genannt', async () => {
+  const src = await makeNoRectPdf();
+  const open = await withNote(src, { Name: 'Müller', Datum: 'heute' }, false);
+  assertEqual([await fieldValue(open.bytes, 'Datum'), await hasNote(open.bytes, false)], ['heute', true]);
+  assertEqual(open.warnings, [lost('Name')]);
+  const flat = await withNote(src, { Name: 'Müller', Datum: 'heute' }, true);
+  assertEqual(await hasNote(flat.bytes, true), true);
+  assertEqual(flat.warnings, [lost('Name'), MSG.NOT_FLATTENED]);
+  assert((await textItemsOf(flat.bytes, 0)).length > 0, 'Seite leer');
+});
+
+test('Unlesbares Formular: der Rest wird gespeichert, mit Meldung', async () => {
+  const src = await makeUnreadableFormPdf();
+  for (const flatten of [false, true]) {
+    const { bytes, warnings } = await withNote(src, { Name: 'Müller' }, flatten);
+    assertEqual([warnings, await hasNote(bytes, flatten)], [[MSG.FORM_NOT_SAVED], true]);
+  }
+});
+
+test('Ohne Feldliste: der ausgefüllte Name wird genannt, der Rest gespeichert', async () => {
+  const src = await makeNoFieldListPdf();
+  for (const flatten of [false, true]) {
+    const { bytes, warnings } = await withNote(src, { Name: 'Müller' }, flatten);
+    assertEqual([warnings, await hasNote(bytes, flatten)], [[lost('Name')], true]);
+  }
+});
+
+test('Wert, den das Feld nicht annimmt, wird gemeldet', async () => {
+  const { warnings } = await run(await makeFormPdf(), { Land: 'FR', Anrede: 'Divers', Einverstanden: 'ja' });
+  assertEqual(warnings, [lost('Land'), lost('Anrede'), lost('Einverstanden')]);
 });

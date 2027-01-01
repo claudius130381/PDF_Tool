@@ -3,9 +3,10 @@ import { test, assert, assertEqual, assertClose } from './runner.js';
 import { makeTransform } from '../js/coords.js';
 import { todayString } from '../js/tools/text.js';
 import { MSG } from '../js/messages.js';
-import { makeFormPdf, makeFormEdgePdf, makeRotatedFormPdf } from './fixtures.js';
+import { makeFormPdf, makeFormEdgePdf, makeRotatedFormPdf, makeYesNoPdf } from './fixtures.js';
 import { openInApp, pointer, until } from './app-driver.js';
 import { fieldValue } from './pdf-fields.js';
+import { PDFDocument } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 
 const RECTS = {
   name: [180, 730, 421, 751], // samt dem Rand, den pdf-lib dazurechnet
@@ -353,5 +354,46 @@ test('Mehrzeiliges Feld zeigt nach dem Verlassen wieder den Anfang', async () =>
     assert(el.scrollTop > 0, 'nichts zu scrollen');
     el.blur();
     assertEqual(el.scrollTop, 0);
+  });
+});
+
+test('Ja/Nein-Kästchen: nur die gewählte Antwort ist angekreuzt und gespeichert', async () => {
+  await inApp(await makeYesNoPdf(), async (a) => {
+    const [yes, no] = a.fields('Antwort');
+    const checked = () => [yes.checked, no.checked];
+    no.click();
+    assertEqual(checked(), [false, true]);
+    yes.click();
+    assertEqual(checked(), [true, false]);
+    yes.click();
+    assertEqual(checked(), [false, false]);
+    a.undo();
+    a.undo();
+    assertEqual(checked(), [false, true]);
+    const { acroField } = (await PDFDocument.load(await a.save())).getForm().getField('Antwort');
+    assertEqual(
+      [acroField.getValue().decodeText(), ...acroField.getWidgets().map((w) => w.getAppearanceState().decodeText())],
+      ['Nein', 'Off', 'Nein'],
+    );
+  });
+});
+
+test('Beschriftung: der Hinweistext des Felds, sonst der Name', async () => {
+  await inApp(await makeYesNoPdf(), async (a) => {
+    assertEqual(a.fields('Antwort').map((el) => el.getAttribute('aria-label')),
+      ['Sind Sie einverstanden?: Ja', 'Sind Sie einverstanden?: Nein']);
+    assertEqual(a.field('Anrede').getAttribute('aria-label'), 'Anrede: weiblich');
+  });
+  await inApp(await makeFormPdf(), async (a) => {
+    assertEqual(a.field('Name').getAttribute('aria-label'), 'Name');
+  });
+});
+
+test('„Heute“ fehlt, wenn das Datum nicht ins Feld passt', async () => {
+  await inApp(await makeFormEdgePdf(), async (a) => {
+    a.field('PLZ').focus();
+    assertEqual(a.$('.form-today'), null);
+    a.field('Vorname').focus();
+    assert(a.$('.form-today'), '„Heute“ fehlt');
   });
 });

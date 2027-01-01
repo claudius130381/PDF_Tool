@@ -1,34 +1,56 @@
 // Formularfelder des PDFs: mit pdf.js erkennen und als HTML-Eingaben über die
 // Widgets legen. Die Werte stehen in state.formValues, je Feldname; was dort
 // fehlt, kommt aus der Datei. Nur das Hauptdokument „d1“ hat Eingaben.
-import { PDFDocument, PDFRadioGroup } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
+import { PDFDocument, PDFName, PDFRadioGroup } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
+import { repairForm, isExclusive } from './export/forms.js';
 import { todayString } from './tools/text.js';
 
 const TOUCH = 44; // kleinste Tippfläche in CSS-Pixeln
 const MIN_FONT_PX = 16; // darunter zoomt Safari beim Antippen in die Seite
 const DEFAULT_SIZE = 12; // pt, wenn das Feld „automatisch“ vorgibt
 const MARGIN = 4; // px zum Seitenrand
+const DATE_LENGTH = 10; // TT.MM.JJJJ
 const FOCUS_WIDTH = 160; // px, so breit wird ein schmales Feld im Fokus höchstens
 const KINDS = { Tx: 'text', Ch: 'choice', Sig: 'signature' };
 
 // --- Lesen ---
 
-// pdf.js kennt bei Optionsfeldern nur den Namen des Zustands im Widget, pdf-lib
-// wählt aber nach dem Namen der Option (/Opt). Je Feld: Zustand -> Option.
-async function radioOptions(bytes) {
-  const names = new Map();
+// Was pdf.js nicht richtig liefert, liest pdf-lib:
+// radios: pdf.js kennt nur den Zustand im Widget, pdf-lib wählt aber nach dem
+//   Namen der Option (/Opt). Je Feld: Zustand -> Option.
+// exclusive: Ankreuzfelder mit verschieden heissenden Widgets (Ja/Nein).
+//   Je Feld: Widget-Id wie bei pdf.js -> Name seines Zustands.
+// tooltips: /TU steht oft nur beim Elternfeld, pdf.js liest nur das Widget.
+async function readStates(bytes) {
+  const radios = new Map();
+  const exclusive = new Map();
+  const tooltips = new Map();
   try {
     const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+    repairForm(doc);
     for (const field of doc.getForm().getFields()) {
-      if (!(field instanceof PDFRadioGroup)) continue;
-      const exported = field.acroField.getExportValues();
-      names.set(field.getName(), new Map(field.acroField.getOnValues().map((on, i) => (
-        [on.decodeText(), exported?.[i]?.decodeText() ?? on.decodeText()]))));
+      for (let dict = field.acroField.dict; dict; dict = dict.lookup(PDFName.of('Parent'))) {
+        const text = dict.lookup(PDFName.of('TU'))?.decodeText?.();
+        if (!text) continue;
+        tooltips.set(field.getName(), text);
+        break;
+      }
+      if (field instanceof PDFRadioGroup) {
+        const exported = field.acroField.getExportValues();
+        radios.set(field.getName(), new Map(field.acroField.getOnValues().map((on, i) => (
+          [on.decodeText(), exported?.[i]?.decodeText() ?? on.decodeText()]))));
+      } else if (isExclusive(field)) {
+        exclusive.set(field.getName(), new Map(field.acroField.getWidgets().map((widget) => {
+          const ref = doc.context.getObjectRef(widget.dict);
+          const id = ref && `${ref.objectNumber}R${ref.generationNumber || ''}`;
+          return [id, widget.getOnValue()?.decodeText()];
+        })));
+      }
     }
   } catch (error) {
-    console.warn(error); // dann gelten die Namen der Zustände
+    console.warn(error); // dann gelten die Angaben von pdf.js
   }
-  return names;
+  return { radios, exclusive, tooltips };
 }
 
 const first = (value) => (Array.isArray(value) ? value[0] : value) ?? '';
@@ -47,6 +69,7 @@ function describe(data, pageIndex) {
     painted: Boolean(data.hasOwnCanvas),
     rotation: data.rotation ?? 0,
     fontSize: data.defaultAppearanceData?.fontSize ?? 0,
+    tooltip: data.alternativeText ?? '', // /TU
   };
   if (kind === 'text') {
     field.value = String(first(data.fieldValue)).replace(/\r\n?/g, '\n');
@@ -63,8 +86,9 @@ function describe(data, pageIndex) {
 }
 
 // Ein Eintrag je Widget: { name, kind, pageIndex, rect, value, readOnly,
-// multiline, options?, exportValue? } sowie painted, rotation, fontSize und je
-// nach Art maxLength oder labels. pdf ist das Dokument aus pdf.js.
+// multiline, options?, exportValue? } sowie painted, rotation, fontSize, tooltip
+// und je nach Art maxLength, labels oder exclusive (Ankreuzfeld, dessen value
+// der exportValue des angekreuzten Widgets oder '' ist). pdf ist das Dokument aus pdf.js.
 export async function readFields(pdf) {
   const known = await pdf.getFieldObjects(); // null ohne Formular
   if (!known) return [];
@@ -77,12 +101,22 @@ export async function readFields(pdf) {
       .filter(({ field }) => field.kind);
   }));
   const widgets = pages.flat();
-  const radios = widgets.some(({ field }) => field.kind === 'radio') ? await radioOptions(await pdf.getData()) : null;
+  const states = widgets.length > 0 ? await readStates(await pdf.getData()) : null;
+  const checked = new Map(); // Ja/Nein-Feld -> angekreuzter Zustand
+  for (const { data, field } of widgets) {
+    field.tooltip ||= states.tooltips.get(field.name) ?? '';
+    const ids = field.kind === 'checkbox' && states.exclusive.get(field.name);
+    if (!ids) continue;
+    field.exclusive = true;
+    field.exportValue = ids.get(data.id) ?? data.exportValue;
+    if (field.value) checked.set(field.name, field.exportValue);
+  }
   return widgets.map(({ data, field }) => {
+    if (field.exclusive) field.value = checked.get(field.name) ?? '';
     // Ein Widget ohne Eintrag im Formular liesse sich nicht speichern.
     if (!Object.hasOwn(known, field.name)) field.readOnly = true;
     if (field.kind === 'radio') {
-      const option = (state) => radios.get(field.name)?.get(state) ?? state;
+      const option = (state) => states.radios.get(field.name)?.get(state) ?? state;
       field.exportValue = option(data.buttonValue);
       field.value = data.fieldValue && data.fieldValue !== 'Off' ? option(data.fieldValue) : '';
     }
@@ -94,6 +128,10 @@ export async function readFields(pdf) {
 
 let sessions = 0; // je Fokus ein eigener Rückgängig-Schritt
 
+// Eines von mehreren: Optionsfeld oder Ja/Nein-Ankreuzfeld.
+const isPick = (field) => field.kind === 'radio' || Boolean(field.exclusive);
+const isPicked = (field, value) => value !== '' && value === field.exportValue;
+const title = (field) => field.tooltip || field.name;
 const isButton = (field) => field.kind === 'checkbox' || field.kind === 'radio';
 const isTyped = (field) => field.kind === 'text' || field.kind === 'choice';
 const px = (value) => `${value}px`;
@@ -196,8 +234,8 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
   function readOnly(field) {
     const el = create('div', `form-static form-${field.kind}`, field);
     if (!field.painted) {
-      if (field.kind === 'checkbox') el.textContent = field.value ? '✓' : '';
-      else if (field.kind === 'radio') el.textContent = field.value === field.exportValue ? '●' : '';
+      if (isPick(field)) el.textContent = isPicked(field, field.value) ? (field.kind === 'radio' ? '●' : '✓') : '';
+      else if (field.kind === 'checkbox') el.textContent = field.value ? '✓' : '';
       else if (field.kind === 'choice') el.textContent = label(field);
       else el.textContent = String(field.value);
     }
@@ -207,7 +245,7 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
   function signature(field) {
     const el = create('button', 'form-signature', field);
     el.type = 'button';
-    el.setAttribute('aria-label', `Unterschriftsfeld ${field.name}`);
+    el.setAttribute('aria-label', `Unterschriftsfeld ${title(field)}`);
     el.addEventListener('click', () => onSignatureField?.(field));
     return { field, el };
   }
@@ -216,9 +254,10 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
     const hit = create('label', 'form-hit', null);
     const el = create('input', `form-${field.kind}`, field, hit);
     el.type = field.kind;
-    el.setAttribute('aria-label', field.kind === 'radio' ? `${field.name}: ${field.exportValue}` : field.name);
+    el.setAttribute('aria-label', isPick(field) ? `${title(field)}: ${field.exportValue}` : title(field));
     el.addEventListener('change', () => {
-      dispatch(field, field.kind === 'radio' ? field.exportValue : el.checked);
+      if (!isPick(field)) dispatch(field, el.checked);
+      else dispatch(field, el.checked ? field.exportValue : '');
     });
     return { field, el, hit };
   }
@@ -266,7 +305,7 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
   function typed(field) {
     const tag = field.kind === 'choice' ? 'select' : field.multiline ? 'textarea' : 'input';
     const el = create(tag, `form-${field.kind}`, field);
-    el.setAttribute('aria-label', field.name);
+    el.setAttribute('aria-label', title(field));
     const entry = { field, el };
     if (tag === 'select') {
       const options = [['', ''], ...field.options.map((value, i) => [value, field.labels[i]])];
@@ -285,7 +324,8 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
       key = `form:${field.name}:${sessions}`;
       if (active?.entry === entry) return;
       dropToday();
-      if (field.kind === 'text') {
+      // In ein zu kurzes Feld passte das Datum nur abgeschnitten.
+      if (field.kind === 'text' && !(field.maxLength > 0 && field.maxLength < DATE_LENGTH)) {
         active = { entry, button: today(entry) };
         placeToday();
       } else {
@@ -318,8 +358,8 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
     for (const { field, el } of entries) {
       if (field.readOnly || (!isTyped(field) && !isButton(field))) continue;
       const value = valueOf(field);
-      if (field.kind === 'checkbox') el.checked = Boolean(value);
-      else if (field.kind === 'radio') el.checked = value !== '' && value === field.exportValue;
+      if (isPick(field)) el.checked = isPicked(field, value);
+      else if (field.kind === 'checkbox') el.checked = Boolean(value);
       else if (el.value !== String(value)) el.value = String(value); // sonst spränge die Schreibmarke
     }
   }

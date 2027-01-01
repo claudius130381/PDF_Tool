@@ -1,7 +1,7 @@
 // Schreibt state.formValues in die Felder des PDFs; auf Wunsch werden die
 // Felder danach Teil des Seiteninhalts.
 import {
-  PDFName, PDFDict, PDFRef, PDFBool, PDFString, PDFHexString,
+  PDFName, PDFArray, PDFDict, PDFRef, PDFBool, PDFString, PDFHexString,
   PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList,
 } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { MSG } from '../messages.js';
@@ -16,6 +16,42 @@ const FONT_SIZE = /([\d.]+)(\s+Tf)/;
 
 const isChoice = (field) => field instanceof PDFDropdown || field instanceof PDFOptionList;
 const isButton = (field) => field instanceof PDFCheckBox || field instanceof PDFRadioGroup;
+
+// Streicht Einträge in /Fields und /Kids, hinter denen kein Objekt steht: an
+// einem einzigen bräche pdf-lib beim ganzen Formular ab.
+export function repairForm(doc) {
+  const form = doc.catalog.lookup(PDFName.of('AcroForm'));
+  const seen = new Set();
+  const prune = (list) => {
+    if (!(list instanceof PDFArray) || seen.has(list)) return;
+    seen.add(list);
+    for (let i = list.size() - 1; i >= 0; i -= 1) {
+      const entry = list.lookup(i);
+      if (entry instanceof PDFDict) prune(entry.lookup(PDFName.of('Kids')));
+      else list.remove(i);
+    }
+  };
+  if (form instanceof PDFDict) prune(form.lookup(PDFName.of('Fields')));
+}
+
+// Die Zustände „angekreuzt“ der Widgets eines Ankreuzfelds.
+const onValues = (field) => field.acroField.getWidgets().map((widget) => widget.getOnValue());
+
+// Heissen sie verschieden (Ja/Nein), ist das Feld eine Auswahl wie bei den
+// Optionsfeldern: gespeichert wird der Name des gewählten Zustands.
+export const isExclusive = (field) => field instanceof PDFCheckBox
+  && new Set(onValues(field).filter(Boolean).map((on) => on.decodeText())).size > 1;
+
+// pdf-lib kann hier nur den Zustand des ersten Widgets setzen, deshalb direkt.
+function setExclusive(field, value) {
+  const off = PDFName.of('Off');
+  const states = onValues(field);
+  const chosen = value === '' ? off : states.find((on) => on?.decodeText() === value);
+  if (!chosen) return false;
+  field.acroField.dict.set(PDFName.of('V'), chosen);
+  field.acroField.getWidgets().forEach((widget, i) => widget.setAppearanceState(states[i] === chosen ? chosen : off));
+  return true;
+}
 
 function clean(value, warn) {
   const { text, replaced } = toWinAnsi(value);
@@ -89,17 +125,20 @@ function hasAppearance(field) {
     && widget.dict.lookup(AP, PDFDict).has(N));
 }
 
-// Setzt einen Wert; passt er nicht zum Feld, bleibt das Feld, wie es ist.
+// Setzt einen Wert und liefert true; passt er nicht zum Feld, bleibt das Feld,
+// wie es ist, und es liefert false.
 async function setValue(field, value, getFont, warn) {
   if (field instanceof PDFTextField) {
-    if (typeof value !== 'string') return;
+    if (typeof value !== 'string') return false;
     let text = clean(value, warn);
     const max = field.getMaxLength();
     if (max !== undefined) text = text.slice(0, max);
     field.setText(text);
     draw(field, await getFont());
+  } else if (isExclusive(field)) {
+    return typeof value === 'string' && setExclusive(field, value);
   } else if (field instanceof PDFCheckBox) {
-    if (typeof value !== 'boolean') return;
+    if (typeof value !== 'boolean') return false;
     if (value) field.check();
     else field.uncheck();
     // Vorhandene Bilder bleiben: das Feld soll aussehen wie vorher.
@@ -107,7 +146,7 @@ async function setValue(field, value, getFont, warn) {
   } else if (field instanceof PDFRadioGroup) {
     if (value === '') field.clear();
     else if (field.getOptions().includes(value)) field.select(value);
-    else return;
+    else return false;
     if (!hasAppearance(field)) field.updateAppearances();
   } else if (isChoice(field)) {
     const known = field.acroField.getOptions().some((option) => option.value.decodeText() === value);
@@ -117,9 +156,10 @@ async function setValue(field, value, getFont, warn) {
       // aber der Wert: direkt eintragen, /I (gewählte Stellen) ist dann alt.
       field.acroField.dict.set(PDFName.of('V'), PDFHexString.fromText(value));
       field.acroField.dict.delete(PDFName.of('I'));
-    } else return;
+    } else return false;
     drawChoice(field, await getFont(), warn);
-  }
+  } else return false;
+  return true;
 }
 
 // Zeichnet neu, was kein (oder laut Datei ein veraltetes) Erscheinungsbild hat.
@@ -171,24 +211,112 @@ function prepareFlatten(doc, field) {
   }
 }
 
-// getFont() -> Promise der eingebetteten Helvetica.
+// Widgets, die auf keiner Seite liegen, sind nirgends zu sehen; form.flatten()
+// bräche an ihnen ab. Liefert die Namen der Felder, die dabei ganz wegfallen.
+function dropUnplaced(doc, form) {
+  const placed = new Set(doc.getPages().flatMap((page) => {
+    const annots = page.node.Annots();
+    return annots ? annots.asArray().map((_, i) => annots.lookup(i)) : [];
+  }));
+  const removed = [];
+  for (const field of form.getFields()) {
+    try {
+      const widgets = field.acroField.getWidgets();
+      const lost = widgets.filter((widget) => !placed.has(widget.dict));
+      if (lost.length === 0) continue;
+      if (lost.length === widgets.length) {
+        removed.push(field.getName());
+        form.acroForm.removeField(field.acroField);
+        continue;
+      }
+      const kids = field.acroField.Kids();
+      for (let i = kids.size() - 1; i >= 0; i -= 1) {
+        if (lost.some((widget) => widget.dict === kids.lookup(i))) kids.remove(i);
+      }
+    } catch (error) {
+      console.warn(error);
+    }
+  }
+  return removed;
+}
+
+// Die Feldnamen aller Widgets auf den Seiten, also aller, die man ausfüllen kann.
+function shownNames(doc) {
+  const names = new Set();
+  for (const page of doc.getPages()) {
+    const annots = page.node.Annots();
+    for (let i = 0; i < (annots?.size() ?? 0); i += 1) {
+      const parts = [];
+      const seen = new Set();
+      for (let dict = annots.lookup(i); dict instanceof PDFDict && !seen.has(dict);
+        dict = dict.lookup(PDFName.of('Parent'))) {
+        seen.add(dict);
+        const part = dict.lookup(PDFName.of('T'))?.decodeText?.();
+        if (part !== undefined) parts.unshift(part);
+      }
+      if (parts.length > 0) names.add(parts.join('.'));
+    }
+  }
+  return names;
+}
+
+// getFont() -> Promise der eingebetteten Helvetica. Ein Fehler am Formular
+// verhindert nie das Speichern: was verloren ginge, wird gemeldet.
 export async function writeForm(doc, state, { flatten, getFont, warn }) {
   // Ohne Formular nicht anfassen: getForm() legte sonst eines an.
   if (!doc.catalog.lookup(PDFName.of('AcroForm'))) return;
   const values = Object.entries(state.formValues);
   if (!flatten && values.length === 0) return;
-  const form = doc.getForm();
-  const fields = new Map(form.getFields().map((field) => [field.getName(), field]));
+  const lost = (name) => warn(`${MSG.FIELD_NOT_SAVED}„${name}“`);
+  let form;
+  const fields = new Map();
+  try {
+    repairForm(doc);
+    form = doc.getForm();
+    for (const field of form.getFields()) fields.set(field.getName(), field);
+  } catch (error) {
+    console.warn(error);
+    warn(MSG.FORM_NOT_SAVED);
+    return;
+  }
+
+  let shown = null;
   for (const [name, value] of values) {
     const field = fields.get(name);
-    if (field && !field.isReadOnly()) await setValue(field, value, getFont, warn);
+    try {
+      if (!field) {
+        // Namen, die es gar nicht gibt, werden übergangen.
+        shown ??= shownNames(doc);
+        if (shown.has(name)) lost(name);
+      } else if (!field.isReadOnly() && !await setValue(field, value, getFont, warn)) {
+        lost(name);
+      }
+    } catch (error) {
+      console.warn(error);
+      lost(name);
+    }
   }
   if (!flatten) return;
-  const stale = form.acroForm.dict.lookup(PDFName.of('NeedAppearances')) === PDFBool.True;
-  const changed = new Set(values.map(([name]) => name));
-  for (const [name, field] of fields) {
-    await refresh(field, stale && !changed.has(name), getFont, warn);
-    prepareFlatten(doc, field);
+
+  try {
+    for (const name of dropUnplaced(doc, form)) {
+      fields.delete(name);
+      if (Object.hasOwn(state.formValues, name)) lost(name);
+    }
+    const stale = form.acroForm.dict.lookup(PDFName.of('NeedAppearances')) === PDFBool.True;
+    const changed = new Set(values.map(([name]) => name));
+    for (const [name, field] of fields) {
+      try {
+        await refresh(field, stale && !changed.has(name), getFont, warn);
+        prepareFlatten(doc, field);
+      } catch (error) {
+        console.warn(error);
+        lost(name);
+      }
+    }
+    form.flatten({ updateFieldAppearances: false });
+  } catch (error) {
+    console.warn(error);
+    warn(MSG.NOT_FLATTENED);
   }
-  form.flatten({ updateFieldAppearances: false });
 }

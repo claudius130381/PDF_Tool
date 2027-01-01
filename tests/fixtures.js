@@ -1,6 +1,6 @@
 // Erzeugt die Test-PDFs mit pdf-lib. Alle Funktionen liefern Promise<Uint8Array>.
 import {
-  PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts, rgb, degrees,
+  PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRef, PDFString, StandardFonts, rgb, degrees,
 } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 
 const A4 = [595, 842];
@@ -140,6 +140,76 @@ export async function makeRotatedFormPdf() {
   form.createTextField('Roh').addToPage(page, { x: 300, y: 100, width: 240, height: 20 });
   return doc.save();
 }
+
+// Ein Ankreuzfeld, dessen Widgets verschieden heissen (Ja/Nein): angekreuzt ist
+// höchstens eine Antwort. „Anrede“ ebenso, mit Umlaut im Namen des Zustands.
+export async function makeYesNoPdf() {
+  const { doc } = await newDoc();
+  const page = doc.addPage(A4);
+  const { context } = doc;
+  const image = (ops) => context.register(context.flateStream(ops, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 18, 18] }));
+  const group = (name, states, y, extra = {}) => {
+    const parent = context.nextRef();
+    const kids = states.map((state, i) => {
+      const N = context.obj({});
+      N.set(PDFName.of(state), image('3 3 12 12 re f')); // angekreuzt: schwarzes Quadrat
+      N.set(PDFName.of('Off'), image(''));
+      const ref = context.register(context.obj({
+        Type: 'Annot', Subtype: 'Widget', Rect: [180 + i * 80, y, 198 + i * 80, y + 18], F: 4, P: page.ref,
+        Parent: parent, AS: 'Off', AP: { N },
+      }));
+      page.node.addAnnot(ref);
+      return ref;
+    });
+    context.assign(parent, context.obj({ FT: 'Btn', T: PDFString.of(name), Kids: kids, ...extra }));
+    doc.getForm().acroForm.addField(parent);
+  };
+  group('Antwort', ['Ja', 'Nein'], 730, { TU: PDFHexString.fromText('Sind Sie einverstanden?') });
+  group('Anrede', ['weiblich', 'männlich'], 690);
+  return doc.save({ updateFieldAppearances: false });
+}
+
+// makeFormPdf, nachträglich beschädigt; change(doc, acroForm) macht den Schaden.
+async function damaged(change) {
+  const doc = await PDFDocument.load(await makeFormPdf());
+  await change(doc, doc.getForm().acroForm);
+  return doc.save({ updateFieldAppearances: false });
+}
+
+// Einträge in /Fields und /Kids, hinter denen nichts steht.
+export const makeDanglingFieldPdf = () => damaged((doc, acroForm) => {
+  const ort = doc.getForm().getTextField('Ort').acroField;
+  ort.dict.lookup(PDFName.of('Kids')).push(PDFRef.of(9998));
+  acroForm.dict.lookup(PDFName.of('Fields')).push(PDFRef.of(9999));
+});
+
+// Widgets, die auf keiner Seite liegen: eines zusätzlich bei „Ort“, und das
+// ganze Feld „Verwaist“.
+export const makeOrphanWidgetPdf = () => damaged((doc, acroForm) => {
+  const { context } = doc;
+  const widget = (entries) => context.register(context.obj({
+    Type: 'Annot', Subtype: 'Widget', Rect: [50, 50, 200, 70], ...entries,
+  }));
+  const ort = doc.getForm().getTextField('Ort').acroField;
+  ort.dict.lookup(PDFName.of('Kids')).push(widget({ Parent: ort.ref }));
+  acroForm.addField(widget({ FT: 'Tx', T: PDFString.of('Verwaist'), DA: PDFString.of('/Helv 12 Tf 0 g') }));
+});
+
+// Das Widget von „Name“ hat kein /Rect: pdf-lib kann es weder zeichnen noch einbetten.
+export const makeNoRectPdf = () => damaged((doc) => {
+  const [widget] = doc.getForm().getTextField('Name').acroField.getWidgets();
+  widget.dict.delete(PDFName.of('Rect'));
+});
+
+// /Fields ist keine Liste: pdf-lib sieht dann keine Felder.
+export const makeNoFieldListPdf = () => damaged((doc, acroForm) => {
+  acroForm.dict.set(PDFName.of('Fields'), PDFNumber.of(5));
+});
+
+// /AcroForm ist gar kein Formular: getForm() von pdf-lib bricht ab.
+export const makeUnreadableFormPdf = () => damaged((doc) => {
+  doc.catalog.set(PDFName.of('AcroForm'), PDFNumber.of(5));
+});
 
 // Wie fremde Programme Formulare hinterlassen: Widgets ohne Erscheinungsbild,
 // ein Ankreuzfeld ohne Bild für „Off“, ein verstecktes Feld.
