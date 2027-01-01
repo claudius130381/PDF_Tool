@@ -1,6 +1,6 @@
 # Abnahme Stufe 1
 
-Stand: 01.01.2027. Stufe 1 ist fertig gebaut und automatisch geprüft. Was nur an echten Geräten und in anderen Programmen zu sehen ist, steht unten als Liste zum Abhaken.
+Stand: 02.01.2027. Stufe 1 ist fertig gebaut und automatisch geprüft. Was nur an echten Geräten und in anderen Programmen zu sehen ist, steht unten als Liste zum Abhaken.
 
 ## 1. Was automatisch geprüft wurde
 
@@ -10,7 +10,7 @@ Alles in diesem Abschnitt lief in Google Chrome auf dem Mac.
 
 | Prüfung | Ergebnis |
 |---|---|
-| Alle Tests | 578 bestanden, auch in den drei Läufen davor |
+| Alle Tests | 609 bestanden, zweimal hintereinander |
 | Offline starten, ausfüllen, speichern, neue Version erhalten | 19 von 19 Punkten bestanden |
 | Ein Dokument durch alle Werkzeuge, Fenster 1000 × 1700, mit der Maus | bestanden |
 | Dasselbe in Telefongrösse 390 × 844, mit nachgestelltem Finger | bestanden |
@@ -67,7 +67,8 @@ Bereitlegen: ein PDF-Formular, ein eingescanntes PDF, einen grossen Plan, ein zw
 
 **Fotos**
 
-- [ ] **Viele auf einmal.** „Foto“, 20 bis 50 Fotos wählen, „Original“, vier pro Seite, „Einfügen“. → Der Balken läuft durch, die App stürzt nicht ab, alle Fotos stehen aufrecht. Danach speichern. Das darf einige Sekunden dauern.
+- [ ] **Viele auf einmal.** „Foto“, 20 bis 50 Fotos wählen, „Mittel“, vier pro Seite, „Einfügen“. → Der Balken läuft durch, alle Fotos stehen aufrecht. Danach speichern. Das darf einige Sekunden dauern.
+- [ ] **Viele in „Original“.** Vorher alles Wichtige speichern, denn hier kann die App abstürzen. Dieselben Fotos mit „Original“ einfügen und speichern. → Ab 80 MB rät das Blatt zu „Mittel“. Bitte notieren: Anzahl Fotos, angezeigte Grösse, und ob die App beim Einfügen oder Speichern neu lädt oder sich schliesst. Ein Absturz ist hier ein Ergebnis, das wir brauchen: Wo die Grenze liegt, liess sich bisher nicht messen.
 - [ ] **Qualität.** Ein einzelnes Foto wählen und „Klein“, „Mittel“ und „Original“ antippen. → Die angezeigte Grösse ändert sich. Je einmal einfügen: Auch „Klein“ ist noch erkennbar.
 - [ ] **Auf die Seite.** Ein Foto mit „Auf diese Seite“ einfügen. → Es liegt in der Mitte und lässt sich verschieben und vergrössern.
 - [ ] **HEIC.** Ein normal mit dem iPhone aufgenommenes Foto verwenden (Kamera-Einstellung „High Efficiency“). → Es erscheint richtig, nicht als Fehlermeldung.
@@ -82,7 +83,7 @@ Bereitlegen: ein PDF-Formular, ein eingescanntes PDF, einen grossen Plan, ein zw
 
 - [ ] **Unterbrechen.** Mitten in der Arbeit zum Home-Bildschirm wechseln, die App nach oben wegwischen und neu starten. → „Letzten Arbeitsstand … wiederherstellen?“ Danach ist alles wieder da.
 - [ ] **Teilen.** „Speichern“, dann „In Dateien sichern“. → Neue Datei „…-bearbeitet.pdf“, das Original ist unverändert.
-- [ ] **Herunterladen.** Nur falls beim Speichern „Stattdessen herunterladen“ erscheint: antippen. → Die Datei liegt unter „Downloads“. Erscheint der Knopf nicht, ist das in Ordnung.
+- [ ] **Herunterladen.** Nochmals „Speichern“, diesmal „Stattdessen herunterladen“. Der Knopf steht von Anfang an da. → Die Datei liegt in „Dateien“ unter „Downloads“.
 
 **Aussehen**
 
@@ -104,7 +105,7 @@ Ein Dokument mit allen Werkzeugen bearbeiten und zweimal speichern: einmal ohne 
 - [ ] Unterschrift und Fotos sind in beiden Dateien fest.
 - [ ] Der Text der Bemerkung lässt sich in beiden Dateien lesen.
 - [ ] Liste der Kommentare: Steht die Beschriftung der Wolke einmal oder zweimal da? Bitte notieren, beides ist möglich.
-- [ ] **Safari:** <https://claudius130381.github.io/PDF_Tool/tests/> öffnen und im Vordergrund lassen, bis oben ein Ergebnis steht (rund drei Minuten). → „ALLE BESTANDEN: 578“. Sonst bitte den angezeigten Text schicken. Ausserdem ein eigenes PDF in Safari ausfüllen und speichern.
+- [ ] **Safari:** <https://claudius130381.github.io/PDF_Tool/tests/> öffnen und im Vordergrund lassen, bis oben ein Ergebnis steht (rund drei Minuten). → „ALLE BESTANDEN: 609“. Sonst bitte den angezeigten Text schicken. Ausserdem ein eigenes PDF in Safari ausfüllen und mit „Stattdessen herunterladen“ speichern. → Die Datei liegt im Ordner „Downloads“. „Speichern“ öffnet in Safari das Teilen-Menü.
 
 Hilfreich wären auch einige echte Formulare und Pläne. Bisher wurde nur mit selbst erzeugten PDFs geprüft.
 
@@ -113,9 +114,11 @@ Hilfreich wären auch einige echte Formulare und Pläne. Bisher wurde nur mit se
 **Öffnen und Bearbeiten**
 
 - PDFs mit Passwort zum Öffnen und XFA-Formulare gehen nicht.
+- Einzelne beschädigte oder ungewöhnlich gebaute PDFs lassen sich anzeigen, aber nicht speichern. Die App lehnt sie gleich beim Öffnen ab und sagt es.
 - Markierungen aus einer früher gespeicherten Datei sind sichtbar, aber in der App nicht mehr änderbar. Formularwerte bleiben änderbar, ausser sie wurden eingebettet.
 - Sehr grosse PDFs können auf dem iPhone langsam sein.
-- Ist die App in zwei Tabs offen, sichert nur der erste den Arbeitsstand.
+- Ist in zwei Tabs ein PDF offen, sichert nur der erste den Arbeitsstand. Der zweite sagt es. Ein Tab, in dem nur die Startseite steht, stört nicht.
+- Ist ein grosses Dokument für die automatische Sicherung zu gross, versucht es die App erst wieder, wenn Seiten oder Fotos dazukommen oder wegfallen. Sie sagt es einmal.
 - **Safari kann gespeicherte Daten löschen,** wenn man die App länger nicht benutzt, im Browser schon nach etwa sieben Tagen. Dann sind der nicht gespeicherte Arbeitsstand und die gemerkte Unterschrift ohne Meldung weg. Darum vor einer längeren Pause immer speichern und die App vom Home-Bildschirm aus benutzen. Gespeicherte PDFs sind nicht betroffen.
 
 **Formulare**
