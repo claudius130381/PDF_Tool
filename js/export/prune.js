@@ -2,9 +2,8 @@
 // zeigen, was sie selbst brauchen. Verzeichnisse (/Resources) teilen sich oft
 // alle Seiten; ohne dies bliebe zum Beispiel der Scan einer gelöschten Seite
 // in der Datei.
-import {
-  decodePDFRawStream, PDFArray, PDFDict, PDFName, PDFRawStream, PDFStream,
-} from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
+import { PDFDict, PDFName, PDFStream } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
+import { contentsOf, decoded } from './content.js';
 import { MSG } from '../messages.js';
 
 const name = (text) => PDFName.of(text);
@@ -18,14 +17,6 @@ const dictOf = (value) => {
   return value instanceof PDFDict ? value : null;
 };
 const dictAt = (dict, key) => dictOf(dict?.lookup(name(key)));
-
-// Der entpackte Inhalt; wirft, wenn er sich nicht sicher lesen lässt.
-function decoded(stream) {
-  if (!(stream instanceof PDFRawStream)) return stream.getUnencodedContents();
-  // pdf-lib beachtet /DecodeParms nicht: das Ergebnis wäre falsch.
-  if (stream.dict.lookup(name('DecodeParms')) !== undefined) throw new Error('DecodeParms');
-  return decodePDFRawStream(stream).decode();
-}
 
 function textOf(stream) {
   const bytes = decoded(stream);
@@ -62,12 +53,6 @@ function usersOf(category, value) {
   }
   const group = dictAt(dict, 'SMask')?.lookup(name('G'));
   return group instanceof PDFStream ? [user(group.dict, [group])] : [];
-}
-
-function contentsOf(node) {
-  const contents = node.Contents();
-  if (contents instanceof PDFArray) return contents.asArray().map((_, i) => contents.lookup(i));
-  return contents ? [contents] : [];
 }
 
 function appearancesOf(node) {

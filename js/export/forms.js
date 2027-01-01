@@ -5,6 +5,7 @@ import {
   PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList,
 } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { MSG } from '../messages.js';
+import { isolateContent } from './isolate.js';
 import { toWinAnsi } from './pdfops.js';
 
 const AP = PDFName.of('AP');
@@ -324,6 +325,7 @@ export async function writeForm(doc, state, { flatten, getFont, warn }) {
         lost(name);
       }
     }
+    for (const page of doc.getPages()) if (page.node.Annots()?.size() > 0) isolateContent(page);
     form.flatten({ updateFieldAppearances: false });
     dropMissingAnnots(doc);
   } catch (error) {

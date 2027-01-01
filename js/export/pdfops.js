@@ -3,6 +3,7 @@
 import {
   PDFDict, PDFName, PDFString, StandardFontEmbedder, StandardFonts,
 } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
+import { isolateContent } from './isolate.js';
 
 // Dieselbe Schrift wie beim Export, aber ohne Dokument: für Zeichensatz und
 // Breiten, auch am Bildschirm.
@@ -163,6 +164,7 @@ function mergeResources(context, page, resources, ops) {
 // Hängt die Ergebnisse mehrerer Renderer an den Seiteninhalt an.
 export function appendContent(doc, page, items) {
   const { context } = doc;
+  isolateContent(page); // vor mergeResources: dort klammert pdf-lib schon ein
   const parts = items.map(({ ops, resources }) => `q\n${mergeResources(context, page, resources, ops)}\nQ\n`);
   // pdf-lib klammert dabei den bisherigen Inhalt mit q/Q ein.
   page.node.addContentStream(context.register(context.flateStream(parts.join(''))));
