@@ -37,15 +37,19 @@ function pageIndex(state, pageId) {
   return index;
 }
 
-// Je Aktionstyp: (state, action) -> geänderte Felder.
+const hasElement = (state, id) => state.elements.some((el) => el.id === id);
+
+// Je Aktionstyp: (state, action) -> geänderte Felder, oder null, wenn nichts zu tun ist.
 const REDUCERS = {
   addElement: (state, { element }) => ({ elements: [...state.elements, element] }),
 
-  updateElement: (state, { id, patch }) => ({
-    elements: state.elements.map((el) => (el.id === id ? { ...el, ...patch } : el)),
-  }),
+  updateElement: (state, { id, patch }) => (hasElement(state, id)
+    ? { elements: state.elements.map((el) => (el.id === id ? { ...el, ...patch } : el)) }
+    : null),
 
-  removeElement: (state, { id }) => ({ elements: state.elements.filter((el) => el.id !== id) }),
+  removeElement: (state, { id }) => (hasElement(state, id)
+    ? { elements: state.elements.filter((el) => el.id !== id) }
+    : null),
 
   setFormValue: (state, { name, value }) => ({ formValues: { ...state.formValues, [name]: value } }),
 
@@ -72,11 +76,17 @@ const REDUCERS = {
   // toIndex ist die Position der Seite nach dem Verschieben.
   movePage: (state, { pageId, toIndex }) => {
     const index = pageIndex(state, pageId);
+    if (!Number.isInteger(toIndex) || toIndex < 0 || toIndex >= state.pages.length) {
+      throw codedError('BAD_INDEX', `Zielposition ${toIndex} gibt es nicht`);
+    }
     const rest = state.pages.toSpliced(index, 1);
     return { pages: rest.toSpliced(toIndex, 0, state.pages[index]) };
   },
 
   appendDoc: (state, { docId, bytes, name, pageCount, afterPageId }) => {
+    if (Object.hasOwn(state.docs, docId)) {
+      throw codedError('DUPLICATE_DOC', `Dokument ${docId} gibt es schon`);
+    }
     const at = pageIndex(state, afterPageId) + 1;
     const added = Array.from({ length: pageCount }, (_, i) => newPage(newId('p'), docId, i));
     return {
@@ -113,7 +123,9 @@ export function createStore(initialState) {
       if (!Object.hasOwn(REDUCERS, action.type)) {
         throw codedError('UNKNOWN_ACTION', `Aktion ${action.type} gibt es nicht`);
       }
-      const next = { ...state, ...REDUCERS[action.type](state, action), dirty: true };
+      const changes = REDUCERS[action.type](state, action);
+      if (changes === null) return;
+      const next = { ...state, ...changes, dirty: true };
       const key = action.coalesceKey ?? null;
       if (key === null || key !== lastKey) {
         past.push(state);

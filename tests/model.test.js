@@ -132,7 +132,6 @@ test('setFormValue und addImage', () => {
   s.dispatch({ type: 'setFormValue', name: 'AGB', value: true });
   const bytes = new Uint8Array([9]);
   s.dispatch({ type: 'addImage', id: 'i1', image: { bytes, mime: 'image/png', width: 1, height: 1 } });
-  s.dispatch({ type: 'rotatePage', pageId: 'p1', by: 90 });
   assertEqual(s.get().formValues, { Ort: 'Bern', AGB: true });
   assert(s.get().images.i1.bytes === bytes, 'bytes kopiert');
 });
@@ -173,4 +172,54 @@ test('unbekannte Aktion oder Seite wirft und ändert nichts', () => {
   assertThrows(() => s.dispatch({ type: 'gibtsNicht' }), 'UNKNOWN_ACTION');
   assertThrows(() => s.dispatch({ type: 'movePage', pageId: 'p9', toIndex: 0 }), 'UNKNOWN_PAGE');
   assert(s.get() === before && !s.canUndo(), 'Zustand verändert');
+});
+
+test('updateElement und removeElement mit unbekannter id tun nichts', () => {
+  const s = store();
+  add(s, 'e1');
+  add(s, 'e2');
+  s.undo();
+  s.dispatch({ type: 'markSaved' });
+  const before = s.get();
+  let calls = 0;
+  s.subscribe(() => { calls += 1; });
+  s.dispatch({ type: 'updateElement', id: 'gibtsNicht', patch: { x: 1 } });
+  s.dispatch({ type: 'removeElement', id: 'gibtsNicht' });
+  assert(s.get() === before, 'Zustand verändert');
+  assertEqual([s.get().dirty, calls], [false, 0]);
+  assert(s.canRedo(), 'redo verworfen');
+  s.undo();
+  assertEqual(s.get().elements.length, 0, 'ein Rückgängig-Schritt kam dazu:');
+});
+
+test('movePage lehnt ungültigen Zielindex ab', () => {
+  const s = store();
+  const before = s.get();
+  for (const toIndex of [-1, 3, 1.5, NaN, '1', undefined]) {
+    assertThrows(() => s.dispatch({ type: 'movePage', pageId: 'p1', toIndex }), 'BAD_INDEX');
+  }
+  assert(s.get() === before && !s.canUndo(), 'Zustand verändert');
+});
+
+test('appendDoc lehnt eine vorhandene docId ab', () => {
+  const s = store();
+  const before = s.get();
+  const again = { type: 'appendDoc', docId: 'd1', bytes: new Uint8Array([7]), name: 'x.pdf', pageCount: 1, afterPageId: 'p1' };
+  assertThrows(() => s.dispatch(again), 'DUPLICATE_DOC');
+  assert(s.get() === before && !s.canUndo(), 'Zustand verändert');
+});
+
+test('anderer oder fehlender coalesceKey beendet die Gruppe', () => {
+  const s = store();
+  add(s, 'e1');
+  const move = (x, coalesceKey) => s.dispatch({ type: 'updateElement', id: 'e1', patch: { x }, coalesceKey });
+  move(11, 'a');
+  move(12, 'b');
+  move(13, 'a');
+  move(14, undefined);
+  move(15, 'a');
+  for (const x of [14, 13, 12, 11, 10]) {
+    s.undo();
+    assertEqual(s.get().elements[0].x, x);
+  }
 });
