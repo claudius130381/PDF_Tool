@@ -2,4 +2,5 @@
 export const TESTS = [
   'runner',
   'coords',
+  'vendor',
 ];
