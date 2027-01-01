@@ -238,6 +238,15 @@ test('Ein kaputtes Feld hält die anderen nicht auf und wird genannt', async () 
   assert((await textItemsOf(flat.bytes, 0)).length > 0, 'Seite leer');
 });
 
+test('Einbetten: ein kaputtes Feld, das niemand ausgefüllt hat, wird nicht als verloren gemeldet', async () => {
+  const doc = await PDFDocument.load(await makeNoRectPdf());
+  const [widget] = doc.getForm().getTextField('Name').acroField.getWidgets();
+  widget.dict.delete(PDFName.of('AP')); // müsste gezeichnet werden, was ohne /Rect nicht geht
+  const src = await doc.save({ updateFieldAppearances: false });
+  assertEqual((await withNote(src, { Datum: 'heute' }, true)).warnings, [MSG.NOT_FLATTENED]);
+  assertEqual((await withNote(src, { Name: 'Müller' }, true)).warnings, [lost('Name'), MSG.NOT_FLATTENED]);
+});
+
 test('Unlesbares Formular: der Rest wird gespeichert, mit Meldung', async () => {
   const src = await makeUnreadableFormPdf();
   for (const flatten of [false, true]) {

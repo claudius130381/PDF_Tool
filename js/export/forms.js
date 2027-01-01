@@ -322,7 +322,7 @@ export async function writeForm(doc, state, { flatten, getFont, warn }) {
         prepareFlatten(doc, field);
       } catch (error) {
         console.warn(error);
-        lost(name);
+        if (Object.hasOwn(state.formValues, name)) lost(name); // sonst ging nichts verloren
       }
     }
     for (const page of doc.getPages()) if (page.node.Annots()?.size() > 0) isolateContent(page);

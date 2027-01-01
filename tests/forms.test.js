@@ -5,7 +5,7 @@ import { exportPdf } from '../js/export/index.js';
 import { openPdf } from '../js/viewer.js';
 import { createState } from '../js/model.js';
 import { MSG } from '../js/messages.js';
-import { makeFormPdf } from './fixtures.js';
+import { makeFormPdf, makeOddFieldPdf } from './fixtures.js';
 import { annotsOf, textItemsOf } from './pdf-reader.js';
 import { fieldValue, formNames } from './pdf-fields.js';
 
@@ -32,6 +32,17 @@ test('readFields: ein Eintrag je Widget mit Art, Schutz und Optionen', async () 
     assertEqual([one('Nummer').value, one('Einverstanden').value, one('Anrede').value, one('Name').value], ['4711', false, '', '']);
     assertEqual(fields.filter((field) => field.name === 'Ort').map((field) => field.pageIndex), [0, 1]);
     assertClose(one('Name').rect, [180, 730, 420, 750], 1.5); // pdf-lib rechnet den Rand dazu
+  } finally {
+    await opened.pdf.destroy();
+  }
+});
+
+test('Ein kaputtes Feld: die Zuordnung der anderen bleibt', async () => {
+  const opened = await openPdf(await makeOddFieldPdf());
+  try {
+    const fields = await readFields(opened.pdf);
+    assertEqual(fields.filter((field) => field.name === 'Anrede').map((field) => field.exportValue),
+      ['Sehr geehrter Herr', 'Sehr geehrte Frau']);
   } finally {
     await opened.pdf.destroy();
   }

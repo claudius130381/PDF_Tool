@@ -28,30 +28,38 @@ function readStates(doc) {
   const radios = new Map();
   const exclusive = new Map();
   const tooltips = new Map();
-  try {
-    repairForm(doc);
-    for (const field of doc.getForm().getFields()) {
-      for (let dict = field.acroField.dict; dict; dict = dict.lookup(PDFName.of('Parent'))) {
-        const text = dict.lookup(PDFName.of('TU'))?.decodeText?.();
-        if (!text) continue;
-        tooltips.set(field.getName(), text);
-        break;
-      }
-      if (field instanceof PDFRadioGroup) {
-        const exported = field.acroField.getExportValues();
-        radios.set(field.getName(), new Map(field.acroField.getOnValues().map((on, i) => (
-          [on.decodeText(), exported?.[i]?.decodeText() ?? on.decodeText()]))));
-      } else if (isExclusive(field)) {
-        exclusive.set(field.getName(), new Map(field.acroField.getWidgets().map((widget) => {
-          const ref = doc.context.getObjectRef(widget.dict);
-          const id = ref && `${ref.objectNumber}R${ref.generationNumber || ''}`;
-          return [id, widget.getOnValue()?.decodeText()];
-        })));
-      }
+  const read = (field) => {
+    const name = field.getName();
+    for (let dict = field.acroField.dict; dict; dict = dict.lookup(PDFName.of('Parent'))) {
+      const text = dict.lookup(PDFName.of('TU'))?.decodeText?.();
+      if (!text) continue;
+      tooltips.set(name, text);
+      break;
     }
-  } catch (error) {
-    console.warn(error); // dann gelten die Angaben von pdf.js
-  }
+    if (field instanceof PDFRadioGroup) {
+      const exported = field.acroField.getExportValues();
+      radios.set(name, new Map(field.acroField.getOnValues().map((on, i) => (
+        [on.decodeText(), exported?.[i]?.decodeText() ?? on.decodeText()]))));
+    } else if (isExclusive(field)) {
+      exclusive.set(name, new Map(field.acroField.getWidgets().map((widget) => {
+        const ref = doc.context.getObjectRef(widget.dict);
+        const id = ref && `${ref.objectNumber}R${ref.generationNumber || ''}`;
+        return [id, widget.getOnValue()?.decodeText()];
+      })));
+    }
+  };
+  // Was nicht lesbar ist, für das gelten die Angaben von pdf.js.
+  const attempt = (work) => {
+    try {
+      work();
+    } catch (error) {
+      console.warn(error);
+    }
+  };
+  attempt(() => {
+    repairForm(doc);
+    for (const field of doc.getForm().getFields()) attempt(() => read(field));
+  });
   return { radios, exclusive, tooltips };
 }
 

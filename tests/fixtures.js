@@ -226,6 +226,16 @@ export const makeNoRectPdf = () => damaged((doc) => {
   widget.dict.delete(PDFName.of('Rect'));
 });
 
+// Das Erscheinungsbild von „Einverstanden“ ist keines: pdf-lib wirft schon beim
+// Lesen seiner Zustände. Es steht vor der Optionsgruppe „Anrede“.
+export const makeOddFieldPdf = () => damaged((doc) => {
+  const [widget] = doc.getForm().getCheckBox('Einverstanden').acroField.getWidgets();
+  widget.dict.set(PDFName.of('AP'), doc.context.obj({ N: 5 }));
+  // Erst damit zählt, was nur pdf-lib liest: die Namen der Optionen.
+  const group = doc.getForm().getRadioGroup('Anrede').acroField;
+  group.setOpt([PDFHexString.fromText('Sehr geehrter Herr'), PDFHexString.fromText('Sehr geehrte Frau')]);
+});
+
 // /Fields ist keine Liste: pdf-lib sieht dann keine Felder.
 export const makeNoFieldListPdf = () => damaged((doc, acroForm) => {
   acroForm.dict.set(PDFName.of('Fields'), PDFNumber.of(5));
