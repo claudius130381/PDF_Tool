@@ -27,18 +27,23 @@ function decoded(stream) {
   return decodePDFRawStream(stream).decode();
 }
 
-function namesIn(streams) {
-  const found = new Set();
-  for (const stream of streams) {
-    const bytes = decoded(stream);
-    let text = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) {
-      text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    }
-    for (const [, token] of text.matchAll(NAMES)) found.add(name(token));
-  }
-  return found;
+function textOf(stream) {
+  const bytes = decoded(stream);
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return text;
 }
+
+function namesIn(streams) {
+  const texts = streams.map(textOf);
+  // Anzeigen fügen die Ströme einer Seite aneinander: auch ein darüber
+  // verteilter Name zählt.
+  if (texts.length > 1) texts.push(texts.join(''));
+  return new Set(texts.flatMap((text) => [...text.matchAll(NAMES)].map(([, token]) => name(token))));
+}
+
+// Namen je Kategorie.
+const noNames = () => Object.fromEntries(CATEGORIES.map((category) => [category, new Set()]));
 
 // Was hinter einem Eintrag selbst wieder Namen verwendet: je Träger mit seinem
 // Verzeichnis (oder ohne) und seinen Strömen.
@@ -86,29 +91,45 @@ function appearancesOf(node) {
 // war: dort bleibt alles stehen.
 export function pruneResources(doc, pages, warn) {
   const { context } = doc;
-  const done = new Map(); // Träger -> Namen, die er beim Aufrufer nachschlägt
+  const done = new Map(); // Träger -> was er beim Aufrufer nachschlägt; null: nicht lesbar
   let complete = true;
 
-  // Liefert die Namen, die Teile ohne eigenes Verzeichnis verwenden: die
-  // schlagen sie weiter oben nach.
+  // Bereinigt das Verzeichnis eines Trägers. Liefert die Namen, die er oder
+  // seine Teile weiter oben nachschlagen könnten (je Kategorie), oder null.
   function visit(owner, resources, streams) {
     if (done.has(owner)) return done.get(owner);
-    const borrowed = new Set();
+    const borrowed = noNames();
     done.set(owner, borrowed);
     try {
-      const used = namesIn(streams);
-      // Ein Set durchläuft auch, was unterwegs dazukommt.
-      for (const key of used) {
+      const needed = noNames();
+      const queue = [];
+      const need = (category, key) => {
+        if (needed[category].has(key)) return;
+        needed[category].add(key);
+        queue.push([category, key]);
+      };
+      // Was hier fehlt, sucht die Anzeige womöglich weiter oben: pdf.js legt
+      // etwa das Verzeichnis eines Füllmusters über das der Seite.
+      for (const key of namesIn(streams)) {
         for (const category of CATEGORIES) {
-          const value = dictAt(resources, category)?.lookup(key);
-          for (const user of value ? usersOf(category, value) : []) {
-            const more = user.resources
-              ? visit(user.owner, user.resources, user.streams)
-              : namesIn(user.streams);
-            for (const other of more) {
-              used.add(other);
-              borrowed.add(other);
-            }
+          need(category, key);
+          if (!dictAt(resources, category)?.has(key)) borrowed[category].add(key);
+        }
+      }
+      const pass = (category, key) => {
+        need(category, key);
+        borrowed[category].add(key);
+      };
+      // Die Schleife durchläuft auch, was unterwegs dazukommt.
+      for (const [category, key] of queue) {
+        const value = dictAt(resources, category)?.lookup(key);
+        for (const user of value ? usersOf(category, value) : []) {
+          if (user.resources) {
+            const more = visit(user.owner, user.resources, user.streams);
+            if (!more) throw new Error('Teil nicht lesbar');
+            for (const other of CATEGORIES) for (const missing of more[other]) pass(other, missing);
+          } else {
+            for (const used of namesIn(user.streams)) for (const other of CATEGORIES) pass(other, used);
           }
         }
       }
@@ -118,13 +139,15 @@ export function pruneResources(doc, pages, warn) {
         const entries = dictAt(resources, category);
         if (!entries) continue;
         const kept = entries.clone(context);
-        for (const key of kept.keys()) if (!used.has(key)) kept.delete(key);
+        for (const key of kept.keys()) if (!needed[category].has(key)) kept.delete(key);
         own.set(name(category), kept);
       }
       owner.set(name('Resources'), own);
     } catch (error) {
       console.warn(error);
       complete = false;
+      done.set(owner, null);
+      return null;
     }
     return borrowed;
   }

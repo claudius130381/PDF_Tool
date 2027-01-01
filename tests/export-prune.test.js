@@ -150,3 +150,114 @@ test('Angehängte Seiten ohne /StructParents', async () => {
   const out = await PDFDocument.load((await exportPdf(store.get())).bytes);
   assertEqual(out.getPage(1).node.get(PDFName.of('StructParents')), undefined);
 });
+
+// Zwei Seiten mit einem gemeinsamen Verzeichnis: /Rot (ein rotes Bild), /Halb
+// (halb durchsichtig) und /Teil. Seite 2 zeigt /Geheimbild. extend trägt ein,
+// was Seite 1 sonst noch braucht, und liefert ihre Inhaltsströme.
+async function sharedWith(extend) {
+  const doc = await PDFDocument.create();
+  const { context } = doc;
+  const image = (width, height, color) => context.register(context.flateStream(pixels(width, height, color), {
+    Type: 'XObject', Subtype: 'Image', Width: width, Height: height, ColorSpace: 'DeviceRGB', BitsPerComponent: 8,
+  }));
+  const [width, height, color] = RESOURCE_IMAGES.geheim;
+  const shared = context.obj({
+    XObject: { Rot: image(11, 13, [200, 0, 0]), Geheimbild: image(width, height, color) },
+    ExtGState: { Halb: { ca: 0.3 } },
+    Pattern: {},
+  });
+  const resources = context.register(shared);
+  const contents = extend(context, shared);
+  const pages = [contents, ['q 100 0 0 100 50 500 cm /Geheimbild Do Q']].map((streams) => {
+    const page = doc.addPage([595, 842]);
+    page.node.set(PDFName.of('Contents'), context.obj(streams.map((ops) => context.register(context.flateStream(ops)))));
+    page.node.set(PDFName.of('Resources'), resources);
+    return page;
+  });
+  assertEqual(pages.length, 2);
+  return doc.save({ updateFieldAppearances: false });
+}
+
+// Füllt ein Quadrat mit einem Muster, das nur das Genannte selbst mitbringt.
+const withPattern = (own, ops) => (context, shared) => {
+  shared.lookup(PDFName.of('Pattern')).set(PDFName.of('P'), context.register(context.flateStream(ops, {
+    Type: 'Pattern', PatternType: 1, PaintType: 1, TilingType: 1, BBox: [0, 0, 20, 20], XStep: 20, YStep: 20,
+    Resources: own,
+  })));
+  return ['/Pattern cs /P scn 50 300 200 100 re f'];
+};
+
+async function unchangedWithout(source) {
+  const { bytes, warnings } = await withoutSecondPage(source);
+  assertEqual(warnings, []);
+  assert(!await contains(bytes, 'geheim'), 'Bild der gelöschten Seite noch da');
+  const before = await pictureOf(source, 0);
+  assert(before.some((value) => value < 240), 'Vorlage ist leer');
+  assertEqual(differing(await pictureOf(bytes, 0), before), 0, 'abweichende Werte:');
+}
+
+for (const [label, own] of [['nur ProcSet', { ProcSet: ['PDF'] }], ['leer', {}]]) {
+  test(`Füllmuster mit unvollständigem Verzeichnis (${label}) behält das Bild der Seite`, async () => {
+    await unchangedWithout(await sharedWith(withPattern(own, 'q 20 0 0 20 0 0 cm /Rot Do Q')));
+  });
+}
+
+test('Füllmuster ohne eigenes ExtGState behält das der Seite', async () => {
+  await unchangedWithout(await sharedWith(withPattern({}, '/Halb gs 0 0 1 rg 0 0 20 20 re f')));
+});
+
+const entries = async (bytes, category) => {
+  const doc = await PDFDocument.load(bytes);
+  const dict = doc.getPage(0).node.Resources().lookup(PDFName.of(category));
+  return dict.keys().map((key) => key.decodeText()).sort();
+};
+
+// Ein Formular, dessen Verzeichnis die Kategorie XObject nicht oder nur teils führt.
+const withForm = (own, extra = {}) => (context, shared) => {
+  const form = context.flateStream('q 20 0 0 20 0 0 cm /Rot Do Q /Halb gs', {
+    Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 20, 20], Resources: own, ...extra,
+  });
+  shared.lookup(PDFName.of('XObject')).set(PDFName.of('Teil'), context.register(form));
+  return ['/Teil Do'];
+};
+
+for (const [label, own] of [
+  ['leer', {}],
+  ['anderes XObject', { XObject: {} }],
+  // Derselbe Name in einer anderen Kategorie löst das Bild nicht auf.
+  ['gleicher Name anderswo', { ExtGState: { Rot: { ca: 1 } } }],
+]) {
+  test(`Formular mit unvollständigem Verzeichnis (${label}): Einträge der Seite bleiben`, async () => {
+    const { bytes, warnings } = await withoutSecondPage(await sharedWith(withForm(own)));
+    assertEqual(warnings, []);
+    assertEqual([await entries(bytes, 'XObject'), await entries(bytes, 'ExtGState')], [['Rot', 'Teil'], ['Halb']]);
+  });
+}
+
+test('Nicht sicher lesbarer Teil: die Seite behält alles, Warnung', async () => {
+  const source = await sharedWith(withForm({}, { DecodeParms: { Predictor: 1 } }));
+  const { bytes, warnings } = await withoutSecondPage(source);
+  assertEqual(warnings, [MSG.CONTENT_MAY_REMAIN]);
+  assertEqual(await entries(bytes, 'XObject'), ['Geheimbild', 'Rot', 'Teil']);
+});
+
+test('Ein über zwei Inhaltsströme verteilter Name bleibt erhalten', async () => {
+  const source = await sharedWith(() => ['q 100 0 0 100 50 500 cm /Ro', 't Do Q']);
+  const { bytes } = await withoutSecondPage(source);
+  assertEqual(await entries(bytes, 'XObject'), ['Rot']);
+});
+
+test('Gleicher Name im eigenen Verzeichnis eines Formulars hält das Gelöschte nicht fest', async () => {
+  const source = await sharedWith((context, shared) => {
+    const xobjects = shared.lookup(PDFName.of('XObject'));
+    const form = context.flateStream('q 20 0 0 20 0 0 cm /Geheimbild Do Q', {
+      Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 20, 20],
+      Resources: { XObject: { Geheimbild: xobjects.get(PDFName.of('Rot')) } },
+    });
+    xobjects.set(PDFName.of('Teil'), context.register(form));
+    return ['/Teil Do'];
+  });
+  const { bytes } = await withoutSecondPage(source);
+  assert(!await contains(bytes, 'geheim'), 'Bild der gelöschten Seite noch da');
+  assertEqual(await entries(bytes, 'XObject'), ['Teil']);
+});
