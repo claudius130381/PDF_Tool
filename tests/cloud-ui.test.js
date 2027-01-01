@@ -3,6 +3,9 @@ import { test, assert, assertEqual, assertClose } from './runner.js';
 import { openInApp, pointer, until } from './app-driver.js';
 import { makeFormPdf, makePlanPdf } from './fixtures.js';
 import { driver, inApp, savedAnnots } from './shapes-driver.js';
+import { renderPage } from './pdf-reader.js';
+import { cloudArcs, cloudSizes } from '../js/cloudpath.js';
+import { PDFDocument, PDFName } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 
 const PHONE = { width: 390, height: 844, pointerType: 'touch' };
 const pause = () => new Promise((resolve) => setTimeout(resolve, 450)); // kein Doppeltipp
@@ -24,9 +27,17 @@ const cloud = (a, from, to, text) => {
 const labelBox = (a, i = 0) => a.elements()[i].querySelector('.cloud-label .hit')?.getBoundingClientRect() ?? null;
 const middle = (box) => [box.left + box.width / 2, box.top + box.height / 2];
 const rectOf = (annot) => annot.Rect.map((value) => Math.round(value));
+async function vertices(bytes) {
+  const doc = await PDFDocument.load(bytes);
+  const polygon = doc.getPage(0).node.Annots().lookup(0);
+  return polygon.lookup(PDFName.of('Vertices')).asArray().map((value) => value.asNumber());
+}
+
+// Abstand der Beschriftung zum Rechteck bei den Werten des Briefs: Bogen 7.14 + 12/4.
+const INSET = 10.14;
 const doubleTap = (a, at) => a.hand.tap(at).tap(at);
 
-test('Aufziehen, beschriften, ein Schritt: Polygon rot 1 pt, Beschriftung rechts oben', async () => {
+test('Aufziehen, beschriften, ein Schritt: Polygon rot 1 pt, Beschriftung innen oben links', async () => {
   await inApp(async (a) => {
     a.tool('cloud');
     a.draw([100, 700], [300, 600]);
@@ -41,7 +52,12 @@ test('Aufziehen, beschriften, ein Schritt: Polygon rot 1 pt, Beschriftung rechts
     assertEqual([polygon.Subtype, label.Subtype, label.Contents], ['Polygon', 'FreeText', 'Rev. B']);
     assertEqual([polygon.C, polygon.width], [[0.85, 0, 0], 1]);
     assertClose(polygon.Rect, [92, 592, 308, 708], 1);
-    assertClose([label.Rect[0], label.Rect[3]], [306, 700], 1);
+    assertClose([label.Rect[0], label.Rect[3]], [100 + INSET, 700 - INSET], 0.5);
+    assertClose(label.Rect[2], 300 - INSET, 0.5);
+    // Am Bildschirm ebenso, ohne die Bögen zu berühren.
+    const text = labelBox(a);
+    const [left, top] = a.at(100, 700);
+    assertClose([text.left - left, text.top - top], [INSET * a.scale(), INSET * a.scale()], 1);
     a.undo();
     assertEqual([a.elements().length, a.canUndo()], [0, false]);
   });
@@ -71,19 +87,37 @@ test('Antippen und Kleineres als 20×20 pt erzeugen nichts', async () => {
   });
 });
 
-test('Kein Platz rechts: die Beschriftung steht innen oben links', async () => {
+test('Langer Text bricht in der Wolke um', async () => {
   await inApp(async (a) => {
-    cloud(a, [300, 700], [575, 600], 'Fundament');
+    cloud(a, [100, 700], [300, 500], 'Bewehrung gemäss Plan 17 ergänzen und Aussparung prüfen');
+    const lines = a.all('.overlay .cloud-label text').map((node) => node.textContent);
+    assert(lines.length > 1, `${lines}`);
     const [, label] = await a.annots();
-    assertClose([label.Rect[0], label.Rect[3]], [306, 694], 1);
+    assertClose([label.Rect[0], label.Rect[2]], [100 + INSET, 300 - INSET], 0.5);
+    assertClose(label.Rect[3] - label.Rect[1], lines.length * 14.4, 0.5);
+    const text = labelBox(a);
+    assert(text.right <= a.at(300 - INSET, 0)[0] + 1, `${text.right}`);
   });
 });
 
-test('Langer Text passt rechts nicht mehr: er wandert nach innen', async () => {
+test('Zu kleine Wolke: die Beschriftung läuft unten hinaus und bleibt ganz', async () => {
   await inApp(async (a) => {
-    cloud(a, [100, 700], [450, 600], 'Bewehrung gemäss Plan 17 ergänzen');
+    cloud(a, [200, 600], [260, 570], 'Türöffnung 10 cm nach links verschoben');
+    const bytes = await a.save();
+    const [, label] = await savedAnnots(bytes);
+    const lines = a.all('.overlay .cloud-label text').length;
+    assert(label.Rect[1] < 550, `${label.Rect}`);
+    assertClose(label.Rect[3] - label.Rect[1], lines * 14.4, 0.5);
+    const view = await renderPage(bytes, 0);
+    assert(view.red([label.Rect[0], label.Rect[1], label.Rect[2], label.Rect[1] + 12]) > 0, 'letzte Zeile fehlt');
+  });
+});
+
+test('Am unteren Seitenrand bleibt die Beschriftung auf der Seite', async () => {
+  await inApp(async (a) => {
+    cloud(a, [200, 60], [260, 30], 'Türöffnung 10 cm nach links verschoben');
     const [, label] = await a.annots();
-    assertClose([label.Rect[0], label.Rect[3]], [106, 694], 1);
+    assert(label.Rect[1] >= -0.5 && label.Rect[3] > 60, `${label.Rect}`);
   });
 });
 
@@ -95,16 +129,16 @@ test('Beschriftung allein ziehen; Wolke ziehen nimmt sie mit; Löschen entfernt 
     a.hand.drag(from, [from[0], from[1] + 100 * a.scale()]);
     let [polygon, label] = await a.annots();
     assertClose(polygon.Rect, [92, 592, 308, 708], 1);
-    assertClose([label.Rect[0], label.Rect[3]], [306, 600], 1);
+    assertClose([label.Rect[0], label.Rect[3]], [110, 590], 1);
     await pause();
     a.hand.drag(a.at(100, 650), a.at(150, 650));
     [polygon, label] = await a.annots();
     assertClose(polygon.Rect, [142, 592, 358, 708], 1);
-    assertClose([label.Rect[0], label.Rect[3]], [356, 600], 1);
+    assertClose([label.Rect[0], label.Rect[3]], [160, 590], 1);
     a.undo();
     a.undo();
     [polygon, label] = await a.annots();
-    assertClose([label.Rect[0], label.Rect[3]], [306, 700], 1);
+    assertClose([label.Rect[0], label.Rect[3]], [110, 690], 1);
     // Auch die gewählte Wolke: an der Beschriftung zieht nur diese.
     await pause();
     a.hand.tap(a.at(100, 650));
@@ -113,7 +147,7 @@ test('Beschriftung allein ziehen; Wolke ziehen nimmt sie mit; Löschen entfernt 
     a.hand.drag(again, [again[0] + 40 * a.scale(), again[1]]);
     [polygon, label] = await a.annots();
     assertClose(polygon.Rect, [92, 592, 308, 708], 1);
-    assertClose(label.Rect[0], 346, 1);
+    assertClose(label.Rect[0], 150, 1);
     a.$('.delete-element').click();
     assertEqual([a.elements().length, (await a.annots()).length], [0, 0]);
     a.undo();
@@ -121,7 +155,7 @@ test('Beschriftung allein ziehen; Wolke ziehen nimmt sie mit; Löschen entfernt 
   });
 });
 
-test('Griffe: die Ecke vergrössert die Wolke, die Beschriftung wandert mit', async () => {
+test('Griffe: die Ecke vergrössert die Wolke, die Beschriftung bleibt innen und bricht neu um', async () => {
   await inApp(async (a) => {
     cloud(a, [100, 700], [300, 600], 'Rev. B');
     a.tool('hand');
@@ -130,7 +164,8 @@ test('Griffe: die Ecke vergrössert die Wolke, die Beschriftung wandert mit', as
     a.hand.drag(knob, [knob[0] + 50 * a.scale(), knob[1] + 40 * a.scale()]);
     const [polygon, label] = await a.annots();
     assertClose(polygon.Rect, [92, 552, 358, 708], 1.5);
-    assertClose([label.Rect[0], label.Rect[3]], [356, 700], 1.5);
+    assertClose([label.Rect[0], label.Rect[3]], [110, 690], 1);
+    assertClose(label.Rect[2], 350 - INSET, 1.5);
   });
 });
 
@@ -154,7 +189,7 @@ test('Doppeltipp ändert den Text, ein Schritt; leeren behält die Wolke', async
     doubleTap(a, a.at(100, 650));
     assertEqual(editor(a)?.value, '');
     type(a, 'neu');
-    assertClose(rectOf((await a.annots())[1]).slice(0, 1), [306], 1);
+    assertClose(rectOf((await a.annots())[1]).slice(0, 1), [110], 1);
     // Öffnen und ohne Änderung verlassen: kein Schritt.
     await pause();
     doubleTap(a, middle(labelBox(a)));
@@ -290,17 +325,17 @@ test('Speichern und Werkzeugwechsel übernehmen die offene Beschriftung', async 
   });
 });
 
-test('Gedrehte Seite: Beschriftung am Bildschirm rechts oben und aufrecht', async () => {
+test('Gedrehte Seite: Beschriftung am Bildschirm innen oben links und aufrecht', async () => {
   await inApp(async (a) => {
     // /Rotate 90: am Bildschirm oben links ist (200, 300), rechts unten (300, 500).
     cloud(a, [200, 300], [300, 500], 'Messingzug');
     const box = labelBox(a);
-    const [right, top] = a.at(200, 500);
-    assertClose([box.left, box.top], [right + 6 * a.scale(), top], 2);
+    const [left, top] = a.at(200, 300);
+    assertClose([box.left, box.top], [left + INSET * a.scale(), top + INSET * a.scale()], 2);
     assert(box.width > 2 * box.height, 'nicht waagrecht');
     const [polygon, label] = await a.annots();
     assertClose(polygon.Rect, [192, 292, 308, 508], 1);
-    assertClose([label.Rect[0], label.Rect[1]], [200, 506], 1);
+    assertClose(label.Rect, [200 + INSET, 300 + INSET, 200 + INSET + 14.4, 500 - INSET], 1);
   }, { rotation: 90 });
 });
 
@@ -325,19 +360,36 @@ test('Handy: ohne Scrollen ziehen, Feld ab 16 px auf der Seite; zweiter Finger b
   }, PHONE);
 });
 
-test('Grosser Plan: Wolke am Handy aufziehen, beschriften, speichern', async () => {
+test('Grosser Plan am Handy: Bogen, Strich und Schrift folgen dem Massstab', async () => {
   const app = await openInApp(await makePlanPdf(), { width: 390, height: 844 });
   try {
     const a = driver(app, { pointerType: 'touch' });
     const page = a.pageBox();
     const scale = page.width / 2384;
-    assert(scale < 0.25, `${scale}`);
+    assert(scale < 0.18, `${scale}`);
+    const { bump, width, size } = cloudSizes(scale);
+    assertEqual([bump, width, size], [72, 8, Math.round(14 / scale)]);
     a.tool('cloud');
     a.hand.drag([page.left + 60, page.top + 40], [page.left + 200, page.top + 120]);
     type(a, 'Rev. B');
-    const [polygon, label] = await savedAnnots(await a.save());
-    assertEqual([polygon.Subtype, label.Contents], ['Polygon', 'Rev. B']);
-    assertClose(polygon.Rect[2] - polygon.Rect[0], 140 / scale + 16, 2);
+    // Am Bildschirm lesbar.
+    assert(Number(a.$('.overlay .cloud-label text').getAttribute('font-size')) > 13, 'Schrift zu klein');
+    // Später gezoomt: die Grössen bleiben.
+    a.$('#zoom-in').click();
+    a.$('#zoom-in').click();
+    const bytes = await a.save();
+    const [polygon, label] = await savedAnnots(bytes);
+    assertEqual([polygon.Subtype, polygon.width, label.Contents], ['Polygon', 8, 'Rev. B']);
+    assertClose(label.Rect[3] - label.Rect[1], 1.2 * size, 0.5);
+    const [x0, y1, x1, , , y0] = (await vertices(bytes));
+    assertClose(x1 - x0, 140 / scale, 1);
+    const view = await renderPage(bytes, 0, { scale: 0.5 });
+    const first = cloudArcs([x0, y0, x1, y1], bump)[0];
+    assert(first.r > 30, `${first.r}`);
+    const [x, y] = [first.center[0], first.center[1] + first.r];
+    assert(view.red([x - 3, y - 3, x + 3, y + 3]) > 0, 'kein Bogen');
+    const box = view.redBox([label.Rect[0], label.Rect[1] + 0.25 * size, label.Rect[0] + 2 * size, label.Rect[3]]);
+    assert(box.height > 0.6 * size && box.height < size, JSON.stringify(box));
   } finally {
     app.remove();
   }

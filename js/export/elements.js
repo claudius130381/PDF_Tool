@@ -21,7 +21,7 @@ import { PDFHexString, PDFString } from '../../vendor/pdf-lib/pdf-lib.esm.min.js
 import { MSG } from '../messages.js';
 import { fitRect } from '../coords.js';
 import { inkCurves } from '../ink.js';
-import { cloudOps, cloudBounds, BUMP } from '../cloudpath.js';
+import { cloudOps, cloudBounds, BUMP, STROKE, LABEL_SIZE } from '../cloudpath.js';
 import {
   toWinAnsi, layoutText, upright, frameOf, boundsOf, nums, fillColor, strokeColor, polylineOps,
   LINE_HEIGHT, BASELINE,
@@ -244,27 +244,29 @@ registerRenderer('ink', (el) => shape(el, 'Ink', el.points, [strokeOps(el.points
 
 // --- Änderungswolke ---
 
-// Die Beschriftung als freier Text in der Farbe der Wolke, ohne Umbruch: so
-// breit wie ihre längste Zeile.
+// Die Beschriftung als freier Text in der Farbe der Wolke, umbrochen bei
+// label.w; ohne diese Angabe so breit wie ihre längste Zeile.
 export function labelElement({ label, color }) {
-  const w = Math.max(...layoutText(label.text, label.size, Infinity).map((line) => line.width));
-  return { type: 'text', ...label, w, color };
+  const size = label.size ?? LABEL_SIZE;
+  const w = label.w ?? Math.max(...layoutText(label.text, size, Infinity).map((line) => line.width));
+  return { type: 'text', ...label, size, w, color };
 }
 
 // Polygon mit Wolkenrand; die Beschriftung ist eine eigene FreeText-Anmerkung.
 registerRenderer('cloud', (el, ctx) => {
   const [x0, y0, x1, y1] = el.rect;
+  const { bump = BUMP, width = STROKE } = el;
   const polygon = {
     subtype: 'Polygon',
-    rect: cloudBounds(el.rect, BUMP, el.width),
-    ops: [strokeColor(el.color), `${nums(el.width)} w 1 J 1 j`, cloudOps(el.rect, BUMP), 'S'].join('\n'),
+    rect: cloudBounds(el.rect, bump, width),
+    ops: [strokeColor(el.color), `${nums(width)} w 1 J 1 j`, cloudOps(el.rect, bump), 'S'].join('\n'),
     resources: {},
     extra: {
       Vertices: [x0, y1, x1, y1, x1, y0, x0, y0],
       BE: { S: 'C', I: 1 },
       IT: 'PolygonCloud',
       C: el.color,
-      BS: { W: el.width },
+      BS: { W: width },
     },
   };
   if (!el.label?.text) return polygon;

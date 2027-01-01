@@ -1,6 +1,8 @@
 // Änderungswolke im gespeicherten PDF: Einträge, Bild, gedrehte und grosse Seiten.
 import { test, assert, assertEqual, assertClose } from './runner.js';
-import { cloudArcs, cloudOps, cloudSvgPath, cloudBounds, cloudDistance } from '../js/cloudpath.js';
+import {
+  cloudArcs, cloudOps, cloudSvgPath, cloudBounds, cloudDistance, cloudSizes,
+} from '../js/cloudpath.js';
 import { exportPdf } from '../js/export/index.js';
 import { createState } from '../js/model.js';
 import { MSG } from '../js/messages.js';
@@ -52,6 +54,35 @@ test('Abstand vom Rand: gerechnet, nicht abgetastet', () => {
   assertClose(cloudDistance(rect, 14, [7, 80]), 3);
   assertClose(cloudDistance(rect, 14, [7, 70]), 7); // Mitte eines Stücks
   assertClose(cloudDistance(rect, 14, [-10, 7]), 3); // links aussen
+});
+
+test('Grösse folgt dem Massstab, mit den Werten des Briefs als Untergrenze', () => {
+  const sizes = (scale) => { const { bump, width, size } = cloudSizes(scale); return [bump, width, size]; };
+  assertEqual(sizes(1.65), [14, 1, 12]); // A4 an Breite am Mac
+  assertEqual(sizes(4), [14, 1, 12]);
+  assertEqual(sizes(1), [14, 1.5, 14]);
+  assertClose(sizes(0.25), [56, 6, 56]);
+  assertEqual(sizes(0.155), [72, 8, 90]);
+  assertEqual(sizes(0.05), [72, 8, 96]);
+});
+
+test('Gespeicherte Grössen gelten, fehlende sind die des Briefs', async () => {
+  const big = cloud({ rect: [300, 200, 1500, 1000], bump: 72, width: 8 }, { x: 360, y: 940, w: 1080, size: 90 });
+  const { bytes } = await exported(await makePlanPdf(), [big]);
+  const [polygon, label] = await annotsOf(bytes, 0);
+  assertClose(polygon.rect, cloudBounds([300, 200, 1500, 1000], 72, 8));
+  assertClose(label.rect, [360, 940 - 1.2 * 90, 1440, 940]);
+  const view = await renderPage(bytes, 0, { scale: 0.5 });
+  const apex = cloudArcs([300, 200, 1500, 1000], 72)[0];
+  const [x, y] = [apex.center[0], apex.center[1] + apex.r];
+  assert(apex.r > 30 && view.red(spot([x, y], 2)) > 0, 'kein grosser Bogen');
+  assert(view.red([x - 2, y - 3.5, x + 2, y + 3.5]) >= 4, 'Strich nicht 8 pt');
+  const box = view.redBox([360, 830, 900, 940]);
+  assert(box.height > 55 && box.height < 80, JSON.stringify(box)); // Versalhöhe von 90 pt
+  const plain = await exported(await makeTextPdf(1), [cloud({ width: undefined }, { size: undefined })]);
+  const annots = await annotsOf(plain.bytes, 0);
+  assertClose(annots[0].rect, [92, 492, 248, 578]);
+  assertClose(annots[1].rect[3] - annots[1].rect[1], 14.4);
 });
 
 test('Polygon: Ecken, Wolkenrand-Eintrag, Rect, Namen', async () => {

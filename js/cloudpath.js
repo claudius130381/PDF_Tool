@@ -1,7 +1,10 @@
 // Wolkenrand um ein Rechteck (rein). Bildschirm und Export zeichnen dieselben
 // Bögen; gerechnet wird in PDF-Punkten (y nach oben).
 
+// Werte des Briefs: gelten am A4 an Breite und für Elemente ohne eigene Angaben.
 export const BUMP = 14; // pt, angestrebte Breite eines Bogens
+export const STROKE = 1; // pt
+export const LABEL_SIZE = 12; // pt
 const K = 0.5523; // Steuerpunkte eines Viertelkreises
 
 // Je Kante: Laufrichtung und Richtung nach aussen. Ohne Division durch die
@@ -12,6 +15,16 @@ const EDGES = [
   { along: [-1, 0], out: [0, -1] }, // unten, nach links
   { along: [0, 1], out: [-1, 0] }, // links, nach oben
 ];
+
+const between = (value, min, max) => Math.max(min, Math.min(value, max));
+
+// Grössen einer neuen Wolke beim Massstab scale (CSS-Pixel je Punkt): herausgezoomt
+// (grosse Pläne) wachsen sie, damit Bogen, Strich und Schrift zu sehen bleiben.
+export const cloudSizes = (scale) => ({
+  bump: between(14 / scale, BUMP, 72),
+  width: between(1.5 / scale, STROKE, 8),
+  size: Math.round(between(14 / scale, LABEL_SIZE, 96)),
+});
 
 // Halbkreise im Uhrzeigersinn, beginnend oben links: je Kante mindestens zwei,
 // alle einer Kante gleich gross.
@@ -64,6 +77,12 @@ export function cloudSvgPath(rect, bump, transform) {
   return `M ${start} ${parts.map((part) => `C ${part}`).join(' ')} Z`;
 }
 
+const reach = (rect, bump) => Math.max(...cloudArcs(rect, bump).map((arc) => arc.r));
+
+// So weit von den Kanten beginnt die Beschriftung: der grösste Bogen und ein
+// Viertel der Schriftgrösse.
+export const labelInset = (rect, bump, size) => reach(rect, bump) + size / 4;
+
 // Abstand eines Punkts vom Rand, exakt je Halbkreis. Den Pfad abzutasten
 // (getPointAtLength) dauert bei grossen Wolken Sekunden.
 export function cloudDistance(rect, bump, [x, y]) {
@@ -82,7 +101,7 @@ export function cloudDistance(rect, bump, [x, y]) {
 // bump / 2 + width; nur wo eine kurze Kante grössere Bögen erzwingt, so viel
 // mehr, dass nichts abgeschnitten wird.
 export function cloudBounds(rect, bump, width) {
-  const grow = Math.max(bump / 2, ...cloudArcs(rect, bump).map((arc) => arc.r)) + width;
+  const grow = Math.max(bump / 2, reach(rect, bump)) + width;
   const [x0, y0, x1, y1] = rect;
   return [Math.min(x0, x1) - grow, Math.min(y0, y1) - grow, Math.max(x0, x1) + grow, Math.max(y0, y1) + grow];
 }

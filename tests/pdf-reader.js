@@ -18,7 +18,8 @@ export const textItemsOf = (bytes, pageIndex) => withPage(bytes, pageIndex, asyn
   (await page.getTextContent()).items.filter((item) => item.str.trim() !== '')));
 
 // Zeichnet die Seite (samt Anmerkungen) und liefert ink(rect): Anzahl Pixel, die
-// im PDF-Rechteck nicht weiss sind, red(rect): Anzahl roter, sowie box(rect) -> Umriss davon am Bildschirm
+// im PDF-Rechteck nicht weiss sind, red(rect): Anzahl roter, sowie box(rect) und
+// redBox(rect) -> Umriss davon am Bildschirm
 // in PDF-Punkten { left, top, width, height } (oder null).
 export const renderPage = (bytes, pageIndex, { addRotation = 0, scale = 2 } = {}) => (
   withPage(bytes, pageIndex, async (page, info) => {
@@ -43,18 +44,19 @@ export const renderPage = (bytes, pageIndex, { addRotation = 0, scale = 2 } = {}
       }
       return { left, top, hits };
     };
+    const around = ({ left, top, hits }) => {
+      if (hits.length === 0) return null;
+      const xs = hits.map(([x]) => x);
+      const ys = hits.map(([, y]) => y);
+      const [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs) + 1, Math.max(...ys) + 1];
+      return {
+        left: (left + x0) / scale, top: (top + y0) / scale, width: (x1 - x0) / scale, height: (y1 - y0) / scale,
+      };
+    };
     return {
       ink: (rect) => scan(rect).hits.length,
       red: (rect) => scan(rect, isRed).hits.length,
-      box(rect) {
-        const { left, top, hits } = scan(rect);
-        if (hits.length === 0) return null;
-        const xs = hits.map(([x]) => x);
-        const ys = hits.map(([, y]) => y);
-        const [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs) + 1, Math.max(...ys) + 1];
-        return {
-          left: (left + x0) / scale, top: (top + y0) / scale, width: (x1 - x0) / scale, height: (y1 - y0) / scale,
-        };
-      },
+      box: (rect) => around(scan(rect)),
+      redBox: (rect) => around(scan(rect, isRed)),
     };
   }));
