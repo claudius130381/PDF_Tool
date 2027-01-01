@@ -209,7 +209,7 @@ function splitRepeatedPages(doc) {
 // Seine Formularfelder werden vorher Teil des Seiteninhalts, sonst stiessen
 // gleiche Feldnamen aufeinander.
 async function copyFrom(doc, bytes, indices, warn) {
-  const source = await PDFDocument.load(bytes.slice(), { updateMetadata: false });
+  const source = await PDFDocument.load(bytes, { updateMetadata: false });
   splitRepeatedPages(source);
   const pages = source.getPages();
   const wanted = new Set(indices);

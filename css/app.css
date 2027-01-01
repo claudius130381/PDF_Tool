@@ -773,6 +773,13 @@ button.sig-pick svg {
   text-align: center;
 }
 
+#photo-hint {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+}
+
 #photo-list {
   margin: 0;
   padding: 0;

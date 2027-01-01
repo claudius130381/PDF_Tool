@@ -1,5 +1,6 @@
 // Schreibt den Zustand in ein PDF. Jeder Export beginnt frisch bei den
-// Original-Bytes; diese werden nie verändert.
+// Original-Bytes; diese werden nie verändert (auch pdf-lib liest sie nur, darum
+// ohne Kopie: bei vielen Fotos ist der Speicher knapp).
 import {
   PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFStream, StandardFonts,
 } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
@@ -107,7 +108,7 @@ async function shareRepeated(doc, state, output) {
 
 // warnings: jede Meldung höchstens einmal, auch wenn sie mehrere Elemente betrifft.
 export async function exportPdf(state, { flatten = false } = {}) {
-  const doc = await PDFDocument.load(state.docs.d1.bytes.slice(), { updateMetadata: false });
+  const doc = await PDFDocument.load(state.docs.d1.bytes, { updateMetadata: false });
   const warnings = new Set();
   let helv;
   const getFont = async () => (helv ??= await doc.embedFont(StandardFonts.Helvetica));

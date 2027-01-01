@@ -5,7 +5,7 @@
 // ein Angebot wartet: ein vergessener Tab auf der Startseite stört keinen. Solange ein gefundener Stand nicht wiederhergestellt oder
 // verworfen ist, wird er nicht überschrieben.
 import { saveDraft, loadDraft, draftInfo, clearDraft, claimDraft, releaseDraft } from './storage.js';
-import { damaged } from './draftformat.js';
+import { damaged, draftSizes } from './draftformat.js';
 import { openPdf } from './viewer.js';
 import { MSG } from './messages.js';
 
@@ -13,6 +13,10 @@ const DELAY = 2000; // ms nach der letzten Änderung
 const SOON = 300; // ms, wenn grosse Daten dazukamen: im Hintergrund bliebe dafür kaum Zeit
 const MAX_WAIT = 15_000; // ms nach der ersten ungesicherten Änderung
 const RETRY = 30_000; // ms nach einem gescheiterten Sichern
+// Ab so vielen neuen Byte kostet jeder Versuch spürbar Speicher und Zeit: scheitert
+// er, wird er nicht endlos wiederholt.
+const HEAVY = 20e6;
+const TRIES = 3; // so oft, wenn nicht der Platz fehlt (das kann vorübergehen)
 const backoff = (failures) => Math.min(1000 * 2 ** (failures - 1), RETRY);
 
 const dateTime = new Intl.DateTimeFormat('de-CH', {
@@ -69,11 +73,27 @@ export function createDrafts(root, { commit, onNotice, onRestore }) {
   let clearTimer = 0;
   let offer = null; // { name, savedAt, damaged, failed }
   let failing = false;
+  let heavy = null; // zuletzt gescheitertes grosses Sichern: { key, left: Versuche übrig }
   let timer = 0;
   let due = 0; // wann timer abläuft
   let since = null; // Zeitpunkt der ersten ungesicherten Änderung
 
   const unsaved = () => Boolean(store?.get().dirty) && store.get() !== stored;
+
+  const blobsOf = (state) => [...draftSizes(state).keys()].join();
+
+  // Aussichtslos, bis andere Dokumente oder Bilder zu sichern sind.
+  const hopeless = () => heavy?.left === 0 && blobsOf(store.get()) === heavy.key;
+
+  // Merkt sich nach einem gescheiterten Sichern, ob sich ein weiteres lohnt.
+  function remember(state, full) {
+    const present = stored ? draftSizes(stored) : new Map();
+    let size = 0;
+    for (const [key, bytes] of draftSizes(state)) if (!present.has(key)) size += bytes;
+    const key = blobsOf(state);
+    const left = heavy?.key === key ? heavy.left : TRIES;
+    heavy = size > HEAVY ? { key, left: full ? 0 : left - 1 } : null;
+  }
 
   // --- Eines nach dem andern ---
 
@@ -195,7 +215,7 @@ export function createDrafts(root, { commit, onNotice, onRestore }) {
   }
 
   async function save() {
-    if (!checked || !unsaved() || offer) return;
+    if (!checked || !unsaved() || offer || hopeless()) return;
     const saving = store;
     const state = saving.get();
     let problem = null;
@@ -208,8 +228,13 @@ export function createDrafts(root, { commit, onNotice, onRestore }) {
     // Inzwischen gespeichert oder ein anderes Dokument: das Löschen wartet schon.
     if (store !== saving || !saving.get().dirty) return;
     failing = problem !== null;
-    if (failing) tell(problem);
-    else stored = state;
+    if (failing) {
+      tell(problem);
+      remember(state, problem === MSG.DRAFT_FAILED);
+    } else {
+      stored = state;
+      heavy = null;
+    }
     if (!unsaved()) return;
     stop();
     schedule();
@@ -231,8 +256,13 @@ export function createDrafts(root, { commit, onNotice, onRestore }) {
   // Nach einem Fehler seltener. Weitere Änderungen schieben weder das noch das
   // Sichern neuer Dokumente und Fotos hinaus.
   function schedule() {
+    if (hopeless()) return;
     const now = performance.now();
     const state = store.get();
+    if (heavy?.left === 0) {
+      heavy = null; // anderes zu sichern als damals: von vorn
+      failing = false;
+    }
     since ??= now;
     const large = state.docs !== stored?.docs || state.images !== stored?.images;
     let at = Math.min(now + DELAY, since + MAX_WAIT);
@@ -265,6 +295,7 @@ export function createDrafts(root, { commit, onNotice, onRestore }) {
     store = null;
     stored = null;
     failing = false;
+    heavy = null;
     render();
   }
 

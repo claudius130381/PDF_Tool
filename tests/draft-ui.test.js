@@ -5,6 +5,7 @@ import { driver } from './shapes-driver.js';
 import {
   makeFormPdf, makeTextPdf, makeHeaderlessPdf, makePhoto, afterStart, gpsSegment,
 } from './fixtures.js';
+import { PDFDocument } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { useDatabase, loadDraft, draftInfo, saveDraft } from '../js/storage.js';
 import { createState } from '../js/model.js';
 import { MSG } from '../js/messages.js';
@@ -365,6 +366,44 @@ draftTest('Kein Platz: eine Meldung, weiterarbeiten geht, später klappt es', as
   await saved();
   assertEqual((await loadDraft()).state.elements.length, 2);
 });
+
+// Ein PDF mit diesem Ballast, gross genug, dass sich blindes Wiederholen nicht lohnt.
+async function heavyPdf() {
+  const doc = await PDFDocument.load(await makeTextPdf(1));
+  doc.context.register(doc.context.stream(new Uint8Array(21e6)));
+  return doc.save();
+}
+
+for (const [what, error, attempts, message] of [
+  ['kein Platz', 'QuotaExceededError', 1, MSG.DRAFT_FAILED],
+  ['anderer Fehler', 'UnknownError', 3, MSG.DRAFT_UNAVAILABLE],
+]) {
+  draftTest(`Grosses Dokument, ${what}: nach ${attempts} Versuch(en) Ruhe, bis ein Dokument oder Bild dazukommt`, async ({ open }) => {
+    const a = await open(await heavyPdf());
+    const { prototype } = a.win.IDBObjectStore;
+    const { put } = prototype;
+    let tries = 0;
+    prototype.put = () => { tries += 1; throw new a.win.DOMException('Test', error); };
+    await a.mark(0.1);
+    await until(() => a.message() === message, 'Meldung');
+    for (let i = 2; i <= attempts + 3; i += 1) {
+      await a.mark(0.1 * i);
+      a.hide();
+      await wait(150);
+      assertEqual(tries, Math.min(i, attempts));
+    }
+    prototype.put = put;
+    a.hide();
+    await wait(150);
+    assertEqual(await draftInfo(), null);
+    // Ein neues Dokument: nochmals versuchen, und zwar gleich.
+    a.$('#pages').click();
+    await a.choose('#pages-panel input[type="file"]', pdfFile(await makeTextPdf(1), 'b.pdf'));
+    await until(() => a.all('#viewer .page').length === 2, 'angehängt');
+    await until2(async () => await draftInfo(), 'gesichert', 5000);
+    assertEqual((await loadDraft()).state.elements.length, attempts + 3);
+  });
+}
 
 draftTest('Ohne IndexedDB: Öffnen und Bearbeiten gehen, eine Meldung', async ({ start }) => {
   const a = await start();

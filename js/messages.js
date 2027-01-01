@@ -28,6 +28,7 @@ export const MSG = {
   PHOTO_FAILED: (n, names = []) => `${n} Datei(en) liessen sich nicht als Bild lesen und wurden ausgelassen${names.length > 0 ? `: ${names.join(', ')}` : '.'}`,
   PHOTO_READING: (n, total) => `Fotos werden gelesen … ${n} von ${total}`,
   PHOTO_STEP: (n, total) => `Foto ${n} von ${total} …`,
+  PHOTO_HEAVY: 'So viele grosse Fotos brauchen viel Speicher, auf dem iPhone kann die App beim Speichern abstürzen. „Mittel“ ist hier sicherer.',
   PHOTO_PAGES: 'Seiten werden erstellt …',
   PHOTO_NOT_INSERTED: 'Die Fotos liessen sich nicht einfügen. Mit weniger Fotos oder kleinerer Qualität nochmals versuchen.',
   DRAFT_FOUND: (when) => `Letzten Arbeitsstand von ${when} wiederherstellen?`,

@@ -277,6 +277,25 @@ test('Qualität: Vorgabe Mittel, Grösse je Stufe und insgesamt, Datei wird ents
   assert(sizes[0] * 2 < sizes[1] && sizes[1] * 2 < sizes[2], `Grössen ${sizes}`);
 });
 
+test('Viele grosse Fotos in „Original“: ein Hinweis rät zu „Mittel“', async () => {
+  const small = await makePhoto(400, 300);
+  // Hinter dem Ende des Bilds steht Füllmaterial: 41 MB je Datei.
+  const big = (name) => new File([small, new Uint8Array(41e6)], name, { type: 'image/jpeg' });
+  await inApp(async (a) => {
+    const hint = () => (a.$('#photo-hint').getClientRects().length > 0 ? a.$('#photo-hint').textContent : '');
+    await a.choose([big('a.jpg')]);
+    a.$('[data-quality="original"]').click();
+    assertEqual(hint(), ''); // 41 MB
+    await a.choose([big('b.jpg')]);
+    assertEqual(hint(), MSG.PHOTO_HEAVY);
+    a.$('[data-quality="mittel"]').click();
+    assertEqual(hint(), '');
+    a.$('[data-quality="original"]').click();
+    a.$('#photo-list .photo-remove').click();
+    assertEqual(hint(), '');
+  }, { size: PHONE });
+});
+
 test('Unlesbare Dateien werden genannt und ausgelassen, der Rest kommt hinein', async () => {
   await inApp(async (a) => {
     const good = await makePhoto(400, 300);

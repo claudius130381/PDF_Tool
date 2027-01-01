@@ -24,21 +24,28 @@ function photoBytes({ bytes, orientation }) {
   return clean;
 }
 
-// Liefert { record, blobs: Map Schlüssel -> () => Uint8Array }. Was nichts mehr
-// zeigt, bleibt weg: Bilder ohne Element, Dokumente ohne Seite. Das
+// Was nichts mehr zeigt, bleibt weg: Bilder ohne Element, Dokumente ohne Seite. Das
 // Hauptdokument bleibt immer, jeder Export beginnt bei ihm.
+const usedDocs = ({ docs, pages }) => Object.entries(docs)
+  .filter(([docId]) => docId === 'd1' || pages.some((page) => page.docId === docId));
+const usedImages = ({ images, elements }) => Object.entries(images)
+  .filter(([imageId]) => elements.some((el) => el.imageId === imageId));
+
+// Die grossen Daten dieses Stands: Map Schlüssel -> Byte (ungefähr).
+export const draftSizes = (state) => new Map([...usedDocs(state), ...usedImages(state)]
+  .filter(([, { bytes }]) => bytes).map(([, { bytes }]) => [keyOf(bytes), bytes.length]));
+
+// Liefert { record, blobs: Map Schlüssel -> () => Uint8Array }.
 export function packDraft(state) {
   const { pages, elements, formValues } = state;
   const blobs = new Map();
   const docs = {};
   const images = {};
-  for (const [docId, { bytes, ...rest }] of Object.entries(state.docs)) {
-    if (docId !== 'd1' && !pages.some((page) => page.docId === docId)) continue;
+  for (const [docId, { bytes, ...rest }] of usedDocs(state)) {
     docs[docId] = { ...rest, blob: keyOf(bytes) };
     blobs.set(docs[docId].blob, () => bytes);
   }
-  for (const [imageId, image] of Object.entries(state.images)) {
-    if (!elements.some((el) => el.imageId === imageId)) continue;
+  for (const [imageId, image] of usedImages(state)) {
     const { bytes, ...rest } = image;
     images[imageId] = rest; // Unterschriften haben Striche statt Bytes
     if (!bytes) continue;

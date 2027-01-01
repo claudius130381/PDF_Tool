@@ -9,6 +9,10 @@ const REMOVE = icon('<path d="M6 6l12 12M18 6L6 18"/>');
 const MAX_CAPTION = 140; // Zeichen, so viel bleibt in der Zeile lesbar
 const EDGE = 48; // px vom Rand der Liste, ab da rollt sie beim Ziehen mit
 const ROLL = 8; // px je Bild
+// Byte, ab so viel in „Original“ warnt das Blatt. Beim Speichern liegen die Fotos
+// rund viermal im Speicher (Dokument, gelesene und fertige Fassung, Datei), das sind
+// dann über 300 MB. Wo ein iPhone wirklich abbricht, ist nicht gemessen.
+const HEAVY = 80e6;
 
 const megabytes = (bytes) => `ca. ${Math.max(0.1, bytes / 1e6).toFixed(1)} MB`;
 
@@ -66,6 +70,9 @@ export function createPhotoSheet(dialog, { insert, onClose }) {
     }
     part('#photo-total').textContent = ready ? `${megabytes(estimate(choice.quality))} insgesamt` : '';
     if (reading > 0) part('#photo-total').textContent = MSG.PHOTO_READING(count - reading + 1, count);
+    const heavy = ready && choice.quality === 'original' && estimate('original') > HEAVY;
+    part('#photo-hint').textContent = heavy ? MSG.PHOTO_HEAVY : '';
+    part('#photo-hint').hidden = !heavy;
     for (const { caption } of items) caption.hidden = onPage();
     const text = failures();
     part('#photo-status').textContent = text;
