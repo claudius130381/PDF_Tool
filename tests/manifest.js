@@ -8,5 +8,7 @@ export const TESTS = [
   'viewer',
   'save',
   'export',
+  'pdfops',
+  'export-text',
   'ui',
 ];
