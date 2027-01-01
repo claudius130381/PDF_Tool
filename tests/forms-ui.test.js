@@ -2,7 +2,6 @@
 import { test, assert, assertEqual, assertClose } from './runner.js';
 import { makeTransform } from '../js/coords.js';
 import { todayString } from '../js/tools/text.js';
-import { MSG } from '../js/messages.js';
 import { makeFormPdf, makeFormEdgePdf, makeRotatedFormPdf, makeYesNoPdf } from './fixtures.js';
 import { openInApp, pointer, until } from './app-driver.js';
 import { fieldValue } from './pdf-fields.js';
@@ -232,8 +231,12 @@ test('„Heute“ erscheint beim fokussierten Textfeld und setzt das Datum', asy
 
 test('Unterschriftsfeld meldet sich', async () => {
   await inApp(await makeFormPdf(), async (a) => {
+    // Eigene, leere Datenbank: gemerkte Unterschriften bleiben unberührt.
+    const url = new URL('../js/storage.js', import.meta.url).href;
+    (await a.win.eval(`import(${JSON.stringify(url)})`)).useDatabase('pdfwerkzeug-test-forms');
     a.hand.tap(center(a.field('Unterschrift').getBoundingClientRect()));
-    assertEqual([a.$('#message').hidden, a.$('#message-text').textContent], [false, MSG.SIGNATURE_LATER]);
+    await until(() => a.$('#signature-sheet').open, 'Blatt offen');
+    indexedDB.deleteDatabase('pdfwerkzeug-test-forms');
   });
 });
 

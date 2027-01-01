@@ -54,6 +54,30 @@
       <button type="button" id="save-confirm" class="primary">Speichern</button>
     </div>
   </dialog>
+  <dialog id="signature-sheet" aria-labelledby="signature-title" tabindex="-1">
+    <h2 id="signature-title">Unterschrift</h2>
+    <div id="sig-choose">
+      <ul id="sig-list"></ul>
+      <button type="button" id="sig-new">Neue Unterschrift</button>
+      <div class="actions">
+        <button type="button" id="sig-cancel-choose">Abbrechen</button>
+      </div>
+    </div>
+    <div id="sig-draw">
+      <div id="sig-pad" role="img" aria-label="Zeichenfläche"></div>
+      <div class="sig-inks" role="group" aria-label="Farbe">
+        <button type="button" data-ink="black" aria-label="Schwarz" title="Schwarz"><span class="swatch" style="background:#000"></span></button>
+        <button type="button" data-ink="blue" aria-label="Blau" title="Blau"><span class="swatch" style="background:rgb(0 51 179)"></span></button>
+      </div>
+      <label class="sig-name">Name <input type="text" id="sig-name" maxlength="40" autocomplete="off"></label>
+      <p class="sig-note">Wird nur auf diesem Gerät gemerkt.</p>
+      <div class="actions">
+        <button type="button" id="sig-clear">Löschen</button>
+        <button type="button" id="sig-cancel">Abbrechen</button>
+        <button type="button" id="sig-accept" class="primary">Übernehmen</button>
+      </div>
+    </div>
+  </dialog>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

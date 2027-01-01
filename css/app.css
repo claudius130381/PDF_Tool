@@ -459,6 +459,117 @@ dialog:focus-visible {
   }
 }
 
+/* --- Unterschrift-Blatt --- */
+
+#signature-sheet {
+  width: min(640px, 100%);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#signature-sheet h2 {
+  margin-bottom: 12px;
+}
+
+/* Immer weiss, wie die Seite. touch-action nur hier: nichts scrollt beim Zeichnen. */
+#sig-pad {
+  height: clamp(140px, 32dvh, 260px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#sig-pad svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sig-inks {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.sig-inks button[aria-pressed="true"] {
+  background: var(--accent-soft);
+}
+
+.sig-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sig-name input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  font-size: 16px; /* darunter zoomt Safari beim Antippen */
+}
+
+.sig-note {
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+#sig-list {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+#sig-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+#sig-list .sig-pick {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 6px;
+  border: 1px solid var(--line);
+}
+
+.sig-pick svg,
+button.sig-pick svg {
+  width: 140px;
+  height: 52px;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.sig-pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#sig-new {
+  width: 100%;
+  margin-bottom: 8px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
 /* Anzeige. touch-action: die Zwei-Finger-Geste übernimmt viewer.js. */
 #viewer {
   background: var(--backdrop);

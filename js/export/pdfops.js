@@ -83,6 +83,14 @@ export function upright([x, y], rotation = 0) {
   return { point, textMatrix: (u, v) => [cos, sin, -sin, cos, ...point(u, v)] };
 }
 
+// upright() für ein Rechteck [x0, y0, x1, y1] im Benutzerraum: Anker ist die
+// Ecke, die am Bildschirm oben links liegt; width, height wie dort gesehen.
+export function frameOf([x0, y0, x1, y1], rotation = 0) {
+  const corner = { 0: [x0, y1], 90: [x0, y0], 180: [x1, y0], 270: [x1, y1] }[rotation];
+  const [width, height] = rotation % 180 ? [y1 - y0, x1 - x0] : [x1 - x0, y1 - y0];
+  return { ...upright(corner, rotation), width, height };
+}
+
 // Kleinstes Rechteck [x0, y0, x1, y1] um alle Punkte.
 export function boundsOf(points) {
   const xs = points.map(([x]) => x);

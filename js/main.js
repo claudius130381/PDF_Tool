@@ -5,6 +5,7 @@ import { MSG } from './messages.js';
 import { createToolbar } from './toolbar.js';
 import { createOverlay } from './overlay.js';
 import { createTextTool, createMarkTool } from './tools/text.js';
+import { createSignatureTool } from './tools/signature.js';
 import { createSaveSheet } from './savesheet.js';
 import { bindHistory, historyShortcut, warnWhenDirty } from './history.js';
 import { readFields, createForms } from './forms.js';
@@ -38,6 +39,14 @@ function chooseTool(name) {
   current.tool = name;
   current.overlay.toolChanged();
   toolbar.setOptions(name, current.tools[name]?.options);
+  if (name === 'signature') current.tools.signature.open();
+  else current.tools.signature.reset();
+}
+
+// Nimmt nur den eigenen Hinweis wieder weg, keine andere Meldung.
+function showHint(text) {
+  if (text) showMessage(text, { notice: true });
+  else if ($('#message-text').textContent === MSG.SIGNATURE_PLACE) showMessage('');
 }
 
 // Auch aus dem Werkzeug Hand heraus lässt sich ein Text bearbeiten (Doppeltipp).
@@ -63,6 +72,7 @@ function showZoom(scale) {
 function close() {
   if (!current) return;
   current.tools.text.destroy();
+  current.tools.signature.destroy();
   current.forms.destroy();
   current.overlay.destroy();
   current.viewer.destroy();
@@ -93,9 +103,22 @@ function show(bytes, name, opened, fields) {
   const tools = {
     text: createTextTool({ viewer, store, overlay, onEditing: showEditing }),
     mark: createMarkTool({ viewer, store, overlay }),
+    signature: createSignatureTool({
+      viewer,
+      store,
+      overlay,
+      fields,
+      dialog: $('#signature-sheet'),
+      onHint: showHint,
+      onNotice: (text) => showMessage(text, { notice: true }),
+      onDone: () => {
+        toolbar.setActive('hand');
+        chooseTool('hand');
+      },
+    }),
   };
   const forms = createForms({
-    viewer, store, fields, onSignatureField: () => showMessage(MSG.SIGNATURE_LATER, { notice: true }),
+    viewer, store, fields, onSignatureField: (field) => tools.signature.sign(field),
   });
   current = { store, viewer, pdfs, tool: 'hand', editing: false, overlay, tools, forms };
 }

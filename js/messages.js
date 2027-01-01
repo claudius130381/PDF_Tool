@@ -10,7 +10,9 @@ export const MSG = {
   PREPARING: 'Wird vorbereitet …',
   TAP_AGAIN: 'Bitte nochmals auf „Speichern“ tippen.',
   DOWNLOADED: 'Als Download gespeichert: ', // gefolgt vom Dateinamen
-  SIGNATURE_LATER: 'Unterschrift folgt.',
+  SIGNATURE_PLACE: 'Auf die Seite tippen, um die Unterschrift zu platzieren.',
+  SIGNATURE_NOT_KEPT: 'Die Unterschrift liess sich auf diesem Gerät nicht merken. Platzieren geht trotzdem.',
+  SIGNATURE_NOT_DELETED: 'Die Unterschrift liess sich nicht löschen.',
   FIELD_NOT_SAVED: 'Dieses Feld konnte nicht gespeichert werden: ', // gefolgt vom Namen in „“
   FORM_NOT_SAVED: 'Die Formularfelder konnten nicht gespeichert werden. Alles andere ist gespeichert.',
   NOT_FLATTENED: 'Einige Formularfelder liessen sich nicht endgültig einbetten und bleiben änderbar.',

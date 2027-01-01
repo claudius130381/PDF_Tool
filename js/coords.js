@@ -44,3 +44,12 @@ export function makeTransform({ box: [x0, y0, x1, y1], rotation, scale }) {
     rectToScreen,
   };
 }
+
+// Grösstes Rechteck [x0, y0, x1, y1] mit dem Seitenverhältnis imgW : imgH,
+// zentriert in box.
+export function fitRect(imgW, imgH, [x0, y0, x1, y1]) {
+  const scale = Math.min((x1 - x0) / imgW, (y1 - y0) / imgH);
+  const [width, height] = [imgW * scale, imgH * scale];
+  const [left, top] = [(x0 + x1 - width) / 2, (y0 + y1 - height) / 2];
+  return [left, top, left + width, top + height];
+}

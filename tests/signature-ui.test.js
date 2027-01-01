@@ -1,0 +1,341 @@
+// Unterschrift in der echten App (Rahmen), mit eigener Datenbank.
+import { test, assert, assertEqual, assertClose } from './runner.js';
+import { openInApp, pointer, until } from './app-driver.js';
+import { makeFormPdf, makeTextPdf } from './fixtures.js';
+import { annotsOf, renderPage } from './pdf-reader.js';
+import { makeTransform } from '../js/coords.js';
+import { MSG } from '../js/messages.js';
+
+const DB = 'pdfwerkzeug-test-ui';
+const STORAGE = new URL('../js/storage.js', import.meta.url).href;
+const SIZE = { width: 390, height: 844, name: 'a.pdf' };
+
+const dropDatabase = () => new Promise((resolve, reject) => {
+  const request = indexedDB.deleteDatabase(DB);
+  request.onsuccess = resolve;
+  request.onerror = () => reject(request.error);
+});
+
+function driver(app) {
+  const { doc, win } = app;
+  const $ = (selector) => doc.querySelector(selector);
+  const all = (selector) => [...doc.querySelectorAll(selector)];
+  const center = (el) => {
+    const box = el.getBoundingClientRect();
+    return [box.left + box.width / 2, box.top + box.height / 2];
+  };
+  const a = {
+    ...app, $, all, center,
+    finger: pointer(app, { pointerType: 'touch' }),
+    sheet: () => $('#signature-sheet'),
+    elements: () => all('.overlay .element'),
+    page: () => $('.page'),
+    // Bildschirmbreite eines PDF-Punkts (A4).
+    scale: () => $('.page').getBoundingClientRect().width / 595,
+    frameOf(element) {
+      return element.querySelector('.bounds').getBoundingClientRect();
+    },
+    async openSheet() {
+      $('[data-tool="signature"]').click();
+      await until(() => a.sheet().open, 'Blatt offen');
+    },
+    // Zieht Striche auf der Zeichenfläche; Punkte als Anteile der Fläche.
+    draw(strokes = [[[0.1, 0.7], [0.3, 0.2], [0.5, 0.8], [0.9, 0.3]]]) {
+      const box = $('#sig-pad').getBoundingClientRect();
+      const at = ([u, v]) => [box.left + u * box.width, box.top + v * box.height];
+      for (const [first, ...rest] of strokes) {
+        a.finger.down(at(first));
+        for (const point of rest) a.finger.move(at(point));
+        a.finger.up(at(rest.at(-1) ?? first));
+      }
+    },
+    async accept() {
+      $('#sig-accept').click();
+      await until(() => !a.sheet().open, 'Blatt zu');
+    },
+    // Neue Unterschrift zeichnen und übernehmen.
+    async create({ name, strokes } = {}) {
+      await a.openSheet();
+      if (!$('#sig-choose').hidden) $('#sig-new').click();
+      a.draw(strokes);
+      if (name) $('#sig-name').value = name;
+      await a.accept();
+    },
+    async place([u, v] = [0.5, 0.5]) {
+      const count = a.elements().length;
+      const box = a.page().getBoundingClientRect();
+      a.finger.tap([box.left + u * box.width, box.top + v * box.height]);
+      await until(() => a.elements().length === count + 1, 'platziert');
+      return a.elements().at(-1);
+    },
+    async save({ flatten = false } = {}) {
+      let saved = null;
+      win.showSaveFilePicker = async () => ({ createWritable: async () => ({ write: async (data) => { saved = data; }, close: async () => {} }) });
+      $('#save').click();
+      if (flatten) $('#flatten').click();
+      await until(() => !$('#save-confirm').disabled, 'vorbereitet');
+      $('#save-confirm').click();
+      await until(() => !$('#save-sheet').open, 'Blatt zu');
+      return new Uint8Array(saved);
+    },
+    async stored() {
+      return (await win.eval(`import(${JSON.stringify(STORAGE)})`)).listSignatures();
+    },
+  };
+  return a;
+}
+
+// Öffnet die App auf der Testdatenbank.
+async function start(bytes, size = SIZE) {
+  const app = await openInApp(bytes, size);
+  (await app.win.eval(`import(${JSON.stringify(STORAGE)})`)).useDatabase(DB);
+  return driver(app);
+}
+
+// Jeder Test beginnt und endet ohne gemerkte Unterschriften.
+async function inApp(bytes, body, size) {
+  await dropDatabase();
+  let a = null;
+  try {
+    a = await start(bytes, size);
+    await body(a);
+  } finally {
+    a?.remove();
+    await dropDatabase();
+  }
+}
+
+test('Zeichenfläche: leer nicht annehmbar, Löschen, Masse für den Finger', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    await a.openSheet();
+    assertEqual([a.$('#sig-choose').hidden, a.$('#sig-draw').hidden, a.$('#sig-accept').disabled], [true, false, true]);
+    assertEqual(a.$('#sig-name').value, 'Unterschrift');
+    a.draw([[[0.5, 0.5]]]);
+    assertEqual(a.$('#sig-accept').disabled, true);
+    a.draw();
+    assertEqual([a.$('#sig-accept').disabled, a.all('#sig-pad path').length > 0], [false, true]);
+    a.$('#sig-clear').click();
+    assertEqual([a.$('#sig-accept').disabled, a.all('#sig-pad path').length], [true, 0]);
+
+    assertEqual(a.win.getComputedStyle(a.$('#sig-pad')).touchAction, 'none');
+    for (const button of a.sheet().querySelectorAll('button')) {
+      if (button.offsetParent === null) continue;
+      const box = button.getBoundingClientRect();
+      assert(box.width >= 44 && box.height >= 44, `${button.id || button.ariaLabel}: ${box.width}×${box.height}`);
+      assert(box.left >= 0 && box.right <= 390.5 && box.bottom <= 844.5, `${button.id} ausserhalb`);
+    }
+    assert(a.sheet().scrollWidth <= a.sheet().clientWidth, 'Blatt scrollt quer');
+    assert(a.$('#sig-pad').getBoundingClientRect().width >= 340, 'Fläche schmal');
+    assert(parseFloat(a.win.getComputedStyle(a.$('#sig-name')).fontSize) >= 16, 'Safari zoomt ins Namensfeld');
+    const move = new a.win.Event('touchmove', { bubbles: true, cancelable: true });
+    a.$('#sig-pad').dispatchEvent(move);
+    assert(move.defaultPrevented, 'touchmove nicht verhindert');
+  });
+});
+
+test('Zeichnen: Zeiger wird gefangen, zweiter Finger zeichnet nicht, Stift verdrängt Handballen', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    await a.openSheet();
+    const pad = a.$('#sig-pad');
+    const captured = [];
+    pad.setPointerCapture = (id) => captured.push(id);
+    const box = pad.getBoundingClientRect();
+    const first = pointer(a, { pointerType: 'touch', pointerId: 5 });
+    const second = pointer(a, { pointerType: 'touch', pointerId: 6, isPrimary: false });
+    first.down([box.left + 20, box.top + 20]);
+    second.down([box.left + 200, box.top + 100]).move([box.left + 220, box.top + 120]).up([box.left + 220, box.top + 120]);
+    assertEqual([a.all('#sig-pad path').length, captured], [1, [5]]);
+    const pen = pointer(a, { pointerType: 'pen', pointerId: 7 });
+    pen.down([box.left + 40, box.top + 80]).move([box.left + 140, box.top + 60]).up([box.left + 140, box.top + 60]);
+    first.move([box.left + 60, box.top + 60]).up([box.left + 60, box.top + 60]);
+    assertEqual([a.all('#sig-pad path').length, captured], [1, [5, 7]]);
+  });
+});
+
+test('Merken: mit Namen und Farbe, nach dem Neuladen noch da, Vorgabe „Kürzel“', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    await a.openSheet();
+    a.$('[data-ink="blue"]').click();
+    a.draw();
+    await a.accept();
+    const [record] = await a.stored();
+    assertEqual([record.name, record.color], ['Unterschrift', [0, 0.2, 0.7]]);
+    assert(record.strokes[0].flat().every((value) => value >= 0 && value <= 1), 'nicht normiert');
+    assert(record.png === undefined && record.width > 100, JSON.stringify([record.width, record.height]));
+    a.remove();
+
+    const again = await start(await makeTextPdf(1));
+    try {
+      await again.openSheet();
+      assertEqual([again.$('#sig-choose').hidden, again.all('.sig-pick').map((b) => b.textContent)], [false, ['Unterschrift']]);
+      again.$('#sig-new').click();
+      assertEqual([again.$('#sig-name').value, again.$('#sig-accept').disabled], ['Kürzel', true]);
+    } finally {
+      again.remove();
+    }
+  });
+});
+
+test('Gemerkte Unterschrift löschen', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    await a.create();
+    await a.create({ name: 'Kürzel' });
+    await a.openSheet();
+    assertEqual(a.all('.sig-pick').length, 2);
+    a.all('.sig-delete')[0].click();
+    await until(() => a.all('.sig-pick').length === 1, 'gelöscht');
+    assertEqual((await a.stored()).map((item) => item.name), ['Kürzel']);
+    a.$('.sig-delete').click();
+    await until(() => !a.$('#sig-draw').hidden, 'leer: zeichnen');
+    assertEqual(await a.stored(), []);
+  });
+});
+
+test('Abbrechen führt zurück zur Hand und merkt nichts', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    await a.openSheet();
+    a.draw();
+    a.$('#sig-cancel').click();
+    await until(() => !a.sheet().open, 'Blatt zu');
+    assertEqual(a.$('[data-tool="hand"]').getAttribute('aria-pressed'), 'true');
+    assertEqual([await a.stored(), a.elements().length], [[], 0]);
+  });
+});
+
+test('Platzieren mit 160 pt Breite, ausgewählt, ein Rückgängig-Schritt', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    await a.create();
+    assertEqual(a.$('[data-tool="signature"]').getAttribute('aria-pressed'), 'true');
+    assertEqual(a.$('#message').hidden, false);
+    const element = await a.place([0.5, 0.5]);
+    const frame = a.frameOf(element);
+    assertClose(frame.width, 160 * a.scale(), 1);
+    const [record] = await a.stored();
+    assertClose(frame.width / frame.height, record.width / record.height, 0.05);
+    const page = a.page().getBoundingClientRect();
+    assertClose(a.center(element.querySelector('.bounds')), [page.left + page.width / 2, page.top + page.height / 2], 1);
+    assertEqual([a.$('[data-tool="hand"]').getAttribute('aria-pressed'), a.$('#message').hidden], ['true', true]);
+    assert(a.$('.overlay .selection'), 'nicht ausgewählt');
+    a.$('#undo').click();
+    assertEqual([a.elements().length, a.$('#undo').disabled], [0, true]);
+    a.$('#redo').click();
+    assertEqual(a.elements().length, 1);
+  });
+});
+
+test('Am Rand getippt bleibt sie auf der Seite', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    await a.create();
+    const frame = a.frameOf(await a.place([0.99, 0.01]));
+    const page = a.page().getBoundingClientRect();
+    assert(frame.right <= page.right + 0.5 && frame.top >= page.top - 0.5, JSON.stringify([frame, page]));
+  });
+});
+
+test('Verschieben, Grösse mit festem Verhältnis, Löschen; Striche folgen', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    await a.create();
+    const element = await a.place();
+    const before = a.frameOf(element);
+    a.finger.drag(a.center(element.querySelector('.bounds')), a.center(element.querySelector('.bounds')).map((v) => v + 40));
+    const moved = a.frameOf(a.elements()[0]);
+    assertClose([moved.left - before.left, moved.top - before.top], [40, 40], 1);
+    const grip = a.center(a.$('[data-corner="right bottom"] .knob'));
+    a.finger.drag(grip, [grip[0] + 60, grip[1] + 5]);
+    const sized = a.frameOf(a.elements()[0]);
+    assertClose(sized.width, moved.width + 60, 1);
+    assertClose(sized.width / sized.height, moved.width / moved.height, 0.02);
+    const ink = a.elements()[0].querySelector('path').getBoundingClientRect();
+    assert(ink.width > moved.width * 0.9 && ink.right <= sized.right + 1, JSON.stringify(ink));
+    a.$('.delete-element').click();
+    assertEqual(a.elements().length, 0);
+  });
+});
+
+test('Speichern: Pfade am gewählten Ort, keine Anmerkung', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    await a.create({ strokes: [[[0.1, 0.2], [0.9, 0.8]]] });
+    const frame = a.frameOf(await a.place([0.5, 0.5]));
+    const page = a.page().getBoundingClientRect();
+    const transform = makeTransform({ box: [0, 0, 595, 842], rotation: 0, scale: page.width / 595 });
+    const [x0, y1] = transform.toPdf([frame.left - page.left, frame.top - page.top]);
+    const [x1, y0] = transform.toPdf([frame.right - page.left, frame.bottom - page.top]);
+    for (const flatten of [false, true]) {
+      const bytes = await a.save({ flatten });
+      assertEqual((await annotsOf(bytes, 0)).length, 0);
+      const view = await renderPage(bytes, 0);
+      assert(view.ink([x0, y0, x1, y1]) > 50, 'fehlt');
+      assertEqual(view.ink([x0, y0 - 100, x1, y0 - 10]), 0);
+    }
+  });
+});
+
+const fieldCenter = (a) => a.center(a.$('.form-signature'));
+const FIELD = [180, 330, 420, 390]; // Unterschriftsfeld in makeFormPdf
+
+// Der Rahmen liegt zentriert im Feld und berührt zwei Seiten.
+function assertFitted(a, element, record) {
+  const frame = a.frameOf(element);
+  const page = a.page().getBoundingClientRect();
+  const s = page.width / 595;
+  const field = { left: page.left + FIELD[0] * s, top: page.top + (842 - FIELD[3]) * s, width: 240 * s, height: 60 * s };
+  assertClose(
+    [frame.left + frame.width / 2, frame.top + frame.height / 2],
+    [field.left + field.width / 2, field.top + field.height / 2], 1,
+  );
+  assertClose(frame.width / frame.height, record.width / record.height, 0.05);
+  assert(Math.abs(frame.width - field.width) < 1 || Math.abs(frame.height - field.height) < 1, 'nicht eingepasst');
+  assert(frame.width <= field.width + 1 && frame.height <= field.height + 1, 'zu gross');
+}
+
+test('Unterschriftsfeld ohne gemerkte: zeichnen, dann ins Feld', async () => {
+  await inApp(await makeFormPdf(), async (a) => {
+    a.finger.tap(fieldCenter(a));
+    await until(() => a.sheet().open, 'Blatt offen');
+    a.draw();
+    await a.accept();
+    await until(() => a.elements().length === 1, 'im Feld');
+    assertFitted(a, a.elements()[0], (await a.stored())[0]);
+  });
+});
+
+test('Unterschriftsfeld mit einer gemerkten: direkt; mit zweien: zuerst wählen', async () => {
+  await inApp(await makeFormPdf(), async (a) => {
+    await a.create();
+    a.$('[data-tool="hand"]').click();
+    a.finger.tap(fieldCenter(a));
+    await until(() => a.elements().length === 1, 'direkt im Feld');
+    assertEqual(a.sheet().open, false);
+    a.$('#undo').click();
+
+    await a.create({ name: 'Kürzel', strokes: [[[0.4, 0.1], [0.45, 0.9]], [[0.55, 0.1], [0.6, 0.9]]] });
+    a.$('[data-tool="hand"]').click();
+    a.finger.tap(fieldCenter(a));
+    await until(() => a.sheet().open, 'Auswahl');
+    assertEqual([a.all('.sig-pick').length, a.elements().length], [2, 0]);
+    a.all('.sig-pick')[1].click();
+    await until(() => a.elements().length === 1, 'im Feld');
+    assertFitted(a, a.elements()[0], (await a.stored())[1]);
+  });
+});
+
+test('Mit gewähltem Werkzeug auf das Feld getippt: ins Feld eingepasst', async () => {
+  await inApp(await makeFormPdf(), async (a) => {
+    await a.create();
+    const at = fieldCenter(a);
+    a.finger.tap([at[0] + 30, at[1] + 5]);
+    await until(() => a.elements().length === 1, 'im Feld');
+    assertFitted(a, a.elements()[0], (await a.stored())[0]);
+  });
+});
+
+test('Merken nicht möglich: Meldung, platzieren geht trotzdem', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    await a.openSheet();
+    a.win.IDBFactory.prototype.open = () => { throw new a.win.DOMException('gesperrt', 'SecurityError'); };
+    a.draw();
+    await a.accept();
+    await until(() => a.$('#message-text').textContent === MSG.SIGNATURE_NOT_KEPT, 'Meldung');
+    await a.place();
+  });
+});

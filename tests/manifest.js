@@ -16,4 +16,9 @@ export const TESTS = [
   'forms',
   'forms-export',
   'forms-ui',
+  'storage',
+  'ink',
+  'export-image',
+  'export-signature',
+  'signature-ui',
 ];
