@@ -24,6 +24,10 @@ const grow = ({ left, top, width, height }, dx, dy = dx) => (
 // Um die Mitte herum mindestens size gross.
 const atLeast = (box, size) => grow(box, Math.max(0, (size - box.width) / 2), Math.max(0, (size - box.height) / 2));
 
+// Abstand eines Punkts vom Rahmen, innerhalb 0.
+const distance = ([x, y], { left, top, width, height }) => Math.hypot(
+  Math.max(left - x, 0, x - left - width), Math.max(top - y, 0, y - top - height));
+
 function setBox(rect, { left, top, width, height }) {
   for (const [key, value] of Object.entries({ x: left, y: top, width, height })) rect.setAttribute(key, value);
 }
@@ -34,6 +38,8 @@ export function createOverlay(viewer, store, { getTool }) {
   const tools = new Map(); // Name -> handlers
   const drawn = new Map(); // pageId -> { layer, key, elements }, was gerade gezeichnet ist
   const bounds = new WeakMap(); // g.element -> Rahmen des Elements in CSS-Pixeln der Seite
+  const cores = new WeakMap(); // g.element -> Fläche, die zu sehen ist, ohne Rand für den Finger
+  const sources = new WeakMap(); // g.element -> { el, key }, woraus es gezeichnet ist
   let selected = null;
   let hidden = null; // Element, das gerade in einem Eingabefeld bearbeitet wird
   let selection = null; // { layer, group, frame, grips, button }
@@ -53,12 +59,16 @@ export function createOverlay(viewer, store, { getTool }) {
   function fill(group, el, transform) {
     const shape = drawers.get(el.type).draw(el, transform);
     group.replaceChildren(shape);
+    group.removeAttribute('transform'); // Rest eines Ziehens
     const box = toBox((group.querySelector('.bounds') ?? group).getBBox());
     bounds.set(group, box);
+    const hit = group.querySelector('.hit');
+    const core = hit ? toBox(hit.getBBox()) : box;
+    cores.set(group, core);
     // Kleines und Dünnes soll auch der Finger treffen.
-    if (box.width < TOUCH && box.height < TOUCH) {
+    if (core.width < TOUCH || core.height < TOUCH) {
       const pad = svg('rect', { class: 'pad' });
-      setBox(pad, atLeast(box, TOUCH * 0.7));
+      setBox(pad, atLeast(core, TOUCH));
       group.prepend(pad);
     }
   }
@@ -79,12 +89,19 @@ export function createOverlay(viewer, store, { getTool }) {
     const before = drawn.get(pageId);
     if (!force && before?.layer === layer && before.key === key && same(before.elements, elements)) return;
     drawn.set(pageId, { layer, key, elements });
-    layer.replaceChildren();
-    for (const el of elements) {
-      const group = svg('g', { class: 'element', 'data-id': el.id });
-      layer.append(group);
+    // Unverändertes bleibt stehen: ein eben berührtes Element darf nicht aus dem
+    // Dokument verschwinden, sonst ginge die Geste verloren.
+    const old = new Map([...layer.querySelectorAll('.element')].map((group) => [group.dataset.id, group]));
+    const groups = elements.map((el) => old.get(el.id) ?? svg('g', { class: 'element', 'data-id': el.id }));
+    for (const group of old.values()) if (!groups.includes(group)) group.remove();
+    elements.forEach((el, i) => {
+      const group = groups[i];
+      if (layer.children[i] !== group) layer.insertBefore(group, layer.children[i] ?? null);
+      const source = sources.get(group);
+      if (!force && source?.el === el && source.key === key) return;
+      sources.set(group, { el, key });
       fill(group, el, transform);
-    }
+    });
   }
 
   function redraw({ force = false } = {}) {
@@ -169,6 +186,20 @@ export function createOverlay(viewer, store, { getTool }) {
     return [event.clientX - box.left, event.clientY - box.top];
   };
 
+  // Element unter dem Zeiger. Wo sich die vergrösserten Trefferflächen
+  // überlappen, gewinnt das nächste; exact lässt diese Ränder ganz weg.
+  function elementAt(layer, pageId, event, exact) {
+    const point = pointOn(pageId, event);
+    let best = null;
+    for (const node of document.elementsFromPoint(event.clientX, event.clientY)) {
+      const group = layer.contains(node) ? node.closest('.element') : null;
+      if (!group) continue;
+      const away = node.matches('.pad') ? distance(point, cores.get(group)) : 0;
+      if ((!exact || away === 0) && (!best || away < best.away)) best = { away, id: group.dataset.id };
+    }
+    return best?.id ?? null;
+  }
+
   function startTool(handlers, pageId, event) {
     const pt = (ev) => viewer.transformFor(pageId).toPdf(pointOn(pageId, ev));
     gesture = {
@@ -177,7 +208,7 @@ export function createOverlay(viewer, store, { getTool }) {
       end: (ev) => handlers.onUp?.(pt(ev), ev),
       cancel: () => handlers.onCancel?.(),
     };
-    handlers.onDown?.(pt(event), pageId, event);
+    handlers.onDown?.(pt(event), pageId, event, elementAt(layerOf(pageId), pageId, event, true));
   }
 
   // Ziehen am Element (corner null) oder an einem Anfasser.
@@ -255,7 +286,7 @@ export function createOverlay(viewer, store, { getTool }) {
     } else if (handlers) {
       startTool(handlers, pageId, event);
     } else {
-      const id = event.target.closest('.element')?.dataset.id;
+      const id = elementAt(layer, pageId, event, false);
       if (!id) return;
       if (id !== selected) select(id);
       startDrag(elementById(id), null, event);
@@ -326,13 +357,15 @@ export function createOverlay(viewer, store, { getTool }) {
 
     // draw(el, transform) -> SVGElement in CSS-Pixeln der Seite (transform wie
     // viewer.transformFor, samt scale und rotation). Enthält es ein Element der
-    // Klasse „bounds“, gilt dieses als Rahmen, sonst der Umriss des Ganzen.
+    // Klasse „bounds“, gilt dieses als Rahmen, sonst der Umriss des Ganzen; eines
+    // der Klasse „hit“ ist die Fläche zum Antippen, falls sie kleiner ist.
     registerDrawer(type, draw, { resizable = true, onDoubleTap = null } = {}) {
       drawers.set(type, { draw, resizable, onDoubleTap });
       redraw();
     },
 
-    // handlers: { onDown(pt, pageId, ev), onMove(pt, ev), onUp(pt, ev), onCancel(), cursor }.
+    // elementId in onDown: das Element genau unter dem Zeiger oder null.
+    // handlers: { onDown(pt, pageId, ev, elementId), onMove(pt, ev), onUp(pt, ev), onCancel(), cursor }.
     // Ohne onMove ist es ein Tipp-Werkzeug: ein Finger darf dann scrollen.
     registerTool(name, handlers) {
       tools.set(name, handlers);

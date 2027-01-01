@@ -119,6 +119,20 @@ for (const flatten of [false, true]) {
   });
 }
 
+// Die Box der Anmerkung schneidet ab, was über sie hinausragt.
+for (const [char, height] of [['Ü', 21.5], ['É', 21.8]]) {
+  test(`Akzent auf ${char} bleibt in der ersten Zeile ganz`, async () => {
+    const src = await makeTextPdf(1);
+    const boxes = [];
+    for (const flatten of [false, true]) {
+      const { bytes } = await exported(src, 1, [text({ y: 500, text: char, size: 24 })], { flatten });
+      boxes.push((await renderPage(bytes, 0, { scale: 10 })).box([90, 460, 140, 510]));
+    }
+    assertClose([boxes[0].top, boxes[0].height], [boxes[1].top, boxes[1].height], 0.11);
+    assert(boxes[0].height > height, JSON.stringify(boxes));
+  });
+}
+
 test('Anmerkung: Druckbar, mit Datum und Element-ID', async () => {
   const { bytes } = await exported(await makeTextPdf(1), 1, [text({ color: [0, 0, 1] })]);
   const doc = await PDFDocument.load(bytes);

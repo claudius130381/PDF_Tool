@@ -9,7 +9,9 @@ import {
 const helvetica = StandardFontEmbedder.for(StandardFonts.Helvetica);
 
 export const LINE_HEIGHT = 1.2; // mal Schriftgrösse
-export const BASELINE = 0.87; // Abstand der Grundlinie von der Oberkante der Zeile, mal Schriftgrösse
+// Abstand der Grundlinie von der Oberkante der Zeile, mal Schriftgrösse. So hoch,
+// dass auch É und Å (0.93) in die Box der Anmerkung passen.
+export const BASELINE = 0.94;
 
 // --- Text ---
 

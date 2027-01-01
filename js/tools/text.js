@@ -8,6 +8,7 @@ const TEXT_WIDTH = 200; // pt, neuer Text
 const MIN_TEXT_WIDTH = 60; // pt, so viel Platz bleibt rechts vom Tipp mindestens
 const MIN_FONT_PX = 16; // darunter zoomt Safari beim Tippen in die Seite
 const FIELD_MARGIN = 4; // px, damit der Rand des Eingabefelds auf der Seite sichtbar bleibt
+const FIELD_BASELINE = 0.87; // Grundlinie im Eingabefeld, wie BASELINE, vom Browser gegeben
 const MARK_SIZE = 14; // pt
 
 // Im Format TT.MM.JJJJ.
@@ -29,7 +30,7 @@ export function drawText(el, transform) {
   return svg('g', { class: 'free-text' },
     svg('rect', { class: 'bounds', x, y, width: el.w * scale, height }),
     // Antippen lässt sich nur, wo auch Text steht, nicht die leere Breite.
-    svg('rect', { class: 'pad', x, y, width: written, height }),
+    svg('rect', { class: 'hit', x, y, width: written, height }),
     ...lines.map((line, i) => {
       const text = svg('text', {
         x, y: y + (i * LINE_HEIGHT + BASELINE) * size, 'font-size': size, fill: cssColor(el.color),
@@ -78,7 +79,7 @@ export function createTextTool({ viewer, store, overlay, onEditing }) {
     const width = Math.min(el.w * transform.scale * enlarge, transform.width - 2 * FIELD_MARGIN);
     Object.assign(field.style, {
       left: `${Math.max(0, Math.min(x, transform.width - FIELD_MARGIN - width))}px`,
-      top: `${y}px`,
+      top: `${y + (BASELINE - FIELD_BASELINE) * size}px`, // die Schrift springt beim Verlassen nicht
       width: `${width}px`,
       fontSize: `${size * enlarge}px`,
       lineHeight: LINE_HEIGHT,
@@ -148,9 +149,7 @@ export function createTextTool({ viewer, store, overlay, onEditing }) {
   overlay.registerDrawer('text', drawText, { onDoubleTap: (el) => open(el, false) });
   overlay.registerTool('text', {
     cursor: 'text',
-    onDown(pt, pageId, event) {
-      pressed = { pt, pageId, id: event.target.closest('.element')?.dataset.id };
-    },
+    onDown(pt, pageId, event, id) { pressed = { pt, pageId, id }; },
     onUp() {
       const { pt, pageId, id } = pressed;
       const el = store.get().elements.find((other) => other.id === id);

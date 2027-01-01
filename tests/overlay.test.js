@@ -415,6 +415,91 @@ test('390 px: Anfasser, Papierkorb und Optionen mindestens 44 px', async () => {
   }, { width: 390, height: 844, touch: { pointerType: 'touch' } });
 });
 
+const phone = { width: 390, height: 844, touch: { pointerType: 'touch' } };
+const textBox = (a, i) => a.elements()[i].querySelector('text').getBoundingClientRect();
+const below = ([x, y], dy) => [x, y + dy];
+
+test('390 px: nicht ausgewählter Text und Häkchen sind auch 18 px daneben zu treffen', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    place(a, 0.3, 0.3, 'Hallo');
+    a.tool('mark');
+    a.hand.tap(a.at(0.5, 0.6));
+    a.tool('hand');
+    // Abwechselnd, sonst wäre der zweite Tipp ein Doppeltipp.
+    for (const dy of [-18, 18]) {
+      for (const [i, box] of [[0, textBox(a, 0)], [1, boxOf(a.elements()[1])]]) {
+        a.hand.tap(below(middle(box), dy));
+        assert(a.frame(), `Element ${i} bei ${dy} px verfehlt`);
+        a.key('Escape');
+      }
+    }
+    // Die Fläche folgt dem Geschriebenen, nicht der leeren Breite des Rahmens.
+    const frame = boxOf(a.elements()[0]);
+    a.hand.tap([frame.right - 5, frame.top + 5]);
+    assertEqual(a.frame(), null);
+    // Doppeltipp knapp daneben bearbeitet.
+    const near = below(middle(textBox(a, 0)), 18);
+    a.hand.tap(near).tap(near);
+    assertEqual(a.editor()?.value, 'Hallo');
+  }, phone);
+});
+
+test('390 px: überlappen sich die Trefferflächen, gewinnt das nähere Element', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    a.tool('mark');
+    const upper = a.at(0.5, 0.3);
+    a.hand.tap(upper).tap(below(upper, 24)); // das untere liegt zuoberst
+    a.tool('hand');
+    for (const [dy, index] of [[9, 0], [15, 1], [-15, 0]]) {
+      a.hand.tap(below(upper, dy));
+      const centre = middle(a.frame());
+      assertClose(centre[1], upper[1] + 24 * index, 1);
+      a.key('Escape');
+    }
+  }, phone);
+});
+
+test('390 px: das Textwerkzeug setzt auch knapp unter vorhandenem Text neuen', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    place(a, 0.3, 0.3, 'Hallo');
+    a.tool('text');
+    a.hand.tap(below(middle(textBox(a, 0)), 18));
+    assertEqual(a.editor()?.value, '');
+  }, phone);
+});
+
+for (const touch of [undefined, { pointerType: 'touch' }]) {
+  const kind = touch?.pointerType ?? 'mouse';
+  test(`Tipp auf ein anderes Element während der Bearbeitung zählt (${kind})`, async () => {
+    await inApp(await makeTextPdf(1), async (a) => {
+      place(a, 0.3, 0.1, 'Hallo');
+      a.tool('text');
+      a.hand.tap(a.at(0.3, 0.3));
+      a.type('zwei');
+      a.hand.tap(middle(textBox(a, 0)));
+      assertEqual([a.editor()?.value, a.elements().length], ['Hallo', 1]);
+      a.editor().blur();
+      assertEqual(a.elements().map((el) => el.textContent), ['Hallo', 'zwei']); // Reihenfolge bleibt
+
+      // Werkzeug Hand: nach dem Doppeltipp auf den einen gleich den anderen ziehen.
+      a.tool('hand');
+      const second = middle(textBox(a, 1));
+      a.hand.tap(second).tap(second);
+      assertEqual(a.editor().value, 'zwei');
+      a.type('drei');
+      const target = a.elements()[0];
+      const from = middle(textBox(a, 0));
+      const before = boxOf(target);
+      a.hand.down(from);
+      assert(target.isConnected, 'berührtes Element wurde ersetzt');
+      a.hand.move([from[0] + 30, from[1]]).move([from[0] + 60, from[1]]).up([from[0] + 60, from[1]]);
+      assertEqual(a.elements().map((el) => el.textContent), ['Hallo', 'drei']);
+      assertClose(boxOf(a.elements()[0]).left - before.left, 60, 0.5);
+      assert(a.frame(), 'nicht ausgewählt');
+    }, { touch });
+  });
+}
+
 test('390 px: die Leiste bleibt über der Bildschirmtastatur', async () => {
   await inApp(await makeTextPdf(1), async (a) => {
     a.tool('text');
