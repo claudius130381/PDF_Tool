@@ -46,6 +46,12 @@ async function write(handle, bytes) {
 }
 
 // Liefert 'saved' | 'shared' | 'downloaded' | 'cancelled'.
+// Der Weg, der ohne frischen Klick geht; auch als Ausweg nach Verweigerung.
+export async function downloadBytes(bytes, name) {
+  download(new File([bytes], name, { type: PDF }), name);
+  return 'downloaded';
+}
+
 // Wirft mit code 'REFUSED', wenn Dialog oder Teilen verweigert werden.
 // env nur für Tests: die Fähigkeiten des Browsers.
 export async function saveBytes(bytes, name, env = browser()) {

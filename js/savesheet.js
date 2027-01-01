@@ -4,10 +4,10 @@
 // langen Exports verfällt. Deshalb wird exportiert, sobald das Blatt offen ist,
 // und der Klick auf „Speichern“ legt nur noch die fertigen Bytes ab.
 import { exportPdf } from './export/index.js';
-import { outputName, saveBytes } from './save.js';
+import { outputName, saveBytes, downloadBytes } from './save.js';
 import { MSG } from './messages.js';
 
-const IO = { exportPdf, saveBytes };
+const IO = { exportPdf, saveBytes, downloadBytes };
 
 // prepared: { state, flatten, bytes, warnings }. Ruft saveBytes noch im selben
 // Aufruf, ohne vorheriges await. Liefert { result, warnings }; result ist
@@ -30,6 +30,7 @@ export function createSaveSheet(dialog, { onDone, onError }, io = IO) {
   const confirm = part('#save-confirm');
   const flatten = part('#flatten');
   const status = part('#save-status');
+  const instead = part('#save-download'); // nur nach einer Verweigerung
   let store = null;
   let unsubscribe = () => {};
   let opening = 0; // zählt die Öffnungen des Blatts
@@ -37,8 +38,9 @@ export function createSaveSheet(dialog, { onDone, onError }, io = IO) {
   let prepared = null;
   let busy = false;
 
-  function show(text, ready) {
+  function show(text, ready, refused = false) {
     status.textContent = text;
+    instead.hidden = !refused;
     confirm.disabled = !ready;
     flatten.disabled = busy;
   }
@@ -76,7 +78,8 @@ export function createSaveSheet(dialog, { onDone, onError }, io = IO) {
     }
   }
 
-  confirm.addEventListener('click', async () => {
+  // Legt die fertigen Bytes mit put (saveBytes oder downloadBytes) ab.
+  async function deliver(put) {
     if (!prepared || prepared.state !== store.get() || prepared.flatten !== flatten.checked) {
       prepare();
       return;
@@ -84,7 +87,7 @@ export function createSaveSheet(dialog, { onDone, onError }, io = IO) {
     const saving = store;
     const mine = opening;
     const name = outputName(prepared.state.docs.d1.name);
-    const pending = performSave(saving, prepared, io); // sofort, noch im Klick
+    const pending = performSave(saving, prepared, { saveBytes: put }); // sofort, noch im Klick
     busy = true;
     show('', false);
     try {
@@ -97,7 +100,7 @@ export function createSaveSheet(dialog, { onDone, onError }, io = IO) {
       if (store !== saving) return;
       // Verweigert: Blatt und Bytes bleiben, der nächste Klick zählt neu.
       if (error.code === 'REFUSED') {
-        if (mine === opening && prepared) show(MSG.TAP_AGAIN, true);
+        if (mine === opening && prepared) show(MSG.TAP_AGAIN, true, true);
         return;
       }
       if (mine === opening) dismiss();
@@ -106,7 +109,10 @@ export function createSaveSheet(dialog, { onDone, onError }, io = IO) {
       busy = false;
       flatten.disabled = false;
     }
-  });
+  }
+
+  confirm.addEventListener('click', () => deliver(io.saveBytes));
+  instead.addEventListener('click', () => deliver(io.downloadBytes));
 
   flatten.addEventListener('change', prepare);
   part('#save-cancel').addEventListener('click', dismiss);

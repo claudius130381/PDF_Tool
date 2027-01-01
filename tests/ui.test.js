@@ -60,6 +60,7 @@ async function testSheet(save = async () => 'saved') {
   document.body.append(dialog);
   const exports = [];
   const saves = [];
+  const downloads = [];
   const done = [];
   const errors = [];
   const sheet = createSaveSheet(dialog, { onDone: (texts) => done.push(texts), onError: (e) => errors.push(e.message) }, {
@@ -72,11 +73,12 @@ async function testSheet(save = async () => 'saved') {
       });
     }),
     saveBytes: (bytes, name) => { saves.push(bytes[0]); return save(bytes, name); },
+    downloadBytes: async (bytes, name) => { downloads.push([bytes[0], name]); return 'downloaded'; },
   });
   const part = (selector) => dialog.querySelector(selector);
   const flip = () => { part('#flatten').click(); };
   const shown = () => [part('#save-confirm').disabled, part('#save-status').textContent];
-  return { sheet, dialog, part, exports, saves, done, errors, flip, shown, remove: () => dialog.remove() };
+  return { sheet, dialog, part, exports, saves, downloads, done, errors, flip, shown, remove: () => dialog.remove() };
 }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -366,4 +368,69 @@ test('Ohne Dialog und Teilen: Download wird in der App angesagt', async () => {
     [['Plan-bearbeitet.pdf'], 'Als Download gespeichert: Plan-bearbeitet.pdf']);
   assertEqual(doc.querySelector('#message').getAttribute('role'), 'status');
   app.remove();
+});
+
+// Nachgebaute Verweigerung in diesem Fenster bzw. in dem der App.
+function refuse(win, how) {
+  const denied = async () => { throw new win.DOMException('x', 'NotAllowedError'); };
+  win.showSaveFilePicker = how === 'picker' ? denied : undefined;
+  Object.defineProperty(win.navigator, 'canShare', { value: () => true, configurable: true });
+  Object.defineProperty(win.navigator, 'share', { value: denied, configurable: true });
+  const names = [];
+  win.HTMLAnchorElement.prototype.click = function click() { names.push(this.download); };
+  return names;
+}
+
+for (const how of ['picker', 'share']) {
+  test(`${how} verweigert: „Stattdessen herunterladen“ führt hinaus`, async () => {
+    const app = await openedApp(390, 844);
+    const { doc, win } = app;
+    const names = refuse(win, how);
+    doc.querySelector('#save').click();
+    const button = doc.querySelector('#save-download');
+    assertEqual(button.getClientRects().length, 0); // erst nach einer Verweigerung
+    await tapSave(doc);
+    await until(() => button.getClientRects().length > 0, 'Knopf');
+    const { width, height } = button.getBoundingClientRect();
+    assert(width >= 44 && height >= 44, `${width}×${height}`);
+    assertEqual([button.textContent.trim(), names, doc.querySelector('#save-status').textContent],
+      ['Stattdessen herunterladen', [], MSG.TAP_AGAIN]);
+    button.click();
+    await until(() => !doc.querySelector('#save-sheet').open, 'Blatt zu');
+    assertEqual([names, doc.querySelector('#message-text').textContent],
+      [['Plan-bearbeitet.pdf'], 'Als Download gespeichert: Plan-bearbeitet.pdf']);
+    app.remove();
+  });
+}
+
+const refused = async () => { throw Object.assign(new Error('nein'), { code: 'REFUSED' }); };
+
+test('Blatt: Download nach Verweigerung gilt als gespeichert', async () => {
+  const t = await testSheet(refused);
+  const store = dirtyStore();
+  t.sheet.open(store);
+  await t.exports[0].finish();
+  t.part('#save-confirm').click();
+  await tick();
+  t.part('#save-download').click();
+  await tick();
+  assertEqual([t.downloads, t.done, store.get().dirty, t.dialog.open],
+    [[[1, 'a-bearbeitet.pdf']], [[`${MSG.DOWNLOADED}a-bearbeitet.pdf`]], false, false]);
+  t.remove();
+});
+
+test('Blatt: nach Änderung oder Schalter kein Download des alten Stands', async () => {
+  const t = await testSheet(refused);
+  const store = dirtyStore();
+  t.sheet.open(store);
+  await t.exports[0].finish();
+  t.part('#save-confirm').click();
+  await tick();
+  const button = t.part('#save-download');
+  assertEqual(button.hidden, false);
+  t.flip();
+  assertEqual(button.hidden, true);
+  button.click(); // auch ein durchgerutschter Klick speichert nichts Altes
+  assertEqual([t.downloads, store.get().dirty], [[], true]);
+  t.remove();
 });

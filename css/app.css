@@ -385,6 +385,13 @@ dialog:focus-visible {
   line-height: 1.4;
 }
 
+#save-download {
+  width: 100%;
+  margin-bottom: 8px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .actions {
   display: flex;
   justify-content: flex-end;
