@@ -9,14 +9,22 @@ import { openPdf } from './viewer.js';
 import { MSG } from './messages.js';
 
 const DELAY = 2000; // ms nach der letzten Änderung
-const RETRY = 30_000; // ms nach einem Fehler
+const SOON = 300; // ms, wenn grosse Daten dazukamen: im Hintergrund bliebe dafür kaum Zeit
+const MAX_WAIT = 15_000; // ms nach der ersten ungesicherten Änderung
+const RETRY = 30_000; // ms nach einem gescheiterten Sichern
+const backoff = (failures) => Math.min(1000 * 2 ** (failures - 1), RETRY);
 
 const dateTime = new Intl.DateTimeFormat('de-CH', {
   day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
 
+// Nur was pdf.js selbst für ungültig erklärt, ist sicher beschädigt. Alles andere
+// (Speicher knapp, Worker nicht geladen) kann beim nächsten Mal gelingen.
+const isInvalid = (error) => error.code === 'NOT_PDF' && error.cause?.name === 'InvalidPDFException';
+
 // { state, pdfs: Map docId -> Ergebnis von openPdf }. Fotoseiten werden aus den
 // vollen Fotos angezeigt: ihre kleinere Bildschirmfassung ist nicht gesichert.
+// Wirft mit code 'DRAFT_DAMAGED', wenn ein neuer Versuch sicher nichts nützt.
 export async function openDraft() {
   const draft = await loadDraft();
   if (!draft) throw damaged('verschwunden');
@@ -24,49 +32,59 @@ export async function openDraft() {
   const pdfs = new Map();
   try {
     for (const [docId, { bytes }] of Object.entries(state.docs)) pdfs.set(docId, await openPdf(bytes));
-    if (state.pages.some(({ docId, srcIndex }) => !(srcIndex < pdfs.get(docId).pageCount))) throw new Error('Seite fehlt');
+    if (state.pages.some(({ docId, srcIndex }) => !(srcIndex < pdfs.get(docId).pageCount))) throw damaged('Seite fehlt');
     return { state, pdfs };
   } catch (error) {
     for (const { pdf } of pdfs.values()) pdf.destroy();
-    throw damaged(error);
+    throw isInvalid(error) ? damaged(error) : error;
   }
 }
 
 // root: das Band aus index.html. commit() übernimmt offene Eingaben,
 // onNotice(text) zeigt eine Mitteilung, onRestore() stellt mit openDraft wieder her.
 // Liefert:
-//   ready              erfüllt, sobald klar ist, ob es einen Zwischenstand gibt
+//   ready              erfüllt nach dem ersten Versuch, einen Zwischenstand zu finden
 //   offered()          wartet einer auf die Entscheidung des Benutzers?
 //   watch(store, { restored })  ab jetzt dieses Dokument sichern
+//   release()          es ist kein Dokument mehr offen
 //   flush()            sofort sichern
 export function createDrafts(root, { commit, onNotice, onRestore }) {
   const part = (selector) => root.querySelector(selector);
   const told = new Set();
   let store = null;
   let unsubscribe = () => {};
-  let stored = null; // der zuletzt gesicherte Zustand
+  let stored = null; // der zuletzt gesicherte Zustand; null: von diesem Dokument nichts
   let owner = false;
+  let elsewhere = false; // hält ihn ein anderer Tab?
   let checked = false; // wissen wir, was schon gespeichert war?
-  let offer = null;
+  let misses = 0; // gescheiterte Versuche, das herauszufinden
+  let claimTimer = 0;
+  let uncleared = 0; // gescheiterte Versuche zu löschen
+  let clearTimer = 0;
+  let offer = null; // { name, savedAt, damaged, failed }
   let failing = false;
   let timer = 0;
+  let due = 0; // wann timer abläuft
+  let since = null; // Zeitpunkt der ersten ungesicherten Änderung
 
-  // --- Eines nach dem andern; was wartet, wird vom Neueren ersetzt ---
+  const unsaved = () => Boolean(store?.get().dirty) && store.get() !== stored;
 
-  let next = null;
+  // --- Eines nach dem andern ---
+
+  const wanted = new Set();
   let running = null;
 
   async function work() {
-    while (next) {
-      const job = next;
-      next = null;
+    for (;;) {
+      const job = [claim, clear, save].find((one) => wanted.delete(one));
+      if (!job) break;
       await job().catch((error) => console.warn(error));
     }
     running = null;
   }
 
-  function enqueue(job) {
-    next = job;
+  function wake(job) {
+    wanted.add(job);
     running ??= work();
     return running;
   }
@@ -77,27 +95,50 @@ export function createDrafts(root, { commit, onNotice, onRestore }) {
     onNotice(text);
   }
 
-  // --- Das Angebot ---
+  // --- Das Band: das Angebot und was gilt, solange es gilt ---
 
-  function showOffer(info) {
-    offer = info;
-    root.hidden = !info;
-    if (!info) return;
-    part('#draft-text').textContent = info.damaged
-      ? MSG.DRAFT_DAMAGED : MSG.DRAFT_FOUND(dateTime.format(info.savedAt));
-    part('#draft-name').textContent = info.name;
-    part('#draft-restore').hidden = info.damaged;
+  function render() {
+    const notes = [];
+    if (elsewhere) notes.push(MSG.DRAFT_OTHER_TAB);
+    if (offer?.failed) notes.push(MSG.DRAFT_NOT_READ);
+    if (offer && store) notes.push(MSG.DRAFT_WAITING);
+    const note = notes.join(' ');
+    // Unverändertes nicht neu setzen, sonst liest es der Screenreader wieder vor.
+    if (part('#draft-note').textContent !== note) part('#draft-note').textContent = note;
+    part('#draft-offer').hidden = !offer;
+    part('#draft-text').textContent = offer && (offer.damaged
+      ? MSG.DRAFT_DAMAGED : MSG.DRAFT_FOUND(dateTime.format(offer.savedAt)));
+    part('#draft-name').textContent = offer?.name ?? '';
+    part('#draft-actions').hidden = !offer;
+    part('#draft-restore').hidden = Boolean(offer?.damaged);
+    root.hidden = !offer && notes.length === 0;
   }
 
-  // Gehört der Zwischenstand diesem Tab? Zeigt dabei an, was ein früherer hinterliess.
+  // Gehört der Zwischenstand diesem Tab, und was hinterliess ein früherer? Gelingt
+  // das nicht, wird es in wachsenden Abständen wiederholt.
   async function claim() {
-    if (checked) return true;
-    owner ||= await claimDraft();
-    if (!owner) return false;
-    const info = await draftInfo();
-    checked = true;
-    if (info) showOffer(info);
-    return true;
+    if (checked) return;
+    clearTimeout(claimTimer);
+    let problem = null;
+    try {
+      owner ||= await claimDraft();
+      elsewhere = !owner;
+      if (owner) {
+        offer = await draftInfo();
+        checked = true;
+      }
+    } catch (error) {
+      console.warn(error);
+      problem = unsaved() ? MSG.DRAFT_UNAVAILABLE : MSG.DRAFT_NOT_CHECKED;
+    }
+    render();
+    if (checked) {
+      if (unsaved() && !offer) wake(save);
+      return;
+    }
+    misses += 1;
+    if (problem && (misses > 1 || unsaved())) tell(problem);
+    claimTimer = setTimeout(() => wake(claim), backoff(misses));
   }
 
   part('#draft-restore').addEventListener('click', async () => {
@@ -107,96 +148,132 @@ export function createDrafts(root, { commit, onNotice, onRestore }) {
       await onRestore();
     } catch (error) {
       console.warn(error);
-      if (error.code === 'DRAFT_DAMAGED') {
-        if (offer) showOffer({ ...offer, damaged: true });
-      } else {
-        onNotice(MSG.DRAFT_NOT_READ);
-      }
+      if (offer) offer = { ...offer, ...(error.code === 'DRAFT_DAMAGED' ? { damaged: true, failed: false } : { failed: true }) };
+      render();
     }
     for (const button of buttons) button.disabled = false;
   });
 
   part('#draft-discard').addEventListener('click', () => {
-    showOffer(null);
-    enqueue(clear);
-    failing = false; // was offen ist, jetzt ohne Aufschub sichern
+    offer = null;
+    render();
+    wake(clear);
     if (unsaved()) schedule();
   });
 
   // --- Sichern und löschen ---
 
-  const unsaved = () => Boolean(store?.get().dirty) && store.get() !== stored;
-
+  // Löscht, was zu keinem ungespeicherten Dokument mehr gehört.
   async function clear() {
-    if (checked && !offer) await clearDraft();
+    clearTimeout(clearTimer);
+    if (!checked || offer || stored) {
+      uncleared = 0;
+      return;
+    }
+    try {
+      await clearDraft();
+      uncleared = 0;
+    } catch (error) {
+      console.warn(error);
+      uncleared += 1;
+      clearTimer = setTimeout(() => wake(clear), backoff(uncleared));
+    }
   }
 
   async function save() {
-    if (!unsaved() || offer) return;
+    if (!checked || !unsaved() || offer) return;
+    const saving = store;
+    const state = saving.get();
     let problem = null;
     try {
-      if (!await claim()) problem = MSG.DRAFT_OTHER_TAB;
-      else if (offer) return; // eben erst gefunden
-      else {
-        const state = store.get();
-        if (await saveDraft(state)) stored = state;
-        else problem = MSG.DRAFT_FAILED;
-      }
+      if (!await saveDraft(state)) problem = MSG.DRAFT_FAILED;
     } catch (error) {
       console.warn(error);
       problem = MSG.DRAFT_UNAVAILABLE;
     }
+    // Inzwischen gespeichert oder ein anderes Dokument: das Löschen wartet schon.
+    if (store !== saving || !saving.get().dirty) return;
     failing = problem !== null;
-    if (!failing) return;
-    tell(problem);
+    if (failing) tell(problem);
+    else stored = state;
+    if (!unsaved()) return;
+    stop();
     schedule();
   }
 
   function stop() {
     clearTimeout(timer);
     timer = 0;
+    since = null;
   }
 
   function flush() {
     stop();
-    return unsaved() && !offer ? enqueue(save) : running;
+    if (uncleared > 0) wake(clear);
+    if (unsaved() && !offer) wake(checked ? save : claim);
+    return running;
   }
 
-  // Nach einem Fehler seltener, und weitere Änderungen schieben es nicht hinaus.
+  // Nach einem Fehler seltener. Weitere Änderungen schieben weder das noch das
+  // Sichern neuer Dokumente und Fotos hinaus.
   function schedule() {
-    if (failing && timer) return;
-    stop();
-    timer = setTimeout(flush, failing ? RETRY : DELAY);
+    const now = performance.now();
+    const state = store.get();
+    since ??= now;
+    const large = state.docs !== stored?.docs || state.images !== stored?.images;
+    let at = Math.min(now + DELAY, since + MAX_WAIT);
+    if (large) at = now + SOON;
+    if (failing) at = now + RETRY;
+    if (timer && (large || failing)) at = Math.min(at, due);
+    clearTimeout(timer);
+    due = at;
+    timer = setTimeout(flush, at - now);
   }
 
   const leave = () => {
-    commit();
-    flush();
+    try {
+      commit();
+    } finally {
+      flush();
+    }
   };
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') leave();
+    else if (!checked) wake(claim);
   });
   window.addEventListener('pagehide', leave);
 
+  function release() {
+    unsubscribe();
+    unsubscribe = () => {};
+    stop();
+    store = null;
+    stored = null;
+    failing = false;
+    render();
+  }
+
   return {
-    ready: enqueue(claim),
+    ready: wake(claim),
     offered: () => offer !== null,
     flush,
+    release,
 
     watch(opened, { restored = false } = {}) {
-      unsubscribe();
-      stop();
+      release();
       store = opened;
       stored = restored ? store.get() : null;
-      showOffer(null);
-      if (!restored) enqueue(clear);
+      offer = null;
+      render();
+      if (!restored) wake(clear);
       unsubscribe = store.subscribe((state) => {
         if (state.dirty) {
           schedule();
           return;
         }
         stop(); // gespeichert
-        enqueue(clear);
+        stored = null;
+        wake(clear);
       });
     },
   };

@@ -6,6 +6,9 @@ import { packDraft, unpackDraft, describeDraft } from './draftformat.js';
 
 const VERSION = 1;
 const OPEN_TIMEOUT = 4000; // ms; Safari lässt das Öffnen manchmal ohne jede Antwort
+const TIMEOUT = 10_000; // ms für eine Transaktion ohne grosse Daten
+const READ_TIMEOUT = 120_000; // ms für einen ganzen Zwischenstand
+const BYTES_PER_MS = 1000; // so langsam darf das Schreiben höchstens sein
 const CLAIM_TIMEOUT = 1000; // ms; beim Neuladen gibt die alte Seite erst frei
 const CURRENT = 'current'; // Schlüssel des Zwischenstands, siehe draftformat.js
 let database = 'pdfwerkzeug';
@@ -40,27 +43,45 @@ const open = () => new Promise((resolve, reject) => {
 });
 
 // Eine Transaktion; fertig erst, wenn sie abgeschlossen ist. Die Verbindung bleibt
-// nicht offen. signal bricht ab, ohne dass etwas bleibt. ask(store, abort) liefert
-// die Anfrage, deren Ergebnis zählt; abort(error) macht alles rückgängig.
-async function inStore(name, mode, ask, signal) {
+// nicht offen. signal bricht ab, ohne dass etwas bleibt. ask(store, { abort, allow }) liefert
+// die Anfrage, deren Ergebnis zählt; abort(error) macht alles rückgängig. Dauert es
+// länger als limit, wird abgebrochen; allow(ms) setzt die Grenze neu.
+async function inStore(name, mode, ask, { signal, limit = TIMEOUT } = {}) {
   const db = await open();
   let cancel = null;
+  let timer = 0;
   try {
     signal?.throwIfAborted();
     const transaction = db.transaction(name, mode);
     let failure = null;
-    const request = ask(transaction.objectStore(name), (error) => {
+    let giveUp;
+    const late = new Promise((resolve, reject) => { giveUp = reject; });
+    const abort = (error) => {
       failure = error;
       transaction.abort();
-    });
+    };
+    const allow = (ms) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        giveUp(new Error('Speicher antwortet nicht')); // auch wenn onabort ausbleibt
+        try {
+          transaction.abort();
+        } catch (error) {
+          console.warn(error); // eben doch noch fertig geworden
+        }
+      }, ms);
+    };
+    allow(limit);
+    const request = ask(transaction.objectStore(name), { abort, allow });
     cancel = () => transaction.abort();
     signal?.addEventListener('abort', cancel);
-    await new Promise((resolve, reject) => {
+    await Promise.race([late, new Promise((resolve, reject) => {
       transaction.oncomplete = resolve;
       transaction.onabort = () => reject(failure ?? transaction.error);
-    });
+    })]);
     return request.result;
   } finally {
+    clearTimeout(timer);
     signal?.removeEventListener('abort', cancel);
     db.close();
   }
@@ -78,7 +99,7 @@ export async function listSignatures() {
 export async function saveSignature(record, signal) {
   const id = newId('u'); // anders als randomUUID auch ohne https
   lastCreated = Math.max(Date.now(), lastCreated + 1);
-  await signatures('readwrite', (store) => store.add({ ...record, id, created: lastCreated }), signal);
+  await signatures('readwrite', (store) => store.add({ ...record, id, created: lastCreated }), { signal });
   return id;
 }
 
@@ -111,13 +132,20 @@ export const claimDraft = () => new Promise((resolve) => {
 export async function saveDraft(state) {
   const { record, blobs } = packDraft(state);
   try {
-    await inStore('draft', 'readwrite', (store, abort) => {
+    await inStore('draft', 'readwrite', (store, { abort, allow }) => {
       const keys = store.getAllKeys();
       keys.onsuccess = () => {
         const present = new Set(keys.result);
         try {
           for (const key of present) if (key !== CURRENT && !blobs.has(key)) store.delete(key);
-          for (const [key, bytes] of blobs) if (!present.has(key)) store.put(bytes(), key);
+          let size = 0;
+          for (const [key, bytesOf] of blobs) {
+            if (present.has(key)) continue;
+            const bytes = bytesOf();
+            size += bytes.length;
+            store.put(bytes, key);
+          }
+          allow(TIMEOUT + size / BYTES_PER_MS);
           store.put({ ...record, savedAt: Date.now() }, CURRENT);
         } catch (error) {
           abort(error);
@@ -138,7 +166,7 @@ export async function loadDraft() {
   const values = await inStore('draft', 'readonly', (store) => {
     keys = store.getAllKeys();
     return store.getAll();
-  });
+  }, { limit: READ_TIMEOUT });
   const entries = new Map(keys.result.map((key, i) => [key, values[i]]));
   if (!entries.has(CURRENT)) return null;
   const record = entries.get(CURRENT);

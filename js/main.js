@@ -21,7 +21,9 @@ import { createDrafts, openDraft } from './draft.js';
 const $ = (selector) => document.querySelector(selector);
 const container = $('#viewer');
 const fileInput = $('#file');
+const DRAFT_WAIT = 2000; // ms, so lange wartet das Öffnen höchstens auf den Zwischenstand
 
+// Während des Aufbaus (show) fehlen noch Teile.
 // { store, viewer, pdfs: Map docId -> Ergebnis von openPdf, tool, overlay,
 //   tools: Name -> Werkzeug mit { options, setOption(key, value) }, forms }
 let current = null;
@@ -85,25 +87,48 @@ function showZoom(scale) {
   $('#zoom-level').textContent = `${Math.round(scale * 100)} %`;
 }
 
+// Auch ein erst halb aufgebautes Dokument: was fehlt, wird übergangen.
 function close() {
   if (!current) return;
-  current.panel.destroy();
-  current.tools.text.destroy();
-  current.tools.note.destroy();
-  current.tools.cloud.destroy();
-  current.tools.signature.destroy();
-  current.tools.photo.destroy();
-  current.forms.destroy();
-  current.overlay.destroy();
-  current.viewer.destroy();
-  for (const opened of current.pdfs.values()) opened.pdf.destroy();
+  const { panel, tools, forms, overlay, viewer, pdfs } = current;
+  for (const part of [panel, ...Object.values(tools), forms, overlay, viewer]) {
+    try {
+      part?.destroy?.();
+    } catch (error) {
+      console.warn(error);
+    }
+  }
+  for (const opened of pdfs.values()) opened.pdf.destroy();
   current = null;
 }
 
-// pdfs: zu jedem Dokument von state das Ergebnis von openPdf.
+function showStart() {
+  close();
+  drafts.release();
+  container.replaceChildren();
+  container.hidden = true;
+  $('#topbar').hidden = true;
+  $('#tools').hidden = true;
+  $('#start').hidden = false;
+}
+
+// pdfs: zu jedem Dokument von state das Ergebnis von openPdf. Scheitert der
+// Aufbau, steht danach wieder die Startseite da, und ein Angebot, den letzten
+// Arbeitsstand wiederherzustellen, gilt weiter.
 function show(state, pdfs, fields, { restored }) {
   saveSheet.close();
   close();
+  try {
+    build(state, pdfs, fields);
+  } catch (error) {
+    current ??= { pdfs, tools: {} };
+    showStart();
+    throw error;
+  }
+  drafts.watch(current.store, { restored });
+}
+
+function build(state, pdfs, fields) {
   $('#start').hidden = true;
   $('#topbar').hidden = false;
   $('#tools').hidden = false;
@@ -113,7 +138,6 @@ function show(state, pdfs, fields, { restored }) {
   container.scrollTo(0, 0);
   $('#filename').textContent = state.docs.d1.name;
   const store = createStore(state);
-  drafts.watch(store, { restored });
   // Verworfene Fotoseiten: ihre Anzeige hält Bilder und einen eigenen Worker.
   store.subscribe(() => {
     for (const [docId, { pdf }] of pdfs) {
@@ -122,53 +146,56 @@ function show(state, pdfs, fields, { restored }) {
       pdf.destroy();
     }
   });
+  const tools = {};
+  current = { store, pdfs, tool: 'hand', editing: false, tools };
   const viewer = createViewer(container, store, (docId) => pdfs.get(docId), {
     hasInputs: (docId) => docId === 'd1' && fields.length > 0,
   });
+  current.viewer = viewer;
   viewer.onScaleChange(showZoom);
   showZoom(viewer.getScale());
   attachHistory(store);
   const overlay = createOverlay(viewer, store, { getTool: () => current?.tool ?? 'hand' });
+  current.overlay = overlay;
   const backToHand = () => {
     toolbar.setActive('hand');
     chooseTool('hand');
   };
-  const tools = {
-    text: createTextTool({ viewer, store, overlay, onEditing: showEditing }),
-    mark: createMarkTool({ viewer, store, overlay }),
-    ...createMarkupTools({ viewer, store, overlay, getPdfFor: (docId) => pdfs.get(docId) }),
-    note: createNoteTool({ viewer, store, overlay }),
-    ...createShapeTools({ viewer, store, overlay }),
-    cloud: createCloudTool({ viewer, store, overlay }),
-    signature: createSignatureTool({
-      viewer,
-      store,
-      overlay,
-      fields,
-      dialog: $('#signature-sheet'),
-      onHint: showHint,
-      onNotice: (text) => showMessage(text, { notice: true }),
-      onDone: backToHand,
-    }),
-    photo: createPhotoTool({
-      viewer,
-      store,
-      overlay,
-      root: container,
-      dialog: $('#photo-sheet'),
-      library: $('#photo-files'),
-      camera: $('#photo-camera'),
-      addDocument: (docId, doc) => pdfs.set(docId, doc),
-      onDone: (text) => {
-        backToHand();
-        showMessage(text); // ohne Text verschwindet die Meldung zur vorigen Auswahl
-      },
-    }),
-  };
-  const forms = createForms({
+  // Einzeln, damit sich bei einem Fehler die schon erstellten abbauen lassen.
+  tools.text = createTextTool({ viewer, store, overlay, onEditing: showEditing });
+  tools.mark = createMarkTool({ viewer, store, overlay });
+  Object.assign(tools, createMarkupTools({ viewer, store, overlay, getPdfFor: (docId) => pdfs.get(docId) }));
+  tools.note = createNoteTool({ viewer, store, overlay });
+  Object.assign(tools, createShapeTools({ viewer, store, overlay }));
+  tools.cloud = createCloudTool({ viewer, store, overlay });
+  tools.signature = createSignatureTool({
+    viewer,
+    store,
+    overlay,
+    fields,
+    dialog: $('#signature-sheet'),
+    onHint: showHint,
+    onNotice: (text) => showMessage(text, { notice: true }),
+    onDone: backToHand,
+  });
+  tools.photo = createPhotoTool({
+    viewer,
+    store,
+    overlay,
+    root: container,
+    dialog: $('#photo-sheet'),
+    library: $('#photo-files'),
+    camera: $('#photo-camera'),
+    addDocument: (docId, doc) => pdfs.set(docId, doc),
+    onDone: (text) => {
+      backToHand();
+      showMessage(text); // ohne Text verschwindet die Meldung zur vorigen Auswahl
+    },
+  });
+  current.forms = createForms({
     viewer, store, fields, onSignatureField: (field) => tools.signature.sign(field),
   });
-  const panel = createPagesPanel($('#pages-panel'), store, viewer, {
+  current.panel = createPagesPanel($('#pages-panel'), store, viewer, {
     button: $('#pages'),
     getPdfFor: (docId) => pdfs.get(docId),
     commit: commitInput,
@@ -177,7 +204,6 @@ function show(state, pdfs, fields, { restored }) {
       store, afterPageId, signal, addDocument: (docId, doc) => pdfs.set(docId, doc),
     }),
   });
-  current = { store, viewer, pdfs, tool: 'hand', editing: false, overlay, tools, forms, panel };
 }
 
 // Ohne lesbare Felder bleibt das PDF ansehbar, pdf.js zeichnet sie dann selbst.
@@ -227,8 +253,15 @@ async function openFile(file) {
     return;
   }
   const fields = await fieldsOf(opened);
-  await drafts.ready; // erst dann ist klar, ob etwas verloren ginge
-  replace(request, createState(bytes, file.name, opened.pageCount), new Map([['d1', opened]]), fields);
+  // Erst dann ist klar, ob etwas verloren ginge. Antwortet der Speicher nicht, geht
+  // es ohne: was sich später findet, wird weiter angeboten und nicht überschrieben.
+  await Promise.race([drafts.ready, new Promise((resolve) => setTimeout(resolve, DRAFT_WAIT))]);
+  try {
+    replace(request, createState(bytes, file.name, opened.pageCount), new Map([['d1', opened]]), fields);
+  } catch (error) {
+    console.warn(error);
+    showMessage(MSG.OPEN_FAILED);
+  }
 }
 
 $('#open').addEventListener('click', () => fileInput.click());
@@ -242,9 +275,12 @@ $('#save').addEventListener('click', () => {
 $('#pages').addEventListener('click', () => current?.panel.toggle());
 window.addEventListener('keydown', (event) => historyShortcut(event, current?.store));
 window.addEventListener('beforeunload', (event) => {
-  commitInput();
-  drafts.flush(); // solange die Rückfrage steht, ist noch Zeit
-  warnWhenDirty(event, current?.store);
+  try {
+    commitInput();
+  } finally {
+    drafts.flush(); // solange die Rückfrage steht, ist noch Zeit
+    warnWhenDirty(event, current?.store);
+  }
 });
 fileInput.addEventListener('change', () => {
   const [file] = fileInput.files;

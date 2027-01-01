@@ -193,6 +193,9 @@ draftTest('Beschädigt oder unbekanntes Format: Fehler mit Code, Verwerfen geht'
     'Seite ohne Dokument': (record) => raw((store) => store.put({ ...record, pages: [{ id: 'p1', docId: 'weg', srcIndex: 0, addRotation: 0 }] }, 'current')),
     'keine Seiten': (record) => raw((store) => store.put({ ...record, pages: [] }, 'current')),
     Unsinn: () => raw((store) => store.put('Unsinn', 'current')),
+    'Leuchtstift ohne Fläche': (record) => raw((store) => store.put({ ...record, elements: [{ id: 'h', pageId: 'p1', type: 'highlight', color: [1, 1, 0] }] }, 'current')),
+    'Wolke ohne Beschriftung': (record) => raw((store) => store.put({ ...record, elements: [{ id: 'c', pageId: 'p1', type: 'cloud', rect: [0, 0, 9, 9], color: [1, 0, 0], width: 1 }] }, 'current')),
+    'unbekanntes Element': (record) => raw((store) => store.put({ ...record, elements: [{ ...text, type: 'neu' }] }, 'current')),
     Leeres: () => raw((store) => store.put(null, 'current')),
     Zeitpunkt: ({ savedAt, ...record }) => raw((store) => store.put(record, 'current')),
   };
@@ -230,4 +233,28 @@ draftTest('Die Datenbank von vor dem Zwischenstand behält ihre Unterschriften',
 draftTest('Nur ein Tab hält den Zwischenstand', async () => {
   assertEqual(await claimDraft(), true);
   assertEqual(await claimDraft(), false);
+});
+
+draftTest('Eine hängende Transaktion wird abgebrochen, danach geht es weiter', async () => {
+  await saveDraft(await simple());
+  const { get } = IDBObjectStore.prototype;
+  // Hält die Transaktion mit immer neuen Anfragen offen.
+  let hanging = true;
+  IDBObjectStore.prototype.get = function endless(key) {
+    const spin = () => { if (hanging) get.call(this, key).onsuccess = spin; };
+    spin();
+    return get.call(this, key);
+  };
+  const realTimeout = window.setTimeout;
+  window.setTimeout = (fn, ms, ...rest) => realTimeout(fn, ms > 5000 ? 300 : ms, ...rest);
+  try {
+    await assertThrows(() => draftInfo(), 'antwortet nicht');
+  } finally {
+    window.setTimeout = realTimeout;
+    IDBObjectStore.prototype.get = get;
+    hanging = false;
+  }
+  assertEqual((await draftInfo()).name, 'a.pdf');
+  await saveSignature({ name: 'U', strokes: [], color: [0, 0, 0], pen: 0.01, width: 1, height: 1 });
+  assertEqual((await listSignatures()).length, 1);
 });

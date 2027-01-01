@@ -17,6 +17,11 @@ function appDriver(app) {
   const { $, all, win, doc } = a;
   return Object.assign(a, {
     band: () => $('#draft'),
+    note: () => $('#draft-note').textContent,
+    async opensNew(pages = 2) {
+      await chooseFile(a, pdfFile(await makeTextPdf(pages), 'neu.pdf'));
+      await until(() => $('#filename').textContent === 'neu.pdf' && $('canvas.base')?.width > 0, 'neues PDF');
+    },
     message: () => ($('#message').hidden ? '' : $('#message-text').textContent),
     // Setzt ein Häkchen auf die erste Seite.
     async mark(u = 0.5, v = 0.3) {
@@ -267,20 +272,20 @@ draftTest('Band: Datum, Name, Tippflächen am Telefon; Verwerfen löscht', async
   assertEqual(c.band().hidden, true);
 });
 
-draftTest('Kleine Änderungen schreiben keine Dokumente neu, 2 s nach der letzten', async ({ open }) => {
+draftTest('Das Dokument wird gleich nach der ersten Änderung geschrieben und dann nicht mehr; sonst 2 s nach der letzten', async ({ open }) => {
   const a = await open(await makeTextPdf(1));
   const { put } = a.win.IDBObjectStore.prototype;
   const written = [];
   a.win.IDBObjectStore.prototype.put = function log(value, key) { written.push(key === 'current' ? key : 'blob'); return put.call(this, value, key); };
   await a.mark(0.2);
   await wait(1200);
-  await a.mark(0.4);
-  await wait(1200);
-  assertEqual(written, []);
-  await saved();
   assertEqual(written.splice(0), ['blob', 'current']);
   const { savedAt } = await draftInfo();
+  await a.mark(0.4);
+  await wait(1200);
   await a.mark(0.6);
+  await wait(1200);
+  assertEqual(written, []);
   await saved(savedAt);
   assertEqual(written.splice(0), ['current']);
   a.hide(); // nichts Neues
@@ -400,19 +405,169 @@ draftTest('Zweiter Tab: überschreibt nichts, sagt es, und bietet nach dem erste
   await saved();
   const first = await draftInfo();
   const b = await open(await makeTextPdf(2), { name: 'zweiter.pdf' });
-  assertEqual(b.band().hidden, true);
   await b.mark();
   b.hide();
-  await until(() => b.message() === MSG.DRAFT_OTHER_TAB, 'Meldung');
-  b.$('#message-close').click();
-  await b.save({ keep: true });
+  await until(() => b.note() === MSG.DRAFT_OTHER_TAB, 'Hinweis');
+  await b.save({ keep: true }); // andere Meldungen verdrängen ihn nicht
   await wait(200);
-  assertEqual(await draftInfo(), first);
+  assertEqual([await draftInfo(), b.band().hidden, b.note(), b.$('#draft-restore').offsetParent], [first, false, MSG.DRAFT_OTHER_TAB, null]);
   a.remove(); // ungespeichert geschlossen
   await b.mark(0.7);
   b.hide();
-  await until(() => !b.band().hidden, 'Band');
-  assertEqual([await draftInfo(), b.$('#draft-name').textContent, b.message()], [first, 'erster.pdf', '']);
+  await until(() => b.$('#draft-name').textContent, 'Angebot');
+  assertEqual([await draftInfo(), b.$('#draft-name').textContent, b.note()], [first, 'erster.pdf', MSG.DRAFT_WAITING]);
   b.$('#draft-discard').click();
   await until2(async () => (await draftInfo())?.name === 'zweiter.pdf', 'eigener Stand');
+  assertEqual(b.band().hidden, true);
+});
+
+// --- Fehler beim Start und Wiederherstellen ---
+
+const text = { id: 'el-1', pageId: 'p1', type: 'text', x: 50, y: 700, w: 100, text: 'eins', size: 12, color: [0, 0, 0] };
+const draftState = async () => ({ ...createState(await makeTextPdf(1), 'alt.pdf', 1), elements: [text], dirty: true });
+const atStart = (a) => [a.$('#start').hidden, a.$('#topbar').hidden, a.$('#tools').hidden, a.$('#viewer').hidden, a.all('#viewer .page').length];
+
+draftTest('Scheitert der Aufbau der Ansicht: saubere Startseite, das Angebot bleibt, nochmals versuchen geht', async ({ start }) => {
+  await saveDraft(await draftState());
+  const a = await start();
+  await until(() => !a.band().hidden, 'Band');
+  const Real = a.win.IntersectionObserver;
+  // Erst die Ansicht, dann die Fotovorschau; da stehen schon viele Teile.
+  for (const failAt of [1, 2]) {
+    let count = 0;
+    a.win.IntersectionObserver = class extends Real {
+      constructor(...args) { count += 1; if (count === failAt) throw new Error('Test'); super(...args); }
+    };
+    a.$('#draft-restore').click();
+    await until(() => a.note() === MSG.DRAFT_NOT_READ && !a.$('#draft-restore').disabled, 'Hinweis');
+    assertEqual(atStart(a), [false, true, true, true, 0]);
+    assertEqual([a.band().hidden, a.$('#draft-restore').hidden, a.$('#draft-discard').hidden], [false, false, false]);
+    assert(await draftInfo(), 'gelöscht');
+  }
+  // Auch ein neues PDF scheitert sauber.
+  a.win.IntersectionObserver = class { constructor() { throw new Error('Test'); } };
+  let asked = 0;
+  a.win.confirm = () => { asked += 1; return true; };
+  await chooseFile(a, pdfFile(await makeTextPdf(2)));
+  await until(() => a.message() === MSG.OPEN_FAILED, 'Meldung');
+  assertEqual([atStart(a), a.band().hidden, asked], [[false, true, true, true, 0], false, 1]);
+  assert(await draftInfo(), 'gelöscht');
+  a.win.IntersectionObserver = Real;
+  await a.opensNew(2);
+  assertEqual([asked, a.all('#viewer .page').length, a.band().hidden], [2, 2, true]);
+  await until2(async () => await draftInfo() === null, 'gelöscht');
+});
+
+draftTest('Vorübergehender Fehler beim Lesen des PDFs: „Wiederherstellen“ bleibt und gelingt dann', async ({ start }) => {
+  await saveDraft(await draftState());
+  const a = await start();
+  await until(() => !a.band().hidden, 'Band');
+  const { prototype } = a.win.Worker;
+  const { postMessage } = prototype;
+  prototype.postMessage = function fail(data, ...rest) {
+    if (data?.action === 'GetDocRequest') throw new Error('Worker weg');
+    return postMessage.call(this, data, ...rest);
+  };
+  a.$('#draft-restore').click();
+  await until(() => a.note() === MSG.DRAFT_NOT_READ, 'Hinweis');
+  assertEqual([a.$('#draft-restore').hidden, a.$('#draft-text').textContent === MSG.DRAFT_DAMAGED], [false, false]);
+  prototype.postMessage = postMessage;
+  await until(() => !a.$('#draft-restore').disabled, 'bereit');
+  await a.restore();
+  assertEqual([a.$('#filename').textContent, a.elements().length], ['alt.pdf', 1]);
+});
+
+draftTest('Lesen scheitert beim Start: Meldung, neuer Versuch von selbst und beim Zurückkommen', async ({ start }) => {
+  await saveDraft(await draftState());
+  const b = await start({ before: 'IDBFactory.prototype.open = new Proxy(IDBFactory.prototype.open, { apply(open, self, args) { if (window.failOpen !== false) throw new DOMException("gestört", "UnknownError"); return Reflect.apply(open, self, args); } });' });
+  await until(() => b.message() === MSG.DRAFT_NOT_CHECKED, 'Meldung');
+  assertEqual(b.band().hidden, true);
+  b.win.failOpen = false;
+  await until(() => !b.band().hidden, 'von selbst');
+  b.remove();
+  const c = await start({ before: 'const real = IDBFactory.prototype.open; IDBFactory.prototype.open = () => { throw new DOMException("gestört", "UnknownError"); }; window.repair = () => { IDBFactory.prototype.open = real; };' });
+  await until(() => c.message() === MSG.DRAFT_NOT_CHECKED, 'Meldung');
+  await wait(1500); // jetzt ist der nächste Versuch von selbst noch weit weg
+  c.win.repair();
+  c.doc.dispatchEvent(new c.win.Event('visibilitychange'));
+  await until(() => !c.band().hidden, 'beim Zurückkommen', 1000);
+});
+
+draftTest('Antwortet der Speicher nicht, öffnet sich ein PDF trotzdem nach 2 s', async ({ start }) => {
+  await saveDraft(await draftState());
+  const a = await start({ before: `const { get } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.get = function endless(key) {
+      if (window.released) return get.call(this, key);
+      const spin = () => { if (!window.released) get.call(this, key).onsuccess = spin; };
+      spin();
+      return get.call(this, key);
+    };` });
+  const began = Date.now();
+  await a.opensNew(2);
+  assert(Date.now() - began < 6000, 'zu spät');
+  a.win.released = true;
+  // Was sich erst jetzt zeigt, wird nicht überschrieben, und das Band sagt es.
+  await a.mark();
+  await until(() => !a.band().hidden, 'Band', 30_000);
+  assertEqual([(await draftInfo()).name, a.note()], ['alt.pdf', MSG.DRAFT_WAITING]);
+});
+
+draftTest('Scheitert das Löschen nach dem Speichern, wird es wiederholt', async ({ open }) => {
+  const a = await open(await makeTextPdf(1));
+  await a.mark();
+  await saved();
+  const { prototype } = a.win.IDBObjectStore;
+  const { clear } = prototype;
+  let tries = 0;
+  prototype.clear = function fail() { tries += 1; if (tries === 1) throw new a.win.DOMException('gestört', 'UnknownError'); return clear.call(this); };
+  await a.save({ keep: true });
+  await until2(async () => await draftInfo() === null, 'gelöscht');
+  assertEqual(tries, 2);
+});
+
+draftTest('Nach einem Fehler beginnt das nächste PDF ohne lange Pause', async ({ open }) => {
+  const a = await open(await makeTextPdf(1));
+  const { prototype } = a.win.IDBObjectStore;
+  const { put } = prototype;
+  prototype.put = () => { throw new a.win.DOMException('voll', 'QuotaExceededError'); };
+  await a.mark();
+  await until(() => a.message() === MSG.DRAFT_FAILED, 'Meldung');
+  prototype.put = put;
+  a.win.confirm = () => true;
+  await a.opensNew(1);
+  await a.mark();
+  await until2(async () => (await draftInfo())?.name === 'neu.pdf', 'gesichert', 4000);
+});
+
+draftTest('Ohne Pause gearbeitet: nach spätestens 15 s gesichert', async ({ open }) => {
+  const a = await open(await makeTextPdf(1));
+  await a.mark(0.1);
+  await saved();
+  const { savedAt } = await draftInfo();
+  const began = Date.now();
+  let at = savedAt;
+  for (let i = 0; at === savedAt; i += 1) {
+    assert(Date.now() - began < 18_000, 'nie gesichert');
+    await a.mark(0.1 + (i % 9) / 11, 0.2);
+    await wait(700);
+    at = (await draftInfo()).savedAt;
+  }
+  assert(at - began > 10_000, 'zu früh: die Ruhezeit gilt nicht');
+});
+
+draftTest('Ein Fehler beim Übernehmen verhindert das Sichern im Hintergrund nicht', async ({ open }) => {
+  const a = await open(await makeTextPdf(1));
+  await a.mark(0.2);
+  await saved();
+  const { savedAt } = await draftInfo();
+  await a.mark(0.4);
+  a.tool('text');
+  a.hand.tap(a.at(100, 600));
+  Object.defineProperty(a.$('.text-editor'), 'value', { get() { throw new Error('Test'); } });
+  const caught = [];
+  a.win.addEventListener('error', (event) => { caught.push(event.message); event.preventDefault(); });
+  a.hide();
+  await until2(async () => (await draftInfo()).savedAt > savedAt, 'gesichert', 1000);
+  assertEqual((await loadDraft()).state.elements.length, 2);
+  assert(caught.length > 0, 'kein Fehler ausgelöst');
 });

@@ -5,6 +5,7 @@ export const MSG = {
   PASSWORD: 'Dieses PDF ist passwortgeschützt. Das kann die App noch nicht.',
   XFA: 'Dieses Formular nutzt ein altes Adobe-Format (XFA) und kann hier nicht ausgefüllt werden.',
   PROTECTED: 'Dieses PDF ist geschützt und kann hier nicht bearbeitet werden.',
+  OPEN_FAILED: 'Dieses PDF lässt sich hier nicht anzeigen.',
   PAGES_LOST: 'Speichern nicht möglich: Nicht alle Seiten liessen sich übernehmen. Das Dokument bleibt offen.',
   CONTENT_MAY_REMAIN: 'Ein Seiteninhalt liess sich nicht lesen. Inhalte gelöschter Seiten können noch in der Datei stecken.',
   APPENDED: 'PDF angehängt.',
@@ -30,8 +31,11 @@ export const MSG = {
   DRAFT_FOUND: (when) => `Letzten Arbeitsstand von ${when} wiederherstellen?`,
   DRAFT_FAILED: 'Der Arbeitsstand ist zu gross für die automatische Sicherung. Bitte regelmässig speichern.',
   DRAFT_UNAVAILABLE: 'Der Arbeitsstand lässt sich gerade nicht automatisch sichern. Bitte regelmässig speichern.',
+  // Diese drei stehen im Band, solange sie gelten.
   DRAFT_OTHER_TAB: 'Die App ist noch in einem anderen Tab offen. Hier wird nicht automatisch gesichert, bitte regelmässig speichern.',
+  DRAFT_WAITING: 'Bis dahin wird das offene Dokument nicht automatisch gesichert.',
   DRAFT_DAMAGED: 'Der letzte Arbeitsstand lässt sich nicht wiederherstellen.',
-  DRAFT_NOT_READ: 'Der Arbeitsstand lässt sich gerade nicht lesen. Bitte nochmals versuchen.',
+  DRAFT_NOT_READ: 'Das hat nicht geklappt, der Arbeitsstand ist noch da. Bitte nochmals versuchen oder die App neu laden.',
+  DRAFT_NOT_CHECKED: 'Ob es einen früheren Arbeitsstand gibt, lässt sich gerade nicht feststellen. Die App versucht es weiter.',
   DISCARD: 'Die ungespeicherten Änderungen gehen verloren. Trotzdem ein anderes PDF öffnen?',
 };

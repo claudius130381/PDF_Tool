@@ -18,24 +18,25 @@ export const dropDatabase = (name) => new Promise((resolve, reject) => {
 });
 
 // index.html, aber mit eigener Datenbank, bevor main.js läuft.
-async function pageWith(database) {
+async function pageWith(database, before) {
   const html = await (await fetch(INDEX)).text();
   const storage = new URL('js/storage.js', INDEX).href;
-  const setup = `<script type="module">import { useDatabase } from '${storage}'; useDatabase('${database}');</script>`;
+  const setup = `<script type="module">import { useDatabase } from '${storage}'; useDatabase('${database}');</script><script>${before}</script>`;
   return html
     .replaceAll(/(href|src)="(css|js)\//g, (_, name, folder) => `${name}="${new URL(folder, INDEX).href}/`)
     .replace('<script type="module"', `${setup}<script type="module"`);
 }
 
 // database: Name der Testdatenbank. Ohne Angabe beginnt jede App ohne Zwischenstand.
-export async function loadApp({ width, height, database }) {
+// before: Skript, das vor der App läuft, um Fehler nachzustellen.
+export async function loadApp({ width, height, database, before = '' }) {
   if (!database) await dropDatabase('pdfwerkzeug-test-app');
   const frame = document.createElement('iframe');
   Object.assign(frame.style, { width, height, border: 0, display: 'block' });
   frame.style.width = typeof width === 'number' ? `${width}px` : width;
   frame.style.height = typeof height === 'number' ? `${height}px` : height;
   const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
-  frame.srcdoc = await pageWith(database ?? 'pdfwerkzeug-test-app');
+  frame.srcdoc = await pageWith(database ?? 'pdfwerkzeug-test-app', `{ ${before} }`);
   document.body.append(frame);
   await loaded; // Modulskripte sind dann ausgeführt
   return { frame, win: frame.contentWindow, doc: frame.contentDocument, remove: () => frame.remove() };

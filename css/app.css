@@ -334,6 +334,10 @@ button svg {
   margin: 0;
 }
 
+#draft-note:empty {
+  display: none;
+}
+
 #draft small {
   display: block;
   overflow-wrap: anywhere;

@@ -55,6 +55,48 @@ export const describeDraft = (record) => ({
   damaged: record?.schema !== SCHEMA || !Number.isFinite(record.savedAt),
 });
 
+// --- Prüfen: was hier durchgeht, lässt sich anzeigen ---
+
+const number = (value) => typeof value === 'number';
+const string = (value) => typeof value === 'string';
+const list = (of, length) => (value) => (
+  Array.isArray(value) && (length === undefined || value.length === length) && value.every(of));
+const shape = (fields) => (value) => (
+  typeof value === 'object' && value !== null && Object.entries(fields).every(([key, valid]) => valid(value[key])));
+
+const color = list(number, 3);
+const rect = list(number, 4);
+const point = list(number, 2);
+const outline = { rect, color, width: number };
+const markup = { quads: list(list(number, 8)), color };
+const placed = { rect, imageId: string };
+
+const ELEMENTS = {
+  text: { x: number, y: number, w: number, text: string, size: number, color },
+  mark: { x: number, y: number, size: number, kind: string, color },
+  highlight: markup,
+  underline: markup,
+  strike: markup,
+  note: { x: number, y: number, text: string },
+  line: { x1: number, y1: number, x2: number, y2: number, color, width: number },
+  rect: outline,
+  ellipse: outline,
+  ink: { points: list(point), color, width: number },
+  cloud: { ...outline, label: shape({ x: number, y: number, text: string, size: number }) },
+  signature: placed,
+  image: placed,
+};
+
+const isElement = (el) => shape({ id: string, pageId: string, type: string })(el)
+  && Object.hasOwn(ELEMENTS, el.type) && shape(ELEMENTS[el.type])(el)
+  && (el.rotation === undefined || number(el.rotation));
+const isPage = shape({
+  id: string, docId: string, srcIndex: (i) => Number.isInteger(i) && i >= 0, addRotation: (turn) => [0, 90, 180, 270].includes(turn),
+});
+const isPhoto = shape({ mime: string, width: number, height: number });
+const isInk = shape({ strokes: list(list(point)), color, pen: number, width: number, height: number });
+const isImage = (image) => (image.bytes ? isPhoto : isInk)(image);
+
 // blobs: Map Schlüssel -> Uint8Array. Wirft mit code 'DRAFT_DAMAGED'.
 export function unpackDraft(record, blobs) {
   if (describeDraft(record).damaged) throw damaged('unbekanntes Format');
@@ -70,7 +112,8 @@ export function unpackDraft(record, blobs) {
     const { pages, elements, formValues } = record;
     const state = { docs: unpack(record.docs), pages, elements, formValues, images: unpack(record.images), dirty: true };
     const ids = new Set(pages.map(({ id }) => id));
-    const whole = state.docs.d1?.bytes && pages.length > 0 && formValues
+    const whole = state.docs.d1?.bytes && string(state.docs.d1.name) && pages.length > 0 && shape({})(formValues)
+      && pages.every(isPage) && elements.every(isElement) && Object.values(state.images).every(isImage)
       && pages.every(({ docId }) => state.docs[docId]?.bytes)
       && elements.every(({ pageId, imageId }) => ids.has(pageId) && (!imageId || state.images[imageId]));
     if (!whole) throw damaged('unvollständig');
