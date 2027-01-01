@@ -2,8 +2,9 @@
 //
 // Nur ein Tab hält den Zwischenstand (claimDraft). Ein zweiter sichert, löscht
 // und bietet nichts an. Gehalten wird er nur, solange ein Dokument offen ist oder
-// ein Angebot wartet: ein vergessener Tab auf der Startseite stört keinen. Solange ein gefundener Stand nicht wiederhergestellt oder
-// verworfen ist, wird er nicht überschrieben.
+// ein Angebot wartet: ein vergessener Tab auf der Startseite stört keinen. Solange
+// ein gefundener Stand nicht wiederhergestellt oder verworfen ist, wird er nicht
+// überschrieben.
 import { saveDraft, loadDraft, draftInfo, clearDraft, claimDraft, releaseDraft } from './storage.js';
 import { damaged, draftSizes } from './draftformat.js';
 import { openPdf } from './viewer.js';
@@ -30,8 +31,8 @@ const isInvalid = ({ code, cause }) => (code === 'NOT_PDF' && cause?.name === 'I
   || (code === 'UNSAVABLE' && cause?.name !== 'RangeError');
 
 // { state, pdfs: Map docId -> Ergebnis von openPdf, dropped } (dropped wie bei
-// loadDraft). Fotoseiten werden aus den
-// vollen Fotos angezeigt: ihre kleinere Bildschirmfassung ist nicht gesichert.
+// loadDraft). Fotoseiten werden aus den vollen Fotos angezeigt: ihre kleinere
+// Bildschirmfassung ist nicht gesichert.
 // Wirft mit code 'DRAFT_DAMAGED', wenn ein neuer Versuch sicher nichts nützt.
 export async function openDraft() {
   const draft = await loadDraft();
