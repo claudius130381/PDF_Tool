@@ -3,7 +3,7 @@ import { test, assert, assertEqual } from './runner.js';
 import { readFields } from '../js/forms.js';
 import { exportPdf } from '../js/export/index.js';
 import { openPdf } from '../js/viewer.js';
-import { createState } from '../js/model.js';
+import { createState, createStore } from '../js/model.js';
 import { MSG } from '../js/messages.js';
 import { PDFDocument, PDFName, PDFString } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 import {
@@ -246,6 +246,45 @@ test('Einbetten: ein kaputtes Feld, das niemand ausgefüllt hat, wird nicht als 
   assertEqual((await withNote(src, { Datum: 'heute' }, true)).warnings, [MSG.NOT_FLATTENED]);
   assertEqual((await withNote(src, { Name: 'Müller' }, true)).warnings, [lost('Name'), MSG.NOT_FLATTENED]);
 });
+
+// Ein Textfeld mit leerem Bild, das neu zu zeichnen wäre (/NeedAppearances). Das
+// scheitert an /MaxLen oder an einem /DA, das kein Text ist; einbetten lässt es sich trotzdem.
+async function undrawable({ value, max, parent, da = PDFString.of('/Helv 12 Tf 0 g') }) {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([595, 842]);
+  const { context } = doc;
+  const { acroForm } = doc.getForm();
+  const group = parent && context.register(context.obj({ T: PDFString.of('Gruppe'), V: PDFString.of(parent) }));
+  const field = context.register(context.obj({
+    Type: 'Annot', Subtype: 'Widget', FT: 'Tx', T: PDFString.of('Feld'), Rect: [100, 700, 300, 720], F: 4, P: page.ref,
+    DA: da, ...(max && { MaxLen: max }),
+    AP: { N: context.register(context.formXObject([], { BBox: context.obj([0, 0, 200, 20]) })) },
+    ...(value !== undefined && { V: PDFString.of(value) }), ...(group && { Parent: group }),
+  }));
+  if (group) context.lookup(group).set(PDFName.of('Kids'), context.obj([field]));
+  page.node.addAnnot(field);
+  acroForm.addField(group ?? field);
+  acroForm.dict.set(PDFName.of('NeedAppearances'), context.obj(true));
+  return doc.save({ updateFieldAppearances: false });
+}
+
+for (const [what, options, expected] of [
+  ['Wert in der Datei, länger als /MaxLen', { value: 'zu lang', max: 3 }, [lost('Feld')]],
+  ['Wert vom Elternfeld geerbt', { parent: 'geerbt', max: 3 }, [lost('Gruppe.Feld')]],
+  ['Wert in der Datei, kaputtes /DA', { value: 'da', da: 12 }, [lost('Feld')]],
+  ['leerer Wert, kaputtes /DA', { value: '', da: 12 }, []],
+  ['kein Wert, kaputtes /DA', { da: 12 }, []],
+]) {
+  test(`Nicht ausgefülltes Feld, nicht zu zeichnen, ${what}: ${expected.length} Meldung(en)`, async () => {
+    const src = await undrawable(options);
+    const flat = await exportPdf(createState(src, 'a.pdf', 1), { flatten: true });
+    assertEqual([flat.warnings, await formNames(flat.bytes)], [expected, []]);
+    // Angehängt wird immer eingebettet.
+    const store = createStore(createState(await makeFormPdf(), 'a.pdf', 2));
+    store.dispatch({ type: 'appendDoc', docId: 'x1', bytes: src, name: 'b.pdf', pageCount: 1, afterPageId: 'p2' });
+    assertEqual((await exportPdf(store.get())).warnings, expected);
+  });
+}
 
 test('Unlesbares Formular: der Rest wird gespeichert, mit Meldung', async () => {
   const src = await makeUnreadableFormPdf();

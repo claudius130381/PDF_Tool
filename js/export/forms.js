@@ -1,7 +1,7 @@
 // Schreibt state.formValues in die Felder des PDFs; auf Wunsch werden die
 // Felder danach Teil des Seiteninhalts.
 import {
-  PDFName, PDFArray, PDFDict, PDFRef, PDFBool, PDFString, PDFHexString,
+  PDFName, PDFArray, PDFDict, PDFRef, PDFBool, PDFNull, PDFString, PDFHexString,
   PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList,
 } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { MSG } from '../messages.js';
@@ -69,6 +69,22 @@ function inheritedDA(field) {
     if (own) return own;
   }
   return field.doc.getForm().acroForm.dict.lookup(DA);
+}
+
+// Steht in der Datei schon ein Wert (/V, auch von einem Elternfeld)? Im Zweifel ja.
+function hasStoredValue(field) {
+  const isEmpty = (value) => value === undefined || value === PDFNull || value === PDFName.of('Off')
+    || (value instanceof PDFArray && value.asArray().every((_, i) => isEmpty(value.lookup(i))))
+    || ((value instanceof PDFString || value instanceof PDFHexString) && value.decodeText() === '');
+  try {
+    const V = PDFName.of('V');
+    let { dict } = field.acroField;
+    while (dict && !dict.has(V)) dict = dict.lookup(PDFName.of('Parent'));
+    return !isEmpty(dict?.lookup(V));
+  } catch (error) {
+    console.warn(error);
+    return true;
+  }
 }
 
 // updateAppearances mit zwei Korrekturen: pdf-lib übersieht ein geerbtes /DA,
@@ -322,7 +338,8 @@ export async function writeForm(doc, state, { flatten, getFont, warn }) {
         prepareFlatten(doc, field);
       } catch (error) {
         console.warn(error);
-        if (Object.hasOwn(state.formValues, name)) lost(name); // sonst ging nichts verloren
+        // Ohne Eingabe und ohne Wert in der Datei ging nichts verloren.
+        if (Object.hasOwn(state.formValues, name) || hasStoredValue(field)) lost(name);
       }
     }
     for (const page of doc.getPages()) if (page.node.Annots()?.size() > 0) isolateContent(page);
