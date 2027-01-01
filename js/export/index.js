@@ -8,8 +8,7 @@ import { addAnnotation, appendContent } from './pdfops.js';
 import { writeForm } from './forms.js';
 import { embedImage, shareImages } from './images.js';
 import { assemblePages } from './pages.js';
-
-const turned = (degrees) => ((degrees % 360) + 360) % 360;
+import { rotationOf } from '../turn.js';
 
 // Eintrag eines Feld-Widgets, notfalls von einem Elternfeld geerbt.
 function inherited(widget, key) {
@@ -81,7 +80,7 @@ async function writeElements(doc, state, output, { flatten, getFont, warn }) {
     const elements = state.elements.filter((el) => el.pageId === pageState.id);
     if (elements.length === 0) continue;
     const page = output.get(pageState.id);
-    const now = turned(page.getRotation().angle);
+    const now = rotationOf(page);
     // el.rotation: die Drehung beim Erstellen, siehe turn.js.
     const ctx = (el) => ({ doc, fonts, images, state, rotation: el.rotation ?? now, warn });
     const rendered = elements.flatMap((el) => [renderElement(el, ctx(el)) ?? []].flat()

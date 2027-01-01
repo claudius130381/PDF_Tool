@@ -6,7 +6,7 @@ import { drawText, drawMark } from '../js/tools/text.js';
 import { makeTransform } from '../js/coords.js';
 import { normalizeInk } from '../js/ink.js';
 import { svg } from '../js/svg.js';
-import { makeTextPdf } from './fixtures.js';
+import { makeTextPdf, makeTurnedPdf } from './fixtures.js';
 import { renderPage } from './pdf-reader.js';
 import { PDFArray, PDFDocument, PDFName } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 
@@ -18,8 +18,8 @@ const elements = (rotation) => [
   { id: 'c', type: 'cloud', rect: [100, 300, 250, 400], color: [0.85, 0, 0], label: { x: 262, y: 400, w: 60, text: 'Rev. B', size: 12 } },
 ].map((el) => ({ ...el, pageId: 'p1', ...(rotation !== undefined && { rotation }) }));
 
-async function exported(list, addRotation) {
-  const state = createState(await makeTextPdf(1), 'a.pdf', 1);
+async function exported(list, addRotation, src) {
+  const state = createState(src ?? await makeTextPdf(1), 'a.pdf', 1);
   state.pages[0].addRotation = addRotation;
   return (await exportPdf({ ...state, elements: list, images: { i: INK } })).bytes;
 }
@@ -58,6 +58,20 @@ test('Gedrehtes Blatt: der Text dreht mit', async () => {
   const bytes = await exported(elements(0).slice(0, 1), 90);
   const box = (await renderPage(bytes, 0)).box([95, 680, 175, 705]);
   assert(box.height > 50 && box.width < 14, JSON.stringify(box));
+});
+
+test('Krummes /Rotate: geschrieben wie beim nächsten Vielfachen von 90, das danach in der Datei steht', async () => {
+  const angle = async (bytes) => (await PDFDocument.load(bytes)).getPage(0).getRotation().angle;
+  for (const [rotate, straight] of [[80, 90], [30, 0], [-80, 270]]) {
+    for (const addRotation of [0, 90]) {
+      const bytes = await exported(elements(), addRotation, await makeTurnedPdf(rotate));
+      const expected = await exported(elements(), addRotation, await makeTurnedPdf(straight));
+      const result = await written(bytes);
+      assert(!JSON.stringify(result).includes('NaN'), `${rotate}: NaN`);
+      assertEqual(result, await written(expected), `${rotate} + ${addRotation}`);
+      assertEqual(await angle(bytes), (straight + addRotation) % 360);
+    }
+  }
 });
 
 // Was die Zeichner am Bildschirm zeigen, ist das Blatt von 0° als Ganzes gedreht.

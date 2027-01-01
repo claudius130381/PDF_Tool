@@ -6,6 +6,7 @@ import {
 } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { repairForm, writeForm } from './forms.js';
 import { pruneResources } from './prune.js';
+import { quarterTurn, rotationOf, writtenRotation } from '../turn.js';
 import { MSG } from '../messages.js';
 
 const name = (text) => PDFName.of(text);
@@ -276,7 +277,9 @@ export async function assemblePages(doc, state, warn) {
   }
   return new Map(state.pages.map(({ id, addRotation }, i) => {
     const page = pages[i];
-    if (addRotation) page.setRotation(degrees((((page.getRotation().angle + addRotation) % 360) + 360) % 360));
+    // Krummes wird gerade: so steht die Seite überall wie in der App.
+    const crooked = writtenRotation(page) % 90 !== 0;
+    if (addRotation || crooked) page.setRotation(degrees(quarterTurn(rotationOf(page) + addRotation)));
     return [id, page];
   }));
 }
