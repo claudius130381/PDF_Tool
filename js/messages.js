@@ -10,5 +10,6 @@ export const MSG = {
   PREPARING: 'Wird vorbereitet …',
   TAP_AGAIN: 'Bitte nochmals auf „Speichern“ tippen.',
   DOWNLOADED: 'Als Download gespeichert: ', // gefolgt vom Dateinamen
+  SIGNATURE_LATER: 'Unterschrift folgt.',
   DISCARD: 'Die ungespeicherten Änderungen gehen verloren. Trotzdem ein anderes PDF öffnen?',
 };

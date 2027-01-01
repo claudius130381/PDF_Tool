@@ -1,0 +1,413 @@
+// Formularfelder des PDFs: mit pdf.js erkennen und als HTML-Eingaben über die
+// Widgets legen. Die Werte stehen in state.formValues, je Feldname; was dort
+// fehlt, kommt aus der Datei. Nur das Hauptdokument „d1“ hat Eingaben.
+import { PDFDocument, PDFRadioGroup } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
+import { todayString } from './tools/text.js';
+
+const TOUCH = 44; // kleinste Tippfläche in CSS-Pixeln
+const MIN_FONT_PX = 16; // darunter zoomt Safari beim Antippen in die Seite
+const DEFAULT_SIZE = 12; // pt, wenn das Feld „automatisch“ vorgibt
+const MARGIN = 4; // px zum Seitenrand
+const FOCUS_WIDTH = 160; // px, so breit wird ein schmales Feld im Fokus höchstens
+const KINDS = { Tx: 'text', Ch: 'choice', Sig: 'signature' };
+
+// --- Lesen ---
+
+// pdf.js kennt bei Optionsfeldern nur den Namen des Zustands im Widget, pdf-lib
+// wählt aber nach dem Namen der Option (/Opt). Je Feld: Zustand -> Option.
+async function radioOptions(bytes) {
+  const names = new Map();
+  try {
+    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+    for (const field of doc.getForm().getFields()) {
+      if (!(field instanceof PDFRadioGroup)) continue;
+      const exported = field.acroField.getExportValues();
+      names.set(field.getName(), new Map(field.acroField.getOnValues().map((on, i) => (
+        [on.decodeText(), exported?.[i]?.decodeText() ?? on.decodeText()]))));
+    }
+  } catch (error) {
+    console.warn(error); // dann gelten die Namen der Zustände
+  }
+  return names;
+}
+
+const first = (value) => (Array.isArray(value) ? value[0] : value) ?? '';
+
+function describe(data, pageIndex) {
+  const kind = data.checkBox ? 'checkbox' : data.radioButton ? 'radio' : KINDS[data.fieldType];
+  const field = {
+    name: data.fieldName,
+    kind,
+    pageIndex,
+    rect: [...data.rect],
+    value: '',
+    readOnly: Boolean(data.readOnly),
+    multiline: Boolean(data.multiLine),
+    // Zeichnet pdf.js den Inhalt selbst auf die Seite? Siehe viewer.js.
+    painted: Boolean(data.hasOwnCanvas),
+    rotation: data.rotation ?? 0,
+    fontSize: data.defaultAppearanceData?.fontSize ?? 0,
+  };
+  if (kind === 'text') {
+    field.value = String(first(data.fieldValue)).replace(/\r\n?/g, '\n');
+    field.maxLength = data.maxLen ?? 0;
+  } else if (kind === 'checkbox') {
+    field.exportValue = data.exportValue;
+    field.value = data.fieldValue === data.exportValue;
+  } else if (kind === 'choice') {
+    field.options = data.options.map((option) => option.exportValue);
+    field.labels = data.options.map((option) => option.displayValue);
+    field.value = first(data.fieldValue);
+  }
+  return field;
+}
+
+// Ein Eintrag je Widget: { name, kind, pageIndex, rect, value, readOnly,
+// multiline, options?, exportValue? } sowie painted, rotation, fontSize und je
+// nach Art maxLength oder labels. pdf ist das Dokument aus pdf.js.
+export async function readFields(pdf) {
+  const known = await pdf.getFieldObjects(); // null ohne Formular
+  if (!known) return [];
+  const pages = await Promise.all(Array.from({ length: pdf.numPages }, async (_, pageIndex) => {
+    const page = await pdf.getPage(pageIndex + 1);
+    const annotations = await page.getAnnotations({ intent: 'display' });
+    return annotations
+      .filter((data) => data.subtype === 'Widget' && !data.hidden && !data.pushButton)
+      .map((data) => ({ data, field: describe(data, pageIndex) }))
+      .filter(({ field }) => field.kind);
+  }));
+  const widgets = pages.flat();
+  const radios = widgets.some(({ field }) => field.kind === 'radio') ? await radioOptions(await pdf.getData()) : null;
+  return widgets.map(({ data, field }) => {
+    // Ein Widget ohne Eintrag im Formular liesse sich nicht speichern.
+    if (!Object.hasOwn(known, field.name)) field.readOnly = true;
+    if (field.kind === 'radio') {
+      const option = (state) => radios.get(field.name)?.get(state) ?? state;
+      field.exportValue = option(data.buttonValue);
+      field.value = data.fieldValue && data.fieldValue !== 'Off' ? option(data.fieldValue) : '';
+    }
+    return field;
+  });
+}
+
+// --- Anzeigen ---
+
+let sessions = 0; // je Fokus ein eigener Rückgängig-Schritt
+
+const isButton = (field) => field.kind === 'checkbox' || field.kind === 'radio';
+const isTyped = (field) => field.kind === 'text' || field.kind === 'choice';
+const px = (value) => `${value}px`;
+
+function setBox(el, { left, top, width, height }) {
+  Object.assign(el.style, { left: px(left), top: px(top), width: px(width), height: px(height) });
+}
+
+// Tippflächen von mindestens TOUCH; wo sich zwei überschneiden würden, liegt die
+// Grenze in der Mitte zwischen den Kästchen.
+function hitAreas(rects) {
+  const areas = rects.map(({ left, top, width, height }) => {
+    const [w, h] = [Math.max(TOUCH, width), Math.max(TOUCH, height)];
+    const [x, y] = [left + width / 2, top + height / 2];
+    return { x, y, left: x - w / 2, top: y - h / 2, right: x + w / 2, bottom: y + h / 2 };
+  });
+  areas.forEach((one, i) => {
+    for (const two of areas.slice(i + 1)) {
+      if (one.right <= two.left || two.right <= one.left || one.bottom <= two.top || two.bottom <= one.top) continue;
+      const across = Math.abs(one.x - two.x) >= Math.abs(one.y - two.y);
+      const [at, low, high] = across ? ['x', 'left', 'right'] : ['y', 'top', 'bottom'];
+      if (one[at] === two[at]) continue; // Widgets genau aufeinander
+      const [before, after] = one[at] < two[at] ? [one, two] : [two, one];
+      const middle = (one[at] + two[at]) / 2;
+      before[high] = Math.min(before[high], middle);
+      after[low] = Math.max(after[low], middle);
+    }
+  });
+  return areas.map(({ left, top, right, bottom }) => ({ left, top, width: right - left, height: bottom - top }));
+}
+
+// Lage eines Eingabefelds. Kleine Schrift wird nicht kleiner gesetzt, sondern
+// das Feld mit 16 px per transform verkleinert: so zoomt Safari nie. Im Fokus
+// fällt die Verkleinerung weg.
+function placeInput(el, field, transform, focused) {
+  const area = transform.rectToScreen(field.rect);
+  const angle = (((transform.rotation - field.rotation) % 360) + 360) % 360;
+  const [width, height] = angle % 180 ? [area.height, area.width] : [area.width, area.height];
+  const points = height / transform.scale;
+  let size = field.fontSize || (field.multiline ? DEFAULT_SIZE : Math.min(DEFAULT_SIZE, points * 0.65));
+  if (!field.multiline) size = Math.min(size, points * 0.8);
+  const natural = size * transform.scale;
+  const font = Math.max(MIN_FONT_PX, natural);
+  const shrink = natural / font;
+  let w = width / shrink;
+  let h = height / shrink;
+  if (focused) {
+    // Eine Zeile lässt sich im Feld schieben: kaum verbreitern, sonst bliebe
+    // daneben kein Platz für „Heute“. Mehrzeilige behalten ihren Umbruch.
+    const widest = field.multiline ? w : Math.min(w, FOCUS_WIDTH);
+    w = Math.max(width, Math.min(widest, transform.width - 2 * MARGIN));
+    h = Math.max(height, Math.min(Math.max(h, 1.4 * font), transform.height - 2 * MARGIN));
+  }
+  let left = area.left + (area.width - w) / 2;
+  let top = area.top + (area.height - h) / 2;
+  if (focused && angle === 0) {
+    const keep = (value, extent, page) => Math.max(0, Math.min(value, page - extent));
+    // Wächst nach rechts und unten, solange dort Platz ist.
+    left = keep(area.left, w, transform.width);
+    top = keep(area.top - (h - height) / 2, h, transform.height);
+  }
+  setBox(el, { left, top, width: w, height: h });
+  el.style.fontSize = px(font);
+  el.style.transform = [angle && `rotate(${angle}deg)`, !focused && shrink < 1 && `scale(${shrink})`]
+    .filter(Boolean).join(' ');
+  return { left, top, width: w, height: h };
+}
+
+// Legt die Eingaben für die Widgets einer Seite in deren div.formLayer und hält
+// sie mit dem Speicher gleich. fieldsOfPage: Einträge von readFields,
+// transform: wie viewer.transformFor. Liefert { update(transform), destroy() };
+// update nach Zoom oder Drehung verschiebt nur, der Fokus bleibt.
+export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSignatureField } = {}) {
+  const layer = pageEl.querySelector('.formLayer');
+  const doc = layer.ownerDocument;
+  let current = transform;
+  let active = null; // { entry, button }: das Textfeld im Fokus
+
+  const valueOf = (field) => {
+    const { formValues } = store.get();
+    return !field.readOnly && Object.hasOwn(formValues, field.name) ? formValues[field.name] : field.value;
+  };
+  const dispatch = (field, value, coalesceKey) => {
+    store.dispatch({ type: 'setFormValue', name: field.name, value, coalesceKey });
+  };
+
+  function create(tag, className, field, parent = layer) {
+    const el = doc.createElement(tag);
+    el.className = className;
+    if (field) el.dataset.field = field.name;
+    parent.append(el);
+    return el;
+  }
+
+  function label(field) {
+    const at = field.options.indexOf(valueOf(field));
+    return at < 0 ? String(valueOf(field)) : field.labels[at];
+  }
+
+  function readOnly(field) {
+    const el = create('div', `form-static form-${field.kind}`, field);
+    if (!field.painted) {
+      if (field.kind === 'checkbox') el.textContent = field.value ? '✓' : '';
+      else if (field.kind === 'radio') el.textContent = field.value === field.exportValue ? '●' : '';
+      else if (field.kind === 'choice') el.textContent = label(field);
+      else el.textContent = String(field.value);
+    }
+    return { field, el };
+  }
+
+  function signature(field) {
+    const el = create('button', 'form-signature', field);
+    el.type = 'button';
+    el.setAttribute('aria-label', `Unterschriftsfeld ${field.name}`);
+    el.addEventListener('click', () => onSignatureField?.(field));
+    return { field, el };
+  }
+
+  function toggle(field) {
+    const hit = create('label', 'form-hit', null);
+    const el = create('input', `form-${field.kind}`, field, hit);
+    el.type = field.kind;
+    el.setAttribute('aria-label', field.kind === 'radio' ? `${field.name}: ${field.exportValue}` : field.name);
+    el.addEventListener('change', () => {
+      dispatch(field, field.kind === 'radio' ? field.exportValue : el.checked);
+    });
+    return { field, el, hit };
+  }
+
+  function dropToday() {
+    active?.button?.remove();
+    active = null;
+  }
+
+  function placeToday() {
+    const { entry, button } = active;
+    const box = placeInput(entry.el, entry.field, current, true);
+    const [w, h] = [button.offsetWidth, button.offsetHeight];
+    const right = box.left + box.width + MARGIN;
+    const below = box.top + box.height + MARGIN;
+    const beside = right + w <= current.width;
+    button.style.left = px(beside ? right : Math.max(0, Math.min(box.left, current.width - w)));
+    // Sonst lieber darüber: das Feld darunter kommt meist als nächstes.
+    const above = box.top - h - MARGIN;
+    button.style.top = px(beside ? box.top + (box.height - h) / 2 : above >= 0 ? above : below);
+  }
+
+  function today(entry) {
+    const button = create('button', 'form-today', null);
+    button.type = 'button';
+    button.textContent = 'Heute';
+    button.setAttribute('aria-label', 'Heutiges Datum einfügen');
+    // Der Fokus bleibt im Feld.
+    for (const type of ['pointerdown', 'mousedown']) button.addEventListener(type, (event) => event.preventDefault());
+    button.addEventListener('click', () => {
+      const { el } = entry;
+      el.setRangeText(todayString(), el.selectionStart, el.selectionEnd, 'end');
+      if (entry.field.maxLength > 0) el.value = el.value.slice(0, entry.field.maxLength);
+      el.dispatchEvent(new doc.defaultView.Event('input'));
+    });
+    // Mit der Tabulatortaste vom Knopf weiter.
+    button.addEventListener('blur', (event) => {
+      if (event.relatedTarget === entry.el || active?.button !== button) return;
+      dropToday();
+      placeInput(entry.el, entry.field, current, false);
+    });
+    return button;
+  }
+
+  function typed(field) {
+    const tag = field.kind === 'choice' ? 'select' : field.multiline ? 'textarea' : 'input';
+    const el = create(tag, `form-${field.kind}`, field);
+    el.setAttribute('aria-label', field.name);
+    const entry = { field, el };
+    if (tag === 'select') {
+      const options = [['', ''], ...field.options.map((value, i) => [value, field.labels[i]])];
+      // Ein Wert aus der Datei, der nicht zur Liste gehört, bleibt sichtbar.
+      if (field.value && !field.options.includes(field.value)) options.push([field.value, field.value]);
+      for (const [value, text] of options) el.add(new doc.defaultView.Option(text, value));
+    } else {
+      if (tag === 'input') el.type = 'text';
+      el.autocomplete = 'off';
+      if (field.maxLength > 0) el.maxLength = field.maxLength;
+    }
+
+    let key = null;
+    el.addEventListener('focus', () => {
+      sessions += 1;
+      key = `form:${field.name}:${sessions}`;
+      if (active?.entry === entry) return;
+      dropToday();
+      if (field.kind === 'text') {
+        active = { entry, button: today(entry) };
+        placeToday();
+      } else {
+        placeInput(el, field, current, true);
+      }
+    });
+    el.addEventListener('blur', (event) => {
+      if (active?.button && event.relatedTarget === active.button) return;
+      dropToday();
+      placeInput(el, field, current, false);
+      el.scrollTop = 0; // unverändert zu sehen ist der Anfang
+      el.scrollLeft = 0;
+    });
+    el.addEventListener(tag === 'select' ? 'change' : 'input', () => dispatch(field, el.value, key));
+    el.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' && !(event.key === 'Enter' && tag === 'input' && !event.isComposing)) return;
+      event.stopPropagation();
+      el.blur();
+    });
+    return entry;
+  }
+
+  const entries = fieldsOfPage.map((field) => {
+    if (field.readOnly) return readOnly(field);
+    if (field.kind === 'signature') return signature(field);
+    return isButton(field) ? toggle(field) : typed(field);
+  });
+
+  function sync() {
+    for (const { field, el } of entries) {
+      if (field.readOnly || (!isTyped(field) && !isButton(field))) continue;
+      const value = valueOf(field);
+      if (field.kind === 'checkbox') el.checked = Boolean(value);
+      else if (field.kind === 'radio') el.checked = value !== '' && value === field.exportValue;
+      else if (el.value !== String(value)) el.value = String(value); // sonst spränge die Schreibmarke
+    }
+  }
+
+  function update(next) {
+    current = next;
+    const toggles = entries.filter(({ hit }) => hit);
+    const rects = toggles.map(({ field }) => current.rectToScreen(field.rect));
+    hitAreas(rects).forEach((area, i) => {
+      const { el, hit } = toggles[i];
+      const rect = rects[i];
+      setBox(hit, area);
+      setBox(el, { ...rect, left: rect.left - area.left, top: rect.top - area.top });
+      el.style.fontSize = px(Math.min(rect.width, rect.height) * 0.85);
+    });
+    for (const entry of entries) {
+      const { field, el, hit } = entry;
+      if (hit) continue;
+      const rect = current.rectToScreen(field.rect);
+      if (field.readOnly) {
+        setBox(el, rect);
+        el.style.fontSize = px(Math.min(DEFAULT_SIZE * current.scale, rect.height * 0.75));
+      } else if (field.kind === 'signature') {
+        const [width, height] = [Math.max(TOUCH, rect.width), Math.max(TOUCH, rect.height)];
+        setBox(el, { left: rect.left - (width - rect.width) / 2, top: rect.top - (height - rect.height) / 2, width, height });
+      } else if (active?.entry !== entry) {
+        placeInput(el, field, current, doc.activeElement === el);
+      }
+    }
+    if (active) placeToday();
+  }
+
+  const unsubscribe = store.subscribe(sync);
+  sync();
+  update(transform);
+
+  return {
+    update,
+    destroy() {
+      unsubscribe();
+      dropToday();
+      layer.replaceChildren();
+    },
+  };
+}
+
+// Die Eingaben für alle Seiten von „d1“; folgt Zoom und Änderungen der Seiten.
+export function createForms({ viewer, store, fields, onSignatureField }) {
+  const byPage = new Map(); // pageIndex -> Felder
+  for (const field of fields) {
+    if (!byPage.has(field.pageIndex)) byPage.set(field.pageIndex, []);
+    byPage.get(field.pageIndex).push(field);
+  }
+  const mounted = new Map(); // pageId -> { element, layer }
+  let pages = null;
+
+  function place() {
+    pages = store.get().pages;
+    for (const [pageId, { element, layer }] of mounted) {
+      if (viewer.pageElement(pageId) === element) continue;
+      layer.destroy();
+      mounted.delete(pageId);
+    }
+    for (const page of pages) {
+      const ofPage = page.docId === 'd1' && byPage.get(page.srcIndex);
+      if (!ofPage) continue;
+      const transform = viewer.transformFor(page.id);
+      const known = mounted.get(page.id);
+      if (known) {
+        known.layer.update(transform);
+        continue;
+      }
+      const element = viewer.pageElement(page.id);
+      mounted.set(page.id, { element, layer: mountFormLayer(element, ofPage, transform, store, { onSignatureField }) });
+    }
+  }
+
+  const stop = [
+    store.subscribe((state) => { if (state.pages !== pages) place(); }),
+    viewer.onScaleChange(place),
+  ];
+  place();
+
+  return {
+    destroy() {
+      for (const unsubscribe of stop) unsubscribe();
+      for (const { layer } of mounted.values()) layer.destroy();
+      mounted.clear();
+    },
+  };
+}

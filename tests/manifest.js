@@ -13,4 +13,7 @@ export const TESTS = [
   'geometry',
   'overlay',
   'ui',
+  'forms',
+  'forms-export',
+  'forms-ui',
 ];

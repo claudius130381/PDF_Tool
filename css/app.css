@@ -511,6 +511,122 @@ dialog:focus-visible {
   pointer-events: auto;
 }
 
+/* --- Formularfelder, siehe forms.js. Liegen unter der Ebene für Elemente
+   (eigener Stapel) und auf der weissen Seite, auch im Dunkelmodus. --- */
+
+.page > .formLayer {
+  z-index: 0;
+  color-scheme: light;
+  color: #000;
+}
+
+.formLayer * {
+  position: absolute;
+  margin: 0;
+}
+
+.formLayer input,
+.formLayer textarea,
+.formLayer select {
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: rgb(10 95 209 / 12%);
+  color: inherit;
+  font-family: Helvetica, Arial, sans-serif;
+  line-height: 1.2;
+}
+
+.formLayer textarea {
+  overflow: hidden;
+  resize: none;
+}
+
+.formLayer select {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.formLayer input[type="text"]:focus,
+.formLayer textarea:focus,
+.formLayer select:focus {
+  z-index: 1;
+  overflow: auto;
+  outline: 2px solid #0a5fd1;
+  background: rgb(255 255 255 / 95%);
+  scroll-margin: 64px 8px;
+}
+
+.formLayer .form-hit {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Das Kästchen des PDFs wird nicht gezeichnet, also selbst eines. */
+.formLayer input[type="checkbox"],
+.formLayer input[type="radio"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid #55555c;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.formLayer input[type="radio"] {
+  border-radius: 50%;
+}
+
+.formLayer input[type="checkbox"]:checked::after {
+  content: "✓";
+}
+
+.formLayer input[type="radio"]:checked::after {
+  content: "●";
+}
+
+.formLayer .form-static {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.formLayer .form-static.form-checkbox,
+.formLayer .form-static.form-radio {
+  justify-content: center;
+}
+
+.formLayer .form-signature {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 1px dashed #0a5fd1;
+  border-radius: 4px;
+  background: rgb(10 95 209 / 8%);
+}
+
+/* Auch unter dem Zeiger deckend. */
+.formLayer .form-today.form-today:hover,
+.formLayer .form-today.form-today:active {
+  background: var(--sheet);
+}
+
+.formLayer .form-today {
+  z-index: 2;
+  min-width: 64px;
+  height: 44px;
+  border: 1px solid var(--line);
+  background: var(--sheet);
+  color: var(--text);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+}
+
 /* --- Ebene für Elemente, siehe overlay.js --- */
 
 .page > .overlay {

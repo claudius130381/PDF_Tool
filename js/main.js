@@ -7,13 +7,14 @@ import { createOverlay } from './overlay.js';
 import { createTextTool, createMarkTool } from './tools/text.js';
 import { createSaveSheet } from './savesheet.js';
 import { bindHistory, historyShortcut, warnWhenDirty } from './history.js';
+import { readFields, createForms } from './forms.js';
 
 const $ = (selector) => document.querySelector(selector);
 const container = $('#viewer');
 const fileInput = $('#file');
 
 // { store, viewer, pdfs: Map docId -> Ergebnis von openPdf, tool, overlay,
-//   tools: Name -> Werkzeug mit { options, setOption(key, value) } }
+//   tools: Name -> Werkzeug mit { options, setOption(key, value) }, forms }
 let current = null;
 let openRequest = 0; // nur die zuletzt gewählte Datei wird angezeigt
 
@@ -62,13 +63,14 @@ function showZoom(scale) {
 function close() {
   if (!current) return;
   current.tools.text.destroy();
+  current.forms.destroy();
   current.overlay.destroy();
   current.viewer.destroy();
   for (const opened of current.pdfs.values()) opened.pdf.destroy();
   current = null;
 }
 
-function show(bytes, name, opened) {
+function show(bytes, name, opened, fields) {
   saveSheet.close();
   close();
   $('#start').hidden = true;
@@ -81,7 +83,9 @@ function show(bytes, name, opened) {
   $('#filename').textContent = name;
   const store = createStore(createState(bytes, name, opened.pageCount));
   const pdfs = new Map([['d1', opened]]);
-  const viewer = createViewer(container, store, (docId) => pdfs.get(docId));
+  const viewer = createViewer(container, store, (docId) => pdfs.get(docId), {
+    hasInputs: (docId) => docId === 'd1' && fields.length > 0,
+  });
   viewer.onScaleChange(showZoom);
   showZoom(viewer.getScale());
   attachHistory(store);
@@ -90,7 +94,10 @@ function show(bytes, name, opened) {
     text: createTextTool({ viewer, store, overlay, onEditing: showEditing }),
     mark: createMarkTool({ viewer, store, overlay }),
   };
-  current = { store, viewer, pdfs, tool: 'hand', editing: false, overlay, tools };
+  const forms = createForms({
+    viewer, store, fields, onSignatureField: () => showMessage(MSG.SIGNATURE_LATER, { notice: true }),
+  });
+  current = { store, viewer, pdfs, tool: 'hand', editing: false, overlay, tools, forms };
 }
 
 // Bei einem Fehler bleibt alles, wie es war, und die App bedienbar.
@@ -108,12 +115,17 @@ async function openFile(file) {
     if (request === openRequest) showMessage(MSG[error.code] ?? MSG.NOT_PDF);
     return;
   }
+  // Ohne lesbare Felder bleibt das PDF ansehbar, pdf.js zeichnet sie dann selbst.
+  const fields = await readFields(opened.pdf).catch((error) => {
+    console.warn(error);
+    return [];
+  });
   current?.tools.text.commit(); // eine offene Eingabe zählt als Änderung
   if (request !== openRequest || (current?.store.get().dirty && !window.confirm(MSG.DISCARD))) {
     opened.pdf.destroy();
     return;
   }
-  show(bytes, file.name, opened);
+  show(bytes, file.name, opened, fields);
 }
 
 $('#open').addEventListener('click', () => fileInput.click());

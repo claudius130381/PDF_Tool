@@ -1,5 +1,5 @@
 // Anzeige: lädt PDFs mit pdf.js, zeichnet die sichtbaren Seiten und zoomt.
-import { getDocument, GlobalWorkerOptions } from '../vendor/pdfjs/pdf.min.mjs';
+import { getDocument, GlobalWorkerOptions, AnnotationMode } from '../vendor/pdfjs/pdf.min.mjs';
 import { PDFDocument } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { makeTransform } from './coords.js';
 import { planRender } from './renderplan.js';
@@ -62,7 +62,9 @@ function freeCanvas(canvas) {
 }
 
 // getPdfFor(docId) liefert das Ergebnis von openPdf für dieses Dokument.
-export function createViewer(container, store, getPdfFor) {
+// hasInputs(docId): Liegen für dieses Dokument Eingaben über den Formularfeldern
+// (siehe forms.js)? Dann zeichnet pdf.js deren Inhalt nicht mit.
+export function createViewer(container, store, getPdfFor, { hasInputs = () => false } = {}) {
   const pagesEl = element('div', 'pages', container);
   const views = new Map(); // pageId -> Ansicht, siehe createView
   const renderedListeners = new Set();
@@ -182,6 +184,7 @@ export function createViewer(container, store, getPdfFor) {
         canvasContext: canvas.getContext('2d'),
         viewport: page.getViewport({ scale: ratio / page.userUnit, rotation }),
         transform: [1, 0, 0, 1, -offset[0], -offset[1]],
+        annotationMode: hasInputs(pageInState.docId) ? AnnotationMode.ENABLE_FORMS : AnnotationMode.ENABLE,
       });
       await job.task.promise;
     } catch (error) {

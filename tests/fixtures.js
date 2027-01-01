@@ -1,6 +1,6 @@
 // Erzeugt die Test-PDFs mit pdf-lib. Alle Funktionen liefern Promise<Uint8Array>.
 import {
-  PDFDocument, PDFString, StandardFonts, rgb, degrees,
+  PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts, rgb, degrees,
 } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 
 const A4 = [595, 842];
@@ -72,7 +72,99 @@ export async function makeFormPdf() {
 
   label('Unterschrift', 350);
   addSignatureField(doc, first, 'Unterschrift', [180, 330, 240, 60]);
+  // pdf-lib hat beim Anlegen eine feste Grösse eingetragen (bei „Bemerkung“ 51 pt);
+  // echte Formulare verlangen meist „automatisch“ (0 Tf).
+  for (const field of form.getFields()) {
+    if (['Anrede', 'Einverstanden', 'Unterschrift'].includes(field.getName())) continue;
+    field.acroField.setDefaultAppearance('0 0 0 rg\n/Helvetica 0 Tf');
+  }
+  return doc.save({ updateFieldAppearances: false });
+}
+
+// Sonderfälle: schreibgeschützte Ankreuz-, Options- und Auswahlfelder, ein
+// Ankreuzfeld mit zwei Widgets, Höchstlänge, vorbelegter Text und eine Auswahl,
+// deren gespeicherte Werte anders heissen als die angezeigten.
+export async function makeFormEdgePdf() {
+  const { doc } = await newDoc();
+  const first = doc.addPage(A4);
+  const second = doc.addPage(A4);
+  const form = doc.getForm();
+  const at = (x, y, width = 240, height = 20) => ({ x, y, width, height });
+
+  const filled = form.createTextField('Vorname');
+  filled.setText('Anna');
+  filled.addToPage(first, at(180, 730));
+  const short = form.createTextField('PLZ');
+  short.setMaxLength(4);
+  short.addToPage(first, at(180, 695, 60));
+
+  const twice = form.createCheckBox('Doppelt');
+  twice.addToPage(first, at(180, 660, 18, 18));
+  twice.addToPage(second, at(180, 660, 18, 18));
+
+  const locked = form.createCheckBox('Gesperrt');
+  locked.addToPage(first, at(180, 620, 18, 18));
+  locked.check();
+  locked.enableReadOnly();
+
+  const choice = form.createRadioGroup('Fest');
+  choice.addOptionToPage('Ja', first, at(180, 580, 18, 18));
+  choice.addOptionToPage('Nein', first, at(260, 580, 18, 18));
+  choice.select('Nein');
+  choice.enableReadOnly();
+
+  const fixed = form.createDropdown('Sprache');
+  fixed.addOptions(['DE', 'FR']);
+  fixed.addToPage(first, at(180, 540, 120));
+  fixed.select('FR');
+  fixed.enableReadOnly();
+
+  const canton = form.createDropdown('Kanton');
+  canton.addToPage(first, at(180, 500, 160));
+  canton.acroField.dict.set(PDFName.of('Opt'), doc.context.obj([
+    [PDFHexString.fromText('BS'), PDFHexString.fromText('Basel-Stadt')],
+    [PDFHexString.fromText('ZH'), PDFHexString.fromText('Zürich')],
+    [PDFHexString.fromText('LD'), PDFHexString.fromText('Łódź')],
+  ]));
   return doc.save();
+}
+
+// Querformular: Seite mit /Rotate 90. „Quer“ ist dagegen gedreht (MK /R 90) und
+// erscheint aufrecht, „Roh“ nicht und steht am Bildschirm senkrecht.
+export async function makeRotatedFormPdf() {
+  const { doc } = await newDoc();
+  const page = doc.addPage(A4);
+  page.setRotation(degrees(90));
+  const form = doc.getForm();
+  form.createTextField('Quer').addToPage(page, { x: 200, y: 100, width: 240, height: 20, rotate: degrees(90) });
+  form.createTextField('Roh').addToPage(page, { x: 300, y: 100, width: 240, height: 20 });
+  return doc.save();
+}
+
+// Wie fremde Programme Formulare hinterlassen: Widgets ohne Erscheinungsbild,
+// ein Ankreuzfeld ohne Bild für „Off“, ein verstecktes Feld.
+export async function makeBareFormPdf() {
+  const { doc } = await newDoc();
+  const page = doc.addPage(A4);
+  const { context } = doc;
+  const field = (name, entries, [x, y, w, h]) => {
+    const ref = context.register(context.obj({
+      Type: 'Annot', Subtype: 'Widget', T: PDFString.of(name), Rect: [x, y, x + w, y + h], F: 4, P: page.ref, ...entries,
+    }));
+    page.node.addAnnot(ref);
+    doc.getForm().acroForm.addField(ref);
+  };
+  const da = PDFString.of('/Helv 12 Tf 0 g');
+  field('Stadt', { FT: 'Tx', DA: da, V: PDFHexString.fromText('Київ') }, [180, 730, 240, 20]);
+  field('Leer', { FT: 'Btn' }, [180, 690, 18, 18]);
+  const black = context.register(context.formXObject(
+    [], { BBox: context.obj([0, 0, 18, 18]) },
+  ));
+  field('NurAn', { FT: 'Btn', AS: 'Off', AP: context.obj({ N: { Ja: black } }) }, [180, 650, 18, 18]);
+  field('Versteckt', { FT: 'Tx', DA: da, V: PDFString.of('geheim'), F: 2 }, [180, 610, 240, 20]);
+  field('Knopf', { FT: 'Btn', Ff: 1 << 16 }, [180, 570, 80, 20]);
+  field('Sig', { FT: 'Sig' }, [180, 500, 240, 60]);
+  return doc.save({ updateFieldAppearances: false });
 }
 
 // Ein "eingescanntes" Blatt: Text nur als Pixel in einem Bild.
