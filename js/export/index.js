@@ -19,7 +19,7 @@ async function placePages(doc, state) {
   for (const [docId, { bytes }] of Object.entries(state.docs)) {
     const pages = state.pages.filter((page) => page.docId === docId);
     if (docId === 'd1' || pages.length === 0) continue;
-    const source = await PDFDocument.load(bytes, { updateMetadata: false });
+    const source = await PDFDocument.load(bytes.slice(), { updateMetadata: false });
     const copies = await doc.copyPages(source, pages.map((page) => page.srcIndex));
     pages.forEach((page, i) => output.set(page.id, copies[i]));
   }

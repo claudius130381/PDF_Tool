@@ -72,6 +72,24 @@ test('Jedes Foto liegt eingepasst und aufrecht in seiner Zelle', async () => {
   }
 });
 
+test('Seitenaufbau meldet jedes Foto und lässt sich abbrechen', async () => {
+  const image = await photo(200, 100, { type: 'image/png' });
+  const items = Array(5).fill({ image });
+  const steps = [];
+  await buildPhotoPagesPdf(items, 2, { step: (...args) => steps.push(args) });
+  assertEqual(steps, [[0, 5], [1, 5], [2, 5], [3, 5], [4, 5], [5, 5]]);
+  const stop = new AbortController();
+  let last = 0;
+  await assertThrows(() => buildPhotoPagesPdf(items, 2, {
+    signal: stop.signal,
+    step(done) {
+      last = done;
+      if (done === 2) setTimeout(() => stop.abort(), 0); // ein Klick kommt dazwischen an
+    },
+  }), 'abort');
+  assertEqual(last, 2);
+});
+
 test('Gleiche Bytes liegen nur einmal in der Datei', async () => {
   const first = await photo();
   const again = { ...first, bytes: first.bytes.slice() };

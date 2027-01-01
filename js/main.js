@@ -109,6 +109,14 @@ function show(bytes, name, opened, fields) {
   $('#filename').textContent = name;
   const store = createStore(createState(bytes, name, opened.pageCount));
   const pdfs = new Map([['d1', opened]]);
+  // Verworfene Fotoseiten: ihre Anzeige hält Bilder und einen eigenen Worker.
+  store.subscribe(() => {
+    for (const [docId, { pdf }] of pdfs) {
+      if (store.holdsDoc(docId)) continue;
+      pdfs.delete(docId);
+      pdf.destroy();
+    }
+  });
   const viewer = createViewer(container, store, (docId) => pdfs.get(docId), {
     hasInputs: (docId) => docId === 'd1' && fields.length > 0,
   });

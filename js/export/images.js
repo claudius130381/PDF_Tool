@@ -1,6 +1,6 @@
 // Bilder im PDF: einbetten und gleiche nur einmal ablegen.
 import {
-  PDFArray, PDFDict, PDFName, PDFRawStream, PDFRef, PDFStream,
+  JpegEmbedder, PDFArray, PDFDict, PDFName, PDFRawStream, PDFRef, PDFStream, PngEmbedder,
 } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { withoutMetadata } from '../exif.js';
 
@@ -11,7 +11,22 @@ import { withoutMetadata } from '../exif.js';
 export async function embedImage(doc, { bytes, mime }) {
   const clean = withoutMetadata(bytes);
   if (!clean) throw new Error('Metadaten des Fotos lassen sich nicht entfernen');
-  return mime === 'image/png' ? doc.embedPng(clean) : doc.embedJpg(clean);
+  const image = await (mime === 'image/png' ? doc.embedPng(clean) : doc.embedJpg(clean));
+  // Gleich schreiben: bis dahin hält pdf-lib bei PNG alle Pixel unkomprimiert.
+  await image.embed();
+  return image;
+}
+
+// Kann pdf-lib dieses Foto einbetten? Sonst liesse sich das PDF nie speichern.
+export async function canEmbed({ bytes, mime }) {
+  const clean = withoutMetadata(bytes);
+  if (!clean) return false;
+  try {
+    await (mime === 'image/png' ? PngEmbedder : JpegEmbedder).for(clean);
+    return true;
+  } catch (error) {
+    return false;
+  }
 }
 
 const sameBytes = (a, b) => a === b || (a.length === b.length && a.every((value, i) => value === b[i]));

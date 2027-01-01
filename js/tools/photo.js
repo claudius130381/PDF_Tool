@@ -64,26 +64,29 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
 
   // Was pdf.js für die Fotoseiten bekommt: dieselben Seiten mit verkleinerten
   // Fotos. Mit den Originalen würde es sie in voller Grösse dekodieren.
-  async function screenVersion(images, perPage, full, { signal, step }) {
+  async function screenVersion(images, perPage, full, { signal, steps }) {
     const small = [];
     for (const [i, image] of images.entries()) {
-      step(MSG.PHOTO_PAGES, i, images.length);
+      steps(1)(i, images.length);
       small.push(await previewImage(image, SCREEN_SIDE[perPage]));
       signal.throwIfAborted();
     }
     if (small.every((image, i) => image === images[i])) return full;
-    return (await buildPhotoPagesPdf(small.map((image) => ({ image })), perPage)).bytes;
+    return (await buildPhotoPagesPdf(small.map((image) => ({ image })), perPage, { signal, step: steps(2) })).bytes;
   }
 
   // Die Fotos stehen im PDF der Fotoseiten, die Bildunterschriften als freie
   // Texte darüber: so bleiben sie änderbar.
-  async function addPages(images, captions, perPage, job) {
-    const { bytes, pageCount } = await buildPhotoPagesPdf(images.map((image) => ({ image })), perPage);
-    job.signal.throwIfAborted();
-    const opened = await openPdf(await screenVersion(images, perPage, bytes, job));
-    if (job.signal.aborted) {
+  async function addPages(images, captions, perPage, { signal, step }) {
+    // Drei Durchgänge: Seiten, kleinere Fotos, Bildschirmfassung.
+    const steps = (pass) => (done, total) => step(MSG.PHOTO_PAGES, pass * total + done, 3 * total);
+    const items = images.map((image) => ({ image }));
+    const { bytes, pageCount } = await buildPhotoPagesPdf(items, perPage, { signal, step: steps(0) });
+    signal.throwIfAborted();
+    const opened = await openPdf(await screenVersion(images, perPage, bytes, { signal, steps }));
+    if (signal.aborted) {
       opened.pdf.destroy();
-      throw job.signal.reason;
+      throw signal.reason;
     }
     const docId = newId('photos');
     const coalesceKey = newId('photo'); // alles zusammen ist ein Rückgängig-Schritt
@@ -106,6 +109,7 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
   async function insert({ files, captions, quality, target, perPage }, job) {
     const progress = (done, total) => job.step(MSG.PHOTO_STEP(Math.min(done + 1, total), total), done, total);
     const { images, failed } = await prepareImages(files, quality, progress, job);
+    job.signal.throwIfAborted();
     const skipped = new Set(failed.map(({ index }) => index));
     if (images.length > 0) {
       if (target === 'page') placed = placeOnPage(images[0]);

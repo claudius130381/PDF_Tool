@@ -509,16 +509,39 @@ export function gpsSegment(orientation) {
   ));
 }
 
-// Fügt einem PNG nach dem Kopf einen Chunk ein (Prüfsumme gerechnet).
-export function withPngChunk(png, type, text) {
-  const body = concat(ascii(type), ascii(text));
+// Fügt einem PNG einen Chunk ein (Prüfsumme gerechnet), sonst gleich nach dem
+// Kopf. content: Text oder Bytes.
+export function withPngChunk(png, type, content, at = 33) {
+  const data = typeof content === 'string' ? ascii(content) : content;
+  const body = concat(ascii(type), data);
   let crc = 0xffffffff;
   for (const byte of body) {
     crc ^= byte;
     for (let bit = 0; bit < 8; bit += 1) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
   }
   const u32 = (value) => [value >>> 24, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
-  return concat(png.subarray(0, 33), u32(text.length), body, u32((crc ^ 0xffffffff) >>> 0), png.subarray(33));
+  return concat(png.subarray(0, at), u32(data.length), body, u32((crc ^ 0xffffffff) >>> 0), png.subarray(at));
+}
+
+// Ein PNG, das seine Ausrichtung im eXIf-Chunk trägt.
+export const withPngExif = (png, orientation) => (
+  withPngChunk(png, 'eXIf', withExif(Uint8Array.from([0xff, 0xd8]), orientation).subarray(12)));
+
+// Macht aus einem PNG ein animiertes mit zwei gleichen Bildern.
+export function animated(png) {
+  const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  const u32 = (value) => [value >>> 24, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
+  const frame = (sequence) => Uint8Array.from([
+    ...u32(sequence), ...png.subarray(16, 24), ...u32(0), ...u32(0), 0, 1, 0, 10, 0, 0]);
+  const data = [];
+  for (let at = 8; at < png.length; at += 12 + view.getUint32(at)) {
+    if (png[at + 4] === 0x49 && png[at + 5] === 0x44) data.push(png.subarray(at + 8, at + 8 + view.getUint32(at)));
+  }
+  const tail = (bytes) => bytes.length - 12; // vor IEND
+  let result = withPngChunk(png, 'fcTL', frame(0));
+  result = withPngChunk(result, 'acTL', Uint8Array.from([...u32(2), ...u32(0)]));
+  result = withPngChunk(result, 'fcTL', frame(1), tail(result));
+  return withPngChunk(result, 'fdAT', concat(u32(2), ...data), tail(result));
 }
 
 // Kommen die gesuchten Bytes (oder der Text) in bytes vor?

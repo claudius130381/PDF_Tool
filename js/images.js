@@ -5,7 +5,8 @@
 // Ein fertiges Foto: { bytes, mime: 'image/jpeg'|'image/png', width, height,
 // orientation? }. width, height gelten aufrecht gesehen. orientation (2 bis 8)
 // steht nur bei einem unveränderten Original, das die Kamera gedreht abgelegt hat.
-import { readImageHeader, withoutMetadata } from './exif.js';
+import { readImageHeader, turnPoint, withoutMetadata } from './exif.js';
+import { canEmbed } from './export/images.js';
 
 export const QUALITY = {
   klein: { maxSide: 1000, jpeg: 0.6 },
@@ -16,6 +17,9 @@ export const QUALITY = {
 const BYTES_PER_PIXEL = { klein: 0.12, mittel: 0.2 };
 const MAX_CANVAS = 4096 * 4096; // Pixel, grössere Flächen verweigert Safari auf iOS
 const THUMB_SIDE = 160;
+
+// Lässt Klicks und das Zeichnen des Fortschritts dazwischen.
+export const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const notImage = (cause) => Object.assign(new Error('NOT_IMAGE: kein lesbares Bild', { cause }), { code: 'NOT_IMAGE' });
 
@@ -29,6 +33,18 @@ export function estimateBytes(w, h, fileSize, quality) {
   if (quality === 'original') return fileSize;
   const size = fitSize(w, h, QUALITY[quality].maxSide);
   return Math.min(fileSize, Math.round(size.w * size.h * BYTES_PER_PIXEL[quality]));
+}
+
+function freeCanvas(canvas) {
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+// Ohne Speicher für die Fläche gibt es keinen Kontext.
+function contextOf(canvas) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw notImage(new Error('keine Zeichenfläche'));
+  return ctx;
 }
 
 // --- Dekodieren ---
@@ -53,7 +69,7 @@ async function decodeWithElement(blob) {
 }
 
 // Liefert das Bild aufrecht: { drawable, width, height, close() }. Gedreht wird
-// nur vom Browser, nie hier, also auch nie doppelt. header: wie readImageHeader.
+// hier nur vom Browser, also nie doppelt. header: wie readImageHeader.
 async function decode(blob, header) {
   if (typeof window.createImageBitmap === 'function') {
     try {
@@ -70,6 +86,29 @@ async function decode(blob, header) {
   return decodeWithElement(blob);
 }
 
+// Die Ausrichtung eines PNG beachtet nicht jeder Browser. Darum ohne sie
+// dekodieren und selbst drehen.
+async function decodeTurned(bytes, { mime, orientation }) {
+  const source = await decode(new Blob([withoutMetadata(bytes)], { type: mime }));
+  const canvas = document.createElement('canvas');
+  try {
+    const shrink = Math.min(1, Math.sqrt(MAX_CANVAS / (source.width * source.height)));
+    const size = [source.width, source.height].map((value) => Math.floor(value * shrink));
+    const [width, height] = orientation > 4 ? size.toReversed() : size;
+    Object.assign(canvas, { width, height });
+    const [[x, y], [ax, ay], [bx, by]] = [[0, 0], [1, 0], [0, 1]].map((corner) => turnPoint(orientation, corner));
+    const ctx = contextOf(canvas);
+    ctx.setTransform((ax - x) * width, (ay - y) * height, (bx - x) * width, (by - y) * height, x * width, y * height);
+    ctx.drawImage(source.drawable, 0, 0, 1, 1);
+    return { drawable: canvas, width, height, close: () => freeCanvas(canvas) };
+  } catch (error) {
+    freeCanvas(canvas);
+    throw error;
+  } finally {
+    source.close();
+  }
+}
+
 // { bytes, header, source }; der Aufrufer schliesst source.
 async function open(file) {
   let bytes;
@@ -81,15 +120,11 @@ async function open(file) {
   const header = readImageHeader(bytes);
   // Browser zeigen auch ein halbes Bild an, als Foto taugt es nicht.
   if (bytes.length === 0 || header?.complete === false) throw notImage();
-  return { bytes, header, source: await decode(file, header) };
+  const turned = header?.mime === 'image/png' && header.orientation !== 1;
+  return { bytes, header, source: await (turned ? decodeTurned(bytes, header) : decode(file, header)) };
 }
 
 // --- Verkleinern ---
-
-function freeCanvas(canvas) {
-  canvas.width = 0;
-  canvas.height = 0;
-}
 
 // In Schritten von höchstens der Hälfte, sonst wird es körnig. background: Farbe
 // unter durchsichtigen Stellen.
@@ -102,7 +137,7 @@ function draw(source, w, h, background) {
     const canvas = document.createElement('canvas');
     canvas.width = last ? w : Math.max(w, Math.floor(fw * factor));
     canvas.height = last ? h : Math.max(h, Math.floor(fh * factor));
-    const ctx = canvas.getContext('2d');
+    const ctx = contextOf(canvas);
     if (background) {
       ctx.fillStyle = background;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -131,14 +166,17 @@ async function encode(source, maxSide, jpeg, mime = 'image/jpeg') {
 // --- Fotos ---
 
 // quality: Name aus QUALITY. „original“ lässt JPEG und PNG unverändert; die
-// Metadaten fallen erst beim Einbetten weg (export/images.js). Geht das bei einer
-// Datei nicht, wird auch sie neu kodiert, in voller Grösse.
+// Metadaten fallen erst beim Einbetten weg (export/images.js). Lässt sich eine
+// Datei so nicht einbetten oder ist es ein PNG mit Ausrichtung, wird auch sie neu
+// kodiert, in voller Grösse und im selben Format.
 // Wirft mit code 'NOT_IMAGE'.
 export async function prepareImage(file, quality) {
   const { bytes, header, source } = await open(file);
   try {
-    if (quality === 'original' && header && withoutMetadata(bytes)) {
+    if (quality === 'original' && header) {
       const { mime, orientation } = header;
+      const turnedPng = mime === 'image/png' && orientation !== 1;
+      if (turnedPng || !await canEmbed({ bytes, mime })) return await encode(source, Infinity, QUALITY.original.jpeg, mime);
       const { width, height } = source;
       return { bytes, mime, width, height, ...(orientation !== 1 && { orientation }) };
     }
@@ -156,8 +194,8 @@ export async function prepareImages(files, quality, onProgress = () => {}, { sig
   const images = [];
   const failed = [];
   onProgress(0, files.length);
+  signal?.throwIfAborted();
   for (const [index, file] of [...files].entries()) {
-    signal?.throwIfAborted();
     try {
       images.push(await prepareImage(file, quality));
     } catch (error) {
@@ -166,7 +204,8 @@ export async function prepareImages(files, quality, onProgress = () => {}, { sig
     }
     signal?.throwIfAborted();
     onProgress(index + 1, files.length);
-    await new Promise((resolve) => setTimeout(resolve, 0)); // Zeit für die Bedienung
+    await pause();
+    signal?.throwIfAborted();
   }
   return { images, failed };
 }

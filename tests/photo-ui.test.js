@@ -1,7 +1,7 @@
 // Fotos in der echten App (Rahmen).
 import { test, assert, assertEqual, assertClose } from './runner.js';
 import { openInApp, pointer, until } from './app-driver.js';
-import { makeTextPdf, makeRotatedPdf, makePhoto, withExif } from './fixtures.js';
+import { makeTextPdf, makeRotatedPdf, makePhoto, withExif, withPngExif } from './fixtures.js';
 import { annotsOf, textItemsOf } from './pdf-reader.js';
 import { imagesIn, colorsOn } from './photo-reader.js';
 import { openPdf } from '../js/viewer.js';
@@ -321,8 +321,9 @@ test('Liste: weitere Fotos, entfernen, per Ziehen und Tastatur umordnen', async 
     a.finger.move([from[0], from[1] + 2 * step]).up([from[0], from[1] + 2 * step]);
     assertEqual(a.names(), ['c', 'd', 'a']);
     const key = (name) => handle.dispatchEvent(new a.win.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+    handle.focus();
     key('ArrowUp');
-    assertEqual([a.names(), a.doc.activeElement === handle || true], [['c', 'a', 'd'], true]);
+    assertEqual([a.names(), a.doc.activeElement === handle], [['c', 'a', 'd'], true]);
     await a.insert();
     assertEqual(a.$('.element').textContent, 'erstes');
     const [first] = a.all('.element .hit').map((el) => el.getBoundingClientRect());
@@ -361,6 +362,65 @@ test('Fortschritt und Abbrechen: nichts eingefügt, die Auswahl bleibt', async (
     a.$('#photo-cancel').click();
     await until(() => !a.sheet().open, 'Blatt zu');
     assertEqual(a.$('[data-tool="hand"]').getAttribute('aria-pressed'), 'true');
+  });
+});
+
+test('Abbrechen beim Aufbau der Seiten: nichts eingefügt', async () => {
+  await inApp(async (a) => {
+    const bytes = await makePhoto(600, 400, { type: 'image/png' });
+    await a.choose(Array.from({ length: 6 }, (_, i) => new File([bytes], `f${i}.png`, { type: 'image/png' })));
+    a.$('[data-quality="original"]').click();
+    const values = [];
+    const watch = new a.win.MutationObserver(() => {
+      if (a.$('#photo-step').textContent !== MSG.PHOTO_PAGES) return;
+      values.push(a.$('#photo-bar').value);
+      if (values.length === 3) a.win.setTimeout(() => a.$('#photo-cancel').click(), 0);
+    });
+    watch.observe(a.$('#photo-progress'), { childList: true, attributes: true, subtree: true });
+    a.$('#photo-insert').click();
+    await until(() => !a.$('#photo-form').hidden, 'zurück zur Auswahl');
+    watch.disconnect();
+    assertEqual(values.slice(0, 3), [0, 1, 2]);
+    assert(values.length < 6, `lief weiter: ${values}`);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assertEqual([a.pages().length, a.$('#undo').disabled, a.rows().length], [2, true, 6]);
+  });
+});
+
+test('PNG mit eXIf-Ausrichtung: Vorschau und Datei gleich', async () => {
+  await inApp(async (a) => {
+    const bytes = withPngExif(await makePhoto(400, 300, { type: 'image/png' }), 6);
+    await a.choose([new File([bytes], 'a.png', { type: 'image/png' })]);
+    a.$('[data-quality="original"]').click();
+    await a.insert();
+    await until(() => a.$('.element image').hasAttribute('href'), 'Vorschau');
+    assertEqual(await previewCorners(a.win, a.$('.element image')), [300, 400, ...TURNED]);
+    const page = a.pages()[0].getBoundingClientRect();
+    const box = a.$('.element .bounds').getBoundingClientRect();
+    const scale = page.width / 595;
+    const rect = [(box.left - page.left) / scale, (page.bottom - box.bottom) / scale,
+      (box.right - page.left) / scale, (page.bottom - box.top) / scale];
+    assertEqual((await colorsOn(await a.save(), 0)).corners(rect), TURNED);
+  });
+});
+
+test('Die Anzeige verworfener Fotoseiten wird freigegeben', async () => {
+  await inApp(async (a) => {
+    const file = jpeg(await makePhoto(400, 300));
+    let ended = 0;
+    const { terminate } = a.win.Worker.prototype;
+    a.win.Worker.prototype.terminate = function end() { ended += 1; terminate.call(this); };
+    await a.choose([file, file]);
+    await a.insert();
+    a.$('#undo').click();
+    a.$('#redo').click();
+    a.$('#undo').click();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assertEqual([a.pages().length, ended], [2, 0]);
+    await a.choose([file]); // eine neue Änderung: Wiederholen gibt es nicht mehr
+    await a.insert();
+    await until(() => ended === 1, 'freigegeben');
+    assertEqual([a.$('#redo').disabled, a.elements().length], [true, 1]);
   });
 });
 

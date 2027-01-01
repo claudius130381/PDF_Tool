@@ -7,7 +7,7 @@ import { prepareImage } from '../js/images.js';
 import { openPdf } from '../js/viewer.js';
 import { MSG } from '../js/messages.js';
 import {
-  makeTextPdf, makeRotatedPdf, makeFormPdf, makePhoto, withExif, afterStart, gpsSegment, withPngChunk,
+  makeTextPdf, makeRotatedPdf, makeFormPdf, makePhoto, withExif, afterStart, gpsSegment, withPngExif, animated,
   includesBytes, GPS_BYTES,
 } from './fixtures.js';
 import { annotsOf, textItemsOf, withPage } from './pdf-reader.js';
@@ -64,12 +64,22 @@ test('Aufnahmeort und andere Metadaten stehen nicht im PDF, weder auf der Seite 
     assertEqual([stored.bytes.length, stored.width, stored.height], [raw.length, 400, 300]);
     for (const part of ['Exif', GPS_BYTES]) assertEqual([includesBytes(stored.bytes, part), includesBytes(bytes, part)], [false, false]);
   }
+});
 
-  const png = withPngChunk(await makePhoto(200, 100, { type: 'image/png' }), 'tEXt', 'Ort: Mast 3');
-  const image = await prepareImage(new File([png], 'a.png', { type: 'image/png' }), 'original');
-  const { bytes } = await exportPdf(await stateWith(image, { rect: [100, 100, 300, 200] }));
-  assertEqual(includesBytes(bytes, 'Mast 3'), false);
-  assertEqual((await colorsOn(bytes, 0)).corners([100, 100, 300, 200]), ['rot', 'grün', 'blau', 'gelb']);
+test('PNG-Originale: animiert und mit eXIf-Ausrichtung kommen richtig in die Datei', async () => {
+  const raw = await makePhoto(400, 300, { type: 'image/png', alpha: true });
+  const pngFile = (bytes) => new File([bytes], 'a.png', { type: 'image/png' });
+  for (const [bytes, rect, corners] of [
+    [animated(raw), [100, 100, 300, 250], ['rot', 'grün', 'blau', 'gelb']],
+    [withPngExif(raw, 6), [100, 100, 250, 300], ['blau', 'rot', 'gelb', 'grün']],
+  ]) {
+    const image = await prepareImage(pngFile(bytes), 'original');
+    assertEqual(image.width / image.height, (rect[2] - rect[0]) / (rect[3] - rect[1]));
+    const single = (await exportPdf(await stateWith(image, { rect }))).bytes;
+    assertEqual((await colorsOn(single, 0)).corners(rect), corners);
+    const paged = await exportPdf((await withPhotoPages([{ image }], 1)).get());
+    assertEqual((await imagesIn(paged.bytes)).map(({ width, height }) => [width, height]), [[image.width, image.height]]);
+  }
 });
 
 test('Dateigrösse folgt der Qualität', async () => {

@@ -3,6 +3,7 @@ import { PDFDocument, StandardFonts } from '../vendor/pdf-lib/pdf-lib.esm.min.js
 import { fitRect } from './coords.js';
 import { renderElement } from './export/elements.js';
 import { embedImage, shareImages } from './export/images.js';
+import { pause } from './images.js';
 import { appendContent, layoutText, LINE_HEIGHT } from './export/pdfops.js';
 
 // In Punkten.
@@ -42,8 +43,9 @@ export function captionElement(cell, image, text) {
 }
 
 // items: [{ image, caption? }], image wie in images.js. Gezeichnet wird wie im
-// Export. Ohne Fotos: Fehler mit code 'NO_IMAGES'.
-export async function buildPhotoPagesPdf(items, perPage) {
+// Export. Ohne Fotos: Fehler mit code 'NO_IMAGES'. step(done, total) vor dem
+// ersten und nach jedem Foto; signal bricht dazwischen ab.
+export async function buildPhotoPagesPdf(items, perPage, { signal, step = () => {} } = {}) {
   if (items.length === 0) throw Object.assign(new Error('NO_IMAGES: keine Fotos'), { code: 'NO_IMAGES' });
   const doc = await PDFDocument.create();
   const cells = gridCells(perPage);
@@ -51,6 +53,7 @@ export async function buildPhotoPagesPdf(items, perPage) {
   const state = { images: {} };
   const ctx = { doc, fonts: {}, images: new Map(), state, rotation: 0, warn: (text) => warnings.add(text) };
   if (items.some(({ caption }) => caption)) ctx.fonts.helv = await doc.embedFont(StandardFonts.Helvetica);
+  step(0, items.length);
   for (let first = 0; first < items.length; first += perPage) {
     const page = doc.addPage(PAGE);
     const rendered = [];
@@ -60,6 +63,9 @@ export async function buildPhotoPagesPdf(items, perPage) {
       ctx.images.set(imageId, await embedImage(doc, image));
       rendered.push(renderElement({ type: 'image', rect: boxOf(cells[i]), imageId }, ctx));
       if (caption) rendered.push(renderElement(captionElement(cells[i], image, caption), ctx));
+      step(first + i + 1, items.length);
+      await pause();
+      signal?.throwIfAborted();
     }
     appendContent(doc, page, rendered);
   }

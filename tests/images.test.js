@@ -3,9 +3,10 @@ import { test, assert, assertEqual, assertThrows } from './runner.js';
 import {
   QUALITY, fitSize, estimateBytes, prepareImage, prepareImages, previewImage, inspectImage,
 } from '../js/images.js';
+import { canEmbed } from '../js/export/images.js';
 import { readImageHeader, turnPoint, withoutMetadata } from '../js/exif.js';
 import {
-  makePhoto, withExif, jpegSegment, afterStart, gpsSegment, withPngChunk, includesBytes, GPS_BYTES,
+  makePhoto, withExif, jpegSegment, afterStart, gpsSegment, withPngChunk, withPngExif, animated, includesBytes, GPS_BYTES,
 } from './fixtures.js';
 
 const fileOf = (bytes, name = 'foto.jpg', type = 'image/jpeg') => new File([bytes], name, { type });
@@ -108,7 +109,8 @@ test('withoutMetadata: JPEG verliert EXIF, XMP, IPTC, Kommentar und Angehängtes
   const raw = await makePhoto(400, 300);
   const icc = jpegSegment(0xe2, text('ICC_PROFILE\0\x01\x01profil'));
   const adobe = jpegSegment(0xee, text('Adobe\0\x64\0\0\0\0\x01'));
-  const bytes = afterStart(raw, gpsSegment(6), jpegSegment(0xe1, text('http://ns.adobe.com/xap/1.0/\0<x/>')), icc,
+  const bytes = afterStart(raw, jpegSegment(0xe0, text('JFXX\0\x10vorschau')), jpegSegment(0xe0, text('Hersteller')),
+    jpegSegment(0xee, text('Hersteller')), gpsSegment(6), jpegSegment(0xe1, text('http://ns.adobe.com/xap/1.0/\0<x/>')), icc,
     jpegSegment(0xe2, text('MPF\0verweis')), jpegSegment(0xed, text('Photoshop 3.0\0')), jpegSegment(0xfe, text('Kommentar')), adobe);
   // iPhones hängen weitere Bilder mit eigenem EXIF hinten an.
   const whole = new Uint8Array([...bytes, ...afterStart(raw, gpsSegment(1))]);
@@ -133,6 +135,49 @@ test('withoutMetadata: PNG verliert Texte, EXIF und Zeit, sonst nichts', async (
   const clean = withoutMetadata(bytes);
   assert(sameBytes(clean, kept), `${clean.length} statt ${kept.length} Bytes`);
   assertEqual(readImageHeader(clean).complete, true);
+});
+
+const pngFile = (bytes) => fileOf(bytes, 'a.png', 'image/png');
+
+test('Animiertes PNG: „Original“ behält verlustfrei das erste Bild', async () => {
+  const raw = await makePhoto(200, 100, { type: 'image/png', alpha: true });
+  const bytes = animated(raw);
+  assertEqual(await canEmbed({ bytes, mime: 'image/png' }), true);
+  assert(sameBytes(withoutMetadata(bytes), raw), 'mehr oder weniger als die Animation entfernt');
+  assertEqual((await prepareImage(pngFile(bytes), 'original')).mime, 'image/png');
+});
+
+test('PNG, das pdf-lib nicht lesen kann, wird in „Original“ neu kodiert', async () => {
+  const raw = await makePhoto(200, 100, { type: 'image/png', alpha: true });
+  const bytes = withPngChunk(raw, 'hIST', '\0\x01'); // ohne Palette: pdf-lib bricht ab
+  assertEqual(await canEmbed({ bytes, mime: 'image/png' }), false);
+  const image = await prepareImage(pngFile(bytes), 'original');
+  assertEqual([image.mime, image.width, image.height, await canEmbed(image)], ['image/png', 200, 100, true]);
+  const bitmap = await createImageBitmap(new Blob([image.bytes]));
+  const ctx = new OffscreenCanvas(200, 100).getContext('2d');
+  ctx.drawImage(bitmap, 0, 0);
+  assertEqual(ctx.getImageData(100, 50, 1, 1).data[3], 0, 'Durchsichtigkeit verloren:');
+});
+
+test('PNG mit eXIf-Ausrichtung: aufrecht in jeder Stufe, Original bleibt PNG', async () => {
+  const raw = await makePhoto(400, 300, { type: 'image/png', alpha: true });
+  const expected = {
+    1: ['rot', 'grün', 'blau', 'gelb'], 2: ['grün', 'rot', 'gelb', 'blau'], 3: ['gelb', 'blau', 'grün', 'rot'],
+    4: ['blau', 'gelb', 'rot', 'grün'], 5: ['rot', 'blau', 'grün', 'gelb'], 6: ['blau', 'rot', 'gelb', 'grün'],
+    7: ['gelb', 'grün', 'blau', 'rot'], 8: ['grün', 'gelb', 'rot', 'blau'],
+  };
+  for (const [orientation, corners] of Object.entries(expected)) {
+    const bytes = withPngExif(raw, Number(orientation));
+    assertEqual(readImageHeader(bytes).orientation, Number(orientation));
+    for (const quality of ['original', 'klein']) {
+      const image = await prepareImage(pngFile(bytes), quality);
+      const what = `Ausrichtung ${orientation}, ${quality}:`;
+      assertEqual([image.mime, image.width, image.height, image.orientation],
+        [quality === 'original' ? 'image/png' : 'image/jpeg', ...(orientation > 4 ? [300, 400] : [400, 300]), undefined], what);
+      // Ohne eXIf, damit nicht der Browser dreht.
+      assertEqual(await cornersOf({ ...image, bytes: withoutMetadata(image.bytes) }), corners, what);
+    }
+  }
 });
 
 test('withoutMetadata: null, wenn sich die Datei nicht sicher zerlegen lässt', async () => {
@@ -260,6 +305,30 @@ test('prepareImages: nacheinander, Unlesbares wird ausgelassen und genannt', asy
   assertEqual([result.images.length, result.failed], [2, [{ name: 'notiz.txt', code: 'NOT_IMAGE', index: 1 }]]);
   assertEqual(progress, [[0, 3], [1, 3], [2, 3], [3, 3]]);
   assertEqual([open, most], [0, 1], 'gleichzeitig offene Bitmaps:');
+});
+
+test('Ohne Zeichenfläche (Speicher voll) scheitert nur dieses Foto', async () => {
+  const file = fileOf(await makePhoto(1200, 900));
+  const keep = HTMLCanvasElement.prototype.getContext;
+  let calls = 0;
+  HTMLCanvasElement.prototype.getContext = function getContext(...args) {
+    calls += 1;
+    return calls === 1 ? null : keep.apply(this, args);
+  };
+  let result;
+  try {
+    result = await prepareImages([file, file], 'klein');
+  } finally {
+    HTMLCanvasElement.prototype.getContext = keep;
+  }
+  assertEqual([result.images.length, result.failed], [1, [{ name: 'foto.jpg', code: 'NOT_IMAGE', index: 0 }]]);
+});
+
+test('Abbrechen nach dem letzten Foto zählt noch', async () => {
+  const stop = new AbortController();
+  await assertThrows(() => prepareImages([textFile()], 'klein', (done) => {
+    if (done === 1) setTimeout(() => stop.abort(), 0); // wie ein Klick vor dem nächsten Schritt
+  }, { signal: stop.signal }), 'abort');
 });
 
 test('prepareImages lässt sich abbrechen', async () => {

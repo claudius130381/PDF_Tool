@@ -26,23 +26,24 @@ function* jpegSegments(bytes) {
   }
 }
 
-// Wo die Ausrichtung steht: { at, littleEndian } oder null.
-function findOrientation(bytes, { marker, start }) {
-  if (marker !== 0xe1 || textAt(bytes, start, 6) !== 'Exif\0\0') return null;
+// Die Ausrichtung aus den EXIF-Daten ab tiff („II“ oder „MM“), 1 wenn keine
+// gültige dasteht.
+function orientationIn(bytes, tiff) {
   const view = viewOf(bytes);
-  const tiff = start + 6;
   const littleEndian = textAt(bytes, tiff, 2) === 'II';
   try {
     const entries = tiff + view.getUint32(tiff + 4, littleEndian);
     const count = view.getUint16(entries, littleEndian);
     for (let i = 0; i < count; i += 1) {
       const entry = entries + 2 + i * 12;
-      if (view.getUint16(entry, littleEndian) === ORIENTATION_TAG) return { at: entry + 8, littleEndian };
+      if (view.getUint16(entry, littleEndian) !== ORIENTATION_TAG) continue;
+      const value = view.getUint16(entry + 8, littleEndian);
+      return value >= 1 && value <= 8 ? value : 1;
     }
   } catch (error) {
     if (!(error instanceof RangeError)) throw error; // verweist über das Ende hinaus
   }
-  return null;
+  return 1;
 }
 
 const UNKNOWN = [0, 0];
@@ -52,16 +53,12 @@ function readJpeg(bytes) {
   let size = null;
   let orientation = null;
   let data = -1;
-  for (const segment of jpegSegments(bytes)) {
-    const { marker, start, end } = segment;
+  for (const { marker, start, end } of jpegSegments(bytes)) {
     // SOF0 bis SOF15 ohne DHT, JPG und DAC.
     if (!size && marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker) && start + 5 <= bytes.length) {
       size = [view.getUint16(start + 3), view.getUint16(start + 1)];
     }
-    if (orientation === null) {
-      const found = findOrientation(bytes, segment);
-      if (found) orientation = view.getUint16(found.at, found.littleEndian);
-    }
+    if (marker === 0xe1 && textAt(bytes, start, 6) === 'Exif\0\0') orientation ??= orientationIn(bytes, start + 6);
     if (marker === 0xda) data = end;
   }
   // Das Ende erst nach den Kopfdaten suchen: auch die Vorschau im EXIF hat eines.
@@ -73,19 +70,20 @@ function readJpeg(bytes) {
     complete = bytes[at + 1] === 0xd9;
   }
   if (data < 0) size ??= UNKNOWN;
-  return {
-    mime: 'image/jpeg', size, orientation: orientation >= 1 && orientation <= 8 ? orientation : 1, complete,
-  };
+  return { mime: 'image/jpeg', size, orientation: orientation ?? 1, complete };
 }
 
 function readPng(bytes) {
   const view = viewOf(bytes);
   let complete = false;
+  let orientation = 1;
   for (let at = 8; at + 12 <= bytes.length && !complete; at += 12 + view.getUint32(at)) {
-    complete = textAt(bytes, at + 4, 4) === 'IEND';
+    const type = textAt(bytes, at + 4, 4);
+    if (type === 'eXIf') orientation = orientationIn(bytes, at + 8);
+    complete = type === 'IEND';
   }
   const size = bytes.length >= 24 ? [view.getUint32(16), view.getUint32(20)] : null;
-  return { mime: 'image/png', size, orientation: 1, complete };
+  return { mime: 'image/png', size, orientation, complete };
 }
 
 // { mime, width, height, orientation, complete } oder null, wenn die Bytes weder
@@ -114,12 +112,14 @@ const join = (parts) => {
   return result;
 };
 
-// Behalten wird nur, was zum Anzeigen nötig ist: von den APP-Segmenten JFIF
-// (APP0), das Farbprofil (APP2) und Adobe (APP14), dazu alles ausser COM.
+// Behalten wird nur, was zum Anzeigen nötig ist: von den APP-Segmenten diese
+// (APP0, APP2, APP14) mit diesem Anfang, dazu alles ausser COM.
+const KEPT_APPS = { 0xe0: 'JFIF\0', 0xe2: 'ICC_PROFILE\0', 0xee: 'Adobe' };
+
 function keepsSegment(bytes, marker, start) {
-  if (marker === 0xe2) return textAt(bytes, start, 11) === 'ICC_PROFILE';
-  if (marker >= 0xe0 && marker <= 0xef) return marker === 0xe0 || marker === 0xee;
-  return marker !== 0xfe;
+  if (marker < 0xe0 || marker > 0xef) return marker !== 0xfe;
+  const name = KEPT_APPS[marker];
+  return name !== undefined && textAt(bytes, start, name.length) === name;
 }
 
 // Ende der Bilddaten ab at: der nächste Marker, der nicht zu ihnen gehört.
@@ -156,7 +156,8 @@ function stripJpeg(bytes) {
   return null;
 }
 
-const PNG_METADATA = ['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME'];
+// Auch die weiteren Bilder einer Animation: im PDF steht nur das erste.
+const PNG_DROPPED = ['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME', 'acTL', 'fcTL', 'fdAT'];
 
 function stripPng(bytes) {
   const view = viewOf(bytes);
@@ -165,7 +166,7 @@ function stripPng(bytes) {
     const end = at + 12 + view.getUint32(at);
     if (end > bytes.length) return null;
     const type = textAt(bytes, at + 4, 4);
-    if (!PNG_METADATA.includes(type)) parts.push(bytes.subarray(at, end));
+    if (!PNG_DROPPED.includes(type)) parts.push(bytes.subarray(at, end));
     if (type === 'IEND') return join(parts);
     at = end;
   }

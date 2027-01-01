@@ -201,6 +201,17 @@ test('movePage lehnt ungültigen Zielindex ab', () => {
   assert(s.get() === before && !s.canUndo(), 'Zustand verändert');
 });
 
+test('holdsDoc: solange das Dokument da ist oder zurückkommen kann', () => {
+  const s = store();
+  assertEqual([s.holdsDoc('d1'), s.holdsDoc('d2')], [true, false]);
+  s.dispatch({ type: 'appendDoc', docId: 'd2', bytes: new Uint8Array([4]), name: 'b.pdf', pageCount: 1, afterPageId: 'p1' });
+  assertEqual(s.holdsDoc('d2'), true);
+  s.undo();
+  assertEqual(s.holdsDoc('d2'), true);
+  add(s, 'e1');
+  assertEqual(s.holdsDoc('d2'), false);
+});
+
 test('appendDoc lehnt eine vorhandene docId ab', () => {
   const s = store();
   const before = s.get();

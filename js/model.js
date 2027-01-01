@@ -150,6 +150,9 @@ export function createStore(initialState) {
       publish({ ...future.pop(), dirty: true });
     },
 
+    // Gehört das Dokument zum Stand oder kann es mit undo/redo zurückkommen?
+    holdsDoc: (docId) => [state, ...past, ...future].some(({ docs }) => Object.hasOwn(docs, docId)),
+
     canUndo: () => past.length > 0,
     canRedo: () => future.length > 0,
 
