@@ -311,6 +311,35 @@ button svg {
   font-weight: 600;
 }
 
+/* --- Letzter Arbeitsstand --- */
+
+#draft {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  padding: max(8px, env(safe-area-inset-top)) 16px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+}
+
+#topbar:not([hidden]) ~ #draft {
+  padding-top: 8px;
+}
+
+#draft p {
+  min-width: 0;
+  margin: 0;
+}
+
+#draft small {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+
 /* --- Startseite --- */
 
 #start {

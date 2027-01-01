@@ -16,6 +16,7 @@ import { bindHistory, historyShortcut, warnWhenDirty } from './history.js';
 import { readFields, createForms } from './forms.js';
 import { createPagesPanel } from './pagespanel.js';
 import { appendPdf } from './append.js';
+import { createDrafts, openDraft } from './draft.js';
 
 const $ = (selector) => document.querySelector(selector);
 const container = $('#viewer');
@@ -99,7 +100,8 @@ function close() {
   current = null;
 }
 
-function show(bytes, name, opened, fields) {
+// pdfs: zu jedem Dokument von state das Ergebnis von openPdf.
+function show(state, pdfs, fields, { restored }) {
   saveSheet.close();
   close();
   $('#start').hidden = true;
@@ -109,9 +111,9 @@ function show(bytes, name, opened, fields) {
   toolbar.setOptions('hand');
   container.hidden = false; // vor createViewer, sonst hat er keine Breite
   container.scrollTo(0, 0);
-  $('#filename').textContent = name;
-  const store = createStore(createState(bytes, name, opened.pageCount));
-  const pdfs = new Map([['d1', opened]]);
+  $('#filename').textContent = state.docs.d1.name;
+  const store = createStore(state);
+  drafts.watch(store, { restored });
   // Verworfene Fotoseiten: ihre Anzeige hält Bilder und einen eigenen Worker.
   store.subscribe(() => {
     for (const [docId, { pdf }] of pdfs) {
@@ -178,6 +180,37 @@ function show(bytes, name, opened, fields) {
   current = { store, viewer, pdfs, tool: 'hand', editing: false, overlay, tools, forms, panel };
 }
 
+// Ohne lesbare Felder bleibt das PDF ansehbar, pdf.js zeichnet sie dann selbst.
+const fieldsOf = (opened) => readFields(opened.pdf).catch((error) => {
+  console.warn(error);
+  return [];
+});
+
+// Zeigt das Dokument anstelle des bisherigen, wenn der Benutzer einverstanden ist
+// und inzwischen nichts anderes gewählt hat.
+function replace(request, state, pdfs, fields, { restored = false } = {}) {
+  commitInput(); // eine offene Eingabe zählt als Änderung
+  const losing = current?.store.get().dirty || (!restored && drafts.offered());
+  if (request !== openRequest || (losing && !window.confirm(MSG.DISCARD))) {
+    for (const { pdf } of pdfs.values()) pdf.destroy();
+    return;
+  }
+  show(state, pdfs, fields, { restored });
+}
+
+async function restoreDraft() {
+  openRequest += 1;
+  const request = openRequest;
+  const { state, pdfs } = await openDraft();
+  replace(request, state, pdfs, await fieldsOf(pdfs.get('d1')), { restored: true });
+}
+
+const drafts = createDrafts($('#draft'), {
+  commit: commitInput,
+  onNotice: (text) => showMessage(text, { notice: true }),
+  onRestore: restoreDraft,
+});
+
 // Bei einem Fehler bleibt alles, wie es war, und die App bedienbar.
 async function openFile(file) {
   openRequest += 1;
@@ -193,17 +226,9 @@ async function openFile(file) {
     if (request === openRequest) showMessage(MSG[error.code] ?? MSG.NOT_PDF);
     return;
   }
-  // Ohne lesbare Felder bleibt das PDF ansehbar, pdf.js zeichnet sie dann selbst.
-  const fields = await readFields(opened.pdf).catch((error) => {
-    console.warn(error);
-    return [];
-  });
-  commitInput(); // eine offene Eingabe zählt als Änderung
-  if (request !== openRequest || (current?.store.get().dirty && !window.confirm(MSG.DISCARD))) {
-    opened.pdf.destroy();
-    return;
-  }
-  show(bytes, file.name, opened, fields);
+  const fields = await fieldsOf(opened);
+  await drafts.ready; // erst dann ist klar, ob etwas verloren ginge
+  replace(request, createState(bytes, file.name, opened.pageCount), new Map([['d1', opened]]), fields);
 }
 
 $('#open').addEventListener('click', () => fileInput.click());
@@ -218,6 +243,7 @@ $('#pages').addEventListener('click', () => current?.panel.toggle());
 window.addEventListener('keydown', (event) => historyShortcut(event, current?.store));
 window.addEventListener('beforeunload', (event) => {
   commitInput();
+  drafts.flush(); // solange die Rückfrage steht, ist noch Zeit
   warnWhenDirty(event, current?.store);
 });
 fileInput.addEventListener('change', () => {

@@ -181,6 +181,19 @@ export function withoutMetadata(bytes) {
   return isPng(bytes) ? stripPng(bytes) : null;
 }
 
+// Wie withoutMetadata, aber ein gedreht abgelegtes JPEG (orientation 2 bis 8)
+// behält diese eine Angabe: nach ihr richtet sich der Browser beim Anzeigen.
+export function withOnlyOrientation(bytes, orientation = 1) {
+  const clean = withoutMetadata(bytes);
+  if (!clean || orientation === 1) return clean;
+  const exif = [
+    0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, // „Exif“
+    0x4d, 0x4d, 0, 42, 0, 0, 0, 8, // „MM“, das Verzeichnis beginnt bei 8
+    0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0, 0, 0, 0, 0, // ein Eintrag
+  ];
+  return join([clean.subarray(0, 2), exif, clean.subarray(2)]);
+}
+
 // --- Ausrichtung ---
 
 // Wohin ein Punkt des gespeicherten Bilds aufrecht gesehen gehört. Beide als

@@ -1,14 +1,17 @@
-// Was auf diesem Gerät bleibt (IndexedDB): gemerkte Unterschriften, später der
+// Was auf diesem Gerät bleibt (IndexedDB): gemerkte Unterschriften und der
 // Zwischenstand (Store „draft“). Nichts davon verlässt den Browser.
 
 import { newId } from './model.js';
+import { packDraft, unpackDraft, describeDraft } from './draftformat.js';
 
 const VERSION = 1;
 const OPEN_TIMEOUT = 4000; // ms; Safari lässt das Öffnen manchmal ohne jede Antwort
+const CLAIM_TIMEOUT = 1000; // ms; beim Neuladen gibt die alte Seite erst frei
+const CURRENT = 'current'; // Schlüssel des Zwischenstands, siehe draftformat.js
 let database = 'pdfwerkzeug';
 let lastCreated = 0; // auch zwei in derselben Millisekunde behalten ihre Reihenfolge
 
-// Nur für Tests: sie dürfen die gemerkten Unterschriften nicht anfassen.
+// Nur für Tests: sie dürfen nicht anfassen, was die App gemerkt hat.
 export function useDatabase(name) {
   database = name;
 }
@@ -36,20 +39,25 @@ const open = () => new Promise((resolve, reject) => {
   request.onblocked = () => giveUp(new Error('Speicher ist blockiert'));
 });
 
-// Eine Anfrage in eigener Transaktion; fertig erst, wenn diese abgeschlossen ist.
-// Die Verbindung bleibt nicht offen. signal bricht ab, ohne dass etwas bleibt.
-async function signatures(mode, ask, signal) {
+// Eine Transaktion; fertig erst, wenn sie abgeschlossen ist. Die Verbindung bleibt
+// nicht offen. signal bricht ab, ohne dass etwas bleibt. ask(store, abort) liefert
+// die Anfrage, deren Ergebnis zählt; abort(error) macht alles rückgängig.
+async function inStore(name, mode, ask, signal) {
   const db = await open();
   let cancel = null;
   try {
     signal?.throwIfAborted();
-    const transaction = db.transaction('signatures', mode);
-    const request = ask(transaction.objectStore('signatures'));
+    const transaction = db.transaction(name, mode);
+    let failure = null;
+    const request = ask(transaction.objectStore(name), (error) => {
+      failure = error;
+      transaction.abort();
+    });
     cancel = () => transaction.abort();
     signal?.addEventListener('abort', cancel);
     await new Promise((resolve, reject) => {
       transaction.oncomplete = resolve;
-      transaction.onabort = () => reject(transaction.error);
+      transaction.onabort = () => reject(failure ?? transaction.error);
     });
     return request.result;
   } finally {
@@ -57,6 +65,8 @@ async function signatures(mode, ask, signal) {
     db.close();
   }
 }
+
+const signatures = (...args) => inStore('signatures', ...args);
 
 // Älteste zuerst.
 export async function listSignatures() {
@@ -74,4 +84,73 @@ export async function saveSignature(record, signal) {
 
 export async function deleteSignature(id) {
   await signatures('readwrite', (store) => store.delete(id));
+}
+
+// --- Zwischenstand ---
+
+// Gehört der Zwischenstand diesem Tab? Wenn ja, bis er zugeht: der Browser gibt
+// die Sperre dann von selbst frei, auch nach einem Absturz. Ohne Web Locks (nur
+// über https vorhanden) gilt jeder Tab als der einzige.
+export const claimDraft = () => new Promise((resolve) => {
+  if (!navigator.locks) {
+    resolve(true);
+    return;
+  }
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => giveUp.abort(), CLAIM_TIMEOUT);
+  navigator.locks.request(`${database}-draft`, { signal: giveUp.signal }, () => {
+    clearTimeout(timer);
+    resolve(true);
+    return new Promise(() => {});
+  }).catch((error) => resolve(error.name !== 'AbortError'));
+});
+
+// Ganz oder gar nicht: In einer Transaktion kommen neue grosse Daten dazu, was
+// nichts mehr braucht, verschwindet, und der Eintrag wird ersetzt. false, wenn der
+// Speicher nicht reicht; andere Fehler werden geworfen.
+export async function saveDraft(state) {
+  const { record, blobs } = packDraft(state);
+  try {
+    await inStore('draft', 'readwrite', (store, abort) => {
+      const keys = store.getAllKeys();
+      keys.onsuccess = () => {
+        const present = new Set(keys.result);
+        try {
+          for (const key of present) if (key !== CURRENT && !blobs.has(key)) store.delete(key);
+          for (const [key, bytes] of blobs) if (!present.has(key)) store.put(bytes(), key);
+          store.put({ ...record, savedAt: Date.now() }, CURRENT);
+        } catch (error) {
+          abort(error);
+        }
+      };
+      return keys;
+    });
+    return true;
+  } catch (error) {
+    if (error?.name === 'QuotaExceededError') return false;
+    throw error;
+  }
+}
+
+// { state, savedAt } oder null. Wirft mit code 'DRAFT_DAMAGED'.
+export async function loadDraft() {
+  let keys;
+  const values = await inStore('draft', 'readonly', (store) => {
+    keys = store.getAllKeys();
+    return store.getAll();
+  });
+  const entries = new Map(keys.result.map((key, i) => [key, values[i]]));
+  if (!entries.has(CURRENT)) return null;
+  const record = entries.get(CURRENT);
+  return { state: unpackDraft(record, entries), savedAt: record.savedAt };
+}
+
+// Ohne die grossen Daten zu lesen: { name, savedAt, damaged } oder null.
+export async function draftInfo() {
+  const record = await inStore('draft', 'readonly', (store) => store.get(CURRENT));
+  return record === undefined ? null : describeDraft(record);
+}
+
+export async function clearDraft() {
+  await inStore('draft', 'readwrite', (store) => store.clear());
 }

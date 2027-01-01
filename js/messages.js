@@ -27,5 +27,11 @@ export const MSG = {
   PHOTO_STEP: (n, total) => `Foto ${n} von ${total} …`,
   PHOTO_PAGES: 'Seiten werden erstellt …',
   PHOTO_NOT_INSERTED: 'Die Fotos liessen sich nicht einfügen. Mit weniger Fotos oder kleinerer Qualität nochmals versuchen.',
+  DRAFT_FOUND: (when) => `Letzten Arbeitsstand von ${when} wiederherstellen?`,
+  DRAFT_FAILED: 'Der Arbeitsstand ist zu gross für die automatische Sicherung. Bitte regelmässig speichern.',
+  DRAFT_UNAVAILABLE: 'Der Arbeitsstand lässt sich gerade nicht automatisch sichern. Bitte regelmässig speichern.',
+  DRAFT_OTHER_TAB: 'Die App ist noch in einem anderen Tab offen. Hier wird nicht automatisch gesichert, bitte regelmässig speichern.',
+  DRAFT_DAMAGED: 'Der letzte Arbeitsstand lässt sich nicht wiederherstellen.',
+  DRAFT_NOT_READ: 'Der Arbeitsstand lässt sich gerade nicht lesen. Bitte nochmals versuchen.',
   DISCARD: 'Die ungespeicherten Änderungen gehen verloren. Trotzdem ein anderes PDF öffnen?',
 };

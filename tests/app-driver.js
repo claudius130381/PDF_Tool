@@ -8,13 +8,34 @@ export async function until(condition, what, timeout = 20_000) {
   }
 }
 
-export async function loadApp({ width, height }) {
+const INDEX = new URL('../index.html', import.meta.url);
+
+// Löscht eine Testdatenbank; wartet, bis keine App sie mehr offen hat.
+export const dropDatabase = (name) => new Promise((resolve, reject) => {
+  const request = indexedDB.deleteDatabase(name);
+  request.onsuccess = resolve;
+  request.onerror = () => reject(request.error);
+});
+
+// index.html, aber mit eigener Datenbank, bevor main.js läuft.
+async function pageWith(database) {
+  const html = await (await fetch(INDEX)).text();
+  const storage = new URL('js/storage.js', INDEX).href;
+  const setup = `<script type="module">import { useDatabase } from '${storage}'; useDatabase('${database}');</script>`;
+  return html
+    .replaceAll(/(href|src)="(css|js)\//g, (_, name, folder) => `${name}="${new URL(folder, INDEX).href}/`)
+    .replace('<script type="module"', `${setup}<script type="module"`);
+}
+
+// database: Name der Testdatenbank. Ohne Angabe beginnt jede App ohne Zwischenstand.
+export async function loadApp({ width, height, database }) {
+  if (!database) await dropDatabase('pdfwerkzeug-test-app');
   const frame = document.createElement('iframe');
   Object.assign(frame.style, { width, height, border: 0, display: 'block' });
   frame.style.width = typeof width === 'number' ? `${width}px` : width;
   frame.style.height = typeof height === 'number' ? `${height}px` : height;
   const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
-  frame.src = new URL('../index.html', import.meta.url).href;
+  frame.srcdoc = await pageWith(database ?? 'pdfwerkzeug-test-app');
   document.body.append(frame);
   await loaded; // Modulskripte sind dann ausgeführt
   return { frame, win: frame.contentWindow, doc: frame.contentDocument, remove: () => frame.remove() };
@@ -30,8 +51,8 @@ export async function chooseFile({ win, doc }, file) {
 }
 
 // Öffnet die Bytes in der echten App und wartet auf die erste Zeichnung.
-export async function openInApp(bytes, { width = 1000, height = 1700, name = 'a.pdf' } = {}) {
-  const app = await loadApp({ width, height });
+export async function openInApp(bytes, { width = 1000, height = 1700, name = 'a.pdf', database } = {}) {
+  const app = await loadApp({ width, height, database });
   await chooseFile(app, new File([bytes], name, { type: 'application/pdf' }));
   await until(() => app.doc.querySelector('canvas.base')?.width > 0, 'gezeichnet');
   return app;
