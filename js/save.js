@@ -26,6 +26,13 @@ const browser = () => ({
   download,
 });
 
+const canShareFile = (env, file) => Boolean(env.share && env.canShare?.({ files: [file] }));
+
+// Führt „Speichern“ hier zum Teilen-Menü? Am Mac steht darin nichts, was die Datei
+// auf die Festplatte legt: dann braucht es daneben den Download.
+export const savesBySharing = (env = browser()) => (
+  !env.showSaveFilePicker && canShareFile(env, new File(['%PDF'], 'a.pdf', { type: PDF })));
+
 const aborted = (error) => error.name === 'AbortError';
 // Dialog und Teilen verlangen einen frischen Klick. Verweigert der Browser,
 // wird nicht heimlich heruntergeladen: der Aufrufer lässt nochmals tippen.
@@ -46,7 +53,7 @@ async function write(handle, bytes) {
 }
 
 // Liefert 'saved' | 'shared' | 'downloaded' | 'cancelled'.
-// Der Weg, der ohne frischen Klick geht; auch als Ausweg nach Verweigerung.
+// Der Weg, der ohne frischen Klick geht; neben dem Teilen und nach Verweigerung.
 export async function downloadBytes(bytes, name) {
   download(new File([bytes], name, { type: PDF }), name);
   return 'downloaded';
@@ -70,7 +77,7 @@ export async function saveBytes(bytes, name, env = browser()) {
     return 'saved';
   }
   const file = new File([bytes], name, { type: PDF });
-  if (env.share && env.canShare?.({ files: [file] })) {
+  if (canShareFile(env, file)) {
     try {
       await env.share({ files: [file] });
       return 'shared';

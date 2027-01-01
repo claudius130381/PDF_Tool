@@ -4,10 +4,10 @@
 // langen Exports verfällt. Deshalb wird exportiert, sobald das Blatt offen ist,
 // und der Klick auf „Speichern“ legt nur noch die fertigen Bytes ab.
 import { exportPdf } from './export/index.js';
-import { outputName, saveBytes, downloadBytes } from './save.js';
+import { outputName, saveBytes, downloadBytes, savesBySharing } from './save.js';
 import { MSG } from './messages.js';
 
-const IO = { exportPdf, saveBytes, downloadBytes };
+const IO = { exportPdf, saveBytes, downloadBytes, savesBySharing };
 
 // prepared: { state, flatten, bytes, warnings }. Ruft saveBytes noch im selben
 // Aufruf, ohne vorheriges await. Liefert { result, warnings }; result ist
@@ -30,17 +30,19 @@ export function createSaveSheet(dialog, { onDone, onError }, io = IO) {
   const confirm = part('#save-confirm');
   const flatten = part('#flatten');
   const status = part('#save-status');
-  const instead = part('#save-download'); // nur nach einer Verweigerung
+  const instead = part('#save-download'); // wenn geteilt wird, sonst nur nach einer Verweigerung
   let store = null;
   let unsubscribe = () => {};
   let opening = 0; // zählt die Öffnungen des Blatts
   let job = 0; // nur der jüngste Export gilt
   let prepared = null;
   let busy = false;
+  let sharing = false;
 
   function show(text, ready, refused = false) {
     status.textContent = text;
-    instead.hidden = !refused;
+    instead.hidden = !refused && !sharing;
+    instead.disabled = !ready;
     confirm.disabled = !ready;
     flatten.disabled = busy;
   }
@@ -125,6 +127,7 @@ export function createSaveSheet(dialog, { onDone, onError }, io = IO) {
       store = next;
       opening += 1;
       busy = false;
+      sharing = io.savesBySharing();
       flatten.checked = false;
       part('#save-name').textContent = outputName(store.get().docs.d1.name);
       dialog.showModal();

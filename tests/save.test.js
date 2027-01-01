@@ -1,5 +1,5 @@
 import { test, assertEqual, assertThrows } from './runner.js';
-import { outputName, saveBytes } from '../js/save.js';
+import { outputName, saveBytes, savesBySharing } from '../js/save.js';
 
 test('Name', () => { assertEqual(outputName('Plan.pdf'), 'Plan-bearbeitet.pdf'); assertEqual(outputName('Plan.PDF'), 'Plan-bearbeitet.pdf');
   assertEqual(outputName('Plan-bearbeitet.pdf'), 'Plan-bearbeitet.pdf'); assertEqual(outputName('Plan'), 'Plan-bearbeitet.pdf'); });
@@ -75,6 +75,12 @@ test('Teilen nicht erlaubt (canShare): Download', async () => {
 
 test('Ohne beides: Download', async () => {
   assertEqual((await run())[0], 'downloaded');
+});
+
+test('savesBySharing: nur ohne Speichern-Dialog und wenn Dateien teilbar sind', () => {
+  const by = (options) => savesBySharing(fake(options).env);
+  assertEqual([by({ share: 'ok' }), by({ picker: 'ok', share: 'ok' }), by({ share: 'ok', canShare: false }), by()],
+    [true, false, false, false]);
 });
 
 // Verweigert der Browser (Klick verfallen), wird nichts heimlich heruntergeladen.

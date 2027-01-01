@@ -54,7 +54,7 @@ test('Änderung während des Speicherns bleibt ungespeichert', async () => {
 // --- Das Blatt mit nachgebautem Export ---
 
 // exports: je Aufruf { options, finish(), fail() }; saves: die gespeicherten Bytes.
-async function testSheet(save = async () => 'saved') {
+async function testSheet(save = async () => 'saved', { sharing = false } = {}) {
   const html = await (await fetch(new URL('../index.html', import.meta.url))).text();
   const dialog = document.importNode(new DOMParser().parseFromString(html, 'text/html').querySelector('#save-sheet'), true);
   document.body.append(dialog);
@@ -73,6 +73,7 @@ async function testSheet(save = async () => 'saved') {
       });
     }),
     saveBytes: (bytes, name) => { saves.push(bytes[0]); return save(bytes, name); },
+    savesBySharing: () => sharing,
     downloadBytes: async (bytes, name) => { downloads.push([bytes[0], name]); return 'downloaded'; },
   });
   const part = (selector) => dialog.querySelector(selector);
@@ -420,9 +421,10 @@ for (const how of ['picker', 'share']) {
     const names = refuse(win, how);
     doc.querySelector('#save').click();
     const button = doc.querySelector('#save-download');
-    assertEqual(button.getClientRects().length, 0); // erst nach einer Verweigerung
+    // Beim Dialog erst nach einer Verweigerung, beim Teilen von Anfang an.
+    assertEqual(button.getClientRects().length > 0, how === 'share');
     await tapSave(doc);
-    await until(() => button.getClientRects().length > 0, 'Knopf');
+    await until(() => doc.querySelector('#save-status').textContent === MSG.TAP_AGAIN, 'verweigert');
     const { width, height } = button.getBoundingClientRect();
     assert(width >= 44 && height >= 44, `${width}×${height}`);
     assertEqual([button.textContent.trim(), names, doc.querySelector('#save-status').textContent],
@@ -434,6 +436,29 @@ for (const how of ['picker', 'share']) {
     app.remove();
   });
 }
+
+test('Blatt: wird geteilt, steht „Stattdessen herunterladen“ von Anfang an da und geht ohne zu teilen', async () => {
+  const t = await testSheet(async () => 'cancelled', { sharing: true });
+  const button = t.part('#save-download');
+  const store = dirtyStore();
+  t.sheet.open(store);
+  assertEqual([button.hidden, button.disabled], [false, true]); // noch nicht fertig
+  await t.exports[0].finish();
+  assertEqual([button.hidden, button.disabled], [false, false]);
+  t.flip();
+  assertEqual([button.hidden, button.disabled], [false, true]);
+  await t.exports[1].finish();
+  button.click();
+  await tick();
+  assertEqual([t.saves, t.downloads, store.get().dirty, t.dialog.open], [[], [[2, 'a-bearbeitet.pdf']], false, false]);
+  t.sheet.open(dirtyStore());
+  await t.exports[2].finish();
+  t.part('#save-confirm').click(); // Teilen abgebrochen
+  assertEqual(button.disabled, true); // nicht beides zugleich
+  await tick();
+  assertEqual([t.saves, t.downloads.length, t.dialog.open], [[3], 1, false]);
+  t.remove();
+});
 
 const refused = async () => { throw Object.assign(new Error('nein'), { code: 'REFUSED' }); };
 
