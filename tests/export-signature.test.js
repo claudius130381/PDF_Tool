@@ -3,7 +3,7 @@ import { test, assert, assertEqual } from './runner.js';
 import { exportPdf } from '../js/export/index.js';
 import { createState } from '../js/model.js';
 import { makeTransform } from '../js/coords.js';
-import { makeTextPdf, makeRotatedPdf, makeFormPdf } from './fixtures.js';
+import { makeTextPdf, makeRotatedPdf, makeFormPdf, makeOpaqueSignaturePdf } from './fixtures.js';
 import { annotsOf, renderPage, withPage } from './pdf-reader.js';
 import { OPS } from '../vendor/pdfjs/pdf.min.mjs';
 import { PDFDocument } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
@@ -94,3 +94,32 @@ test('Über einem Unterschriftsfeld bleibt sie sichtbar, auch eingebettet', asyn
     assert((await renderPage(bytes, 0)).ink([240, 330, 360, 336]) > 50, `fehlt, flatten ${flatten}`);
   }
 });
+
+// Canvas (also pdf.js) malt einen Pfad der Länge null nicht, auch nicht rund.
+for (const flatten of [false, true]) {
+  test(`Ein getippter Punkt steht in der Datei, flatten ${flatten}`, async () => {
+    const ink = { ...INK, strokes: [...INK.strokes, [[0.5, 0.2]]] };
+    const bytes = await exported(await blank(), [signature([100, 100, 300, 200])], { flatten, ink });
+    const view = await renderPage(bytes, 0);
+    assert(view.ink([196, 176, 204, 184]) > 10, 'Punkt fehlt');
+    assertEqual(view.ink([206, 170, 290, 190]), 0);
+  });
+}
+
+for (const flatten of [false, true]) {
+  test(`Deckendes Unterschriftsfeld verdeckt nichts, die anderen bleiben, flatten ${flatten}`, async () => {
+    // Je eine Unterschrift über dem leeren und dem bereits signierten Feld.
+    const elements = [
+      signature([240, 600, 360, 660]),
+      signature([240, 200, 360, 260], { id: 'el-2' }),
+    ];
+    const bytes = await exported(await makeOpaqueSignaturePdf(), elements, { flatten });
+    const view = await renderPage(bytes, 0);
+    assert(view.ink([240, 600, 360, 606]) > 50, 'Unterschrift verdeckt');
+    assertEqual(view.ink([370, 610, 415, 655]), 0, 'Bild des überdeckten Felds noch da');
+    assert(view.ink([370, 410, 415, 455]) > 1000, 'Feld daneben hat sein Bild verloren');
+    // Mit flatten liegt die Unterschrift ohnehin darüber; das Signierte bleibt.
+    assert(view.ink([370, 210, 415, 255]) > 1000, 'signiertes Feld verändert');
+    if (!flatten) assertEqual((await annotsOf(bytes, 0)).map((a) => a.fieldName), ['Leer', 'Daneben', 'Signiert']);
+  });
+}

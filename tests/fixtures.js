@@ -81,6 +81,31 @@ export async function makeFormPdf() {
   return doc.save({ updateFieldAppearances: false });
 }
 
+// Unterschriftsfelder mit deckendem (rotem) Erscheinungsbild, wie fremde
+// Programme sie anlegen. Alle Widgets teilen sich dasselbe /AP. „Signiert“ hat
+// schon einen Wert (/V).
+export async function makeOpaqueSignaturePdf() {
+  const { doc } = await newDoc();
+  const page = doc.addPage(A4);
+  const { context } = doc;
+  const image = context.register(context.flateStream('1 0 0 rg 0 0 240 60 re f', {
+    Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 240, 60],
+  }));
+  const appearance = context.register(context.obj({ N: image }));
+  const field = (name, y, extra = {}) => {
+    const ref = context.register(context.obj({
+      Type: 'Annot', Subtype: 'Widget', FT: 'Sig', T: PDFString.of(name), Rect: [180, y, 420, y + 60],
+      F: 4, P: page.ref, AP: appearance, ...extra,
+    }));
+    page.node.addAnnot(ref);
+    doc.getForm().acroForm.addField(ref);
+  };
+  field('Leer', 600);
+  field('Daneben', 400);
+  field('Signiert', 200, { V: context.register(context.obj({ Type: 'Sig', Filter: 'Adobe.PPKLite' })) });
+  return doc.save({ updateFieldAppearances: false });
+}
+
 // Sonderfälle: schreibgeschützte Ankreuz-, Options- und Auswahlfelder, ein
 // Ankreuzfeld mit zwei Widgets, Höchstlänge, vorbelegter Text und eine Auswahl,
 // deren gespeicherte Werte anders heissen als die angezeigten.

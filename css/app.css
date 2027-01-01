@@ -472,6 +472,14 @@ dialog:focus-visible {
   margin-bottom: 12px;
 }
 
+#sig-status {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+
 /* Immer weiss, wie die Seite. touch-action nur hier: nichts scrollt beim Zeichnen. */
 #sig-pad {
   height: clamp(140px, 32dvh, 260px);

@@ -94,7 +94,11 @@ registerRenderer('mark', (el, { rotation }) => {
 
 // Quadratische Bögen gibt es im PDF nicht: als kubische mit gleichem Verlauf.
 function strokeOps(points) {
-  const { start, curves } = inkCurves(points);
+  // Einen Pfad der Länge null (getippter Punkt) malt Canvas, also auch pdf.js,
+  // nicht einmal mit runden Enden: ein Hauch Länge.
+  const [x0, y0] = points[0];
+  const dot = points.every(([x, y]) => x === x0 && y === y0);
+  const { start, curves } = inkCurves(dot ? [[x0, y0], [x0 + 0.01, y0]] : points);
   const towards = ([x, y], [cx, cy]) => [x + (2 / 3) * (cx - x), y + (2 / 3) * (cy - y)];
   let from = start;
   const parts = curves.map(([control, end]) => {

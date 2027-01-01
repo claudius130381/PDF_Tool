@@ -339,3 +339,102 @@ test('Merken nicht möglich: Meldung, platzieren geht trotzdem', async () => {
     await a.place();
   });
 });
+
+const proto = (a) => a.win.IDBFactory.prototype;
+const status = (a) => a.$('#sig-status').textContent;
+const breakOpen = (a) => {
+  proto(a).open = () => { throw new a.win.DOMException('gesperrt', 'SecurityError'); };
+};
+
+test('Merken nicht möglich: für die Sitzung behalten, auch für die nächste Stelle', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    breakOpen(a);
+    await a.create();
+    await a.place([0.3, 0.3]);
+    await a.openSheet();
+    assertEqual([a.$('#sig-choose').hidden, a.all('.sig-pick').map((b) => b.textContent)], [false, ['Unterschrift']]);
+    a.$('.sig-pick').click();
+    await a.place([0.6, 0.6]);
+    await a.openSheet();
+    a.$('.sig-delete').click();
+    await until(() => !a.$('#sig-draw').hidden, 'leer: zeichnen');
+    a.$('#sig-cancel').click();
+    await a.openSheet();
+    assertEqual([a.$('#sig-draw').hidden, a.all('.sig-pick').length], [false, 0]);
+  });
+});
+
+test('Lesen scheitert: Meldung im Blatt, zeichnen geht, auch beim Unterschriftsfeld', async () => {
+  await inApp(await makeFormPdf(), async (a) => {
+    breakOpen(a);
+    await a.openSheet();
+    assertEqual([status(a), a.$('#sig-status').hidden, a.$('#sig-draw').hidden], [MSG.SIGNATURE_NOT_READ, false, false]);
+    a.$('#sig-cancel').click();
+    a.finger.tap(fieldCenter(a));
+    await until(() => a.sheet().open, 'Blatt am Feld');
+    assertEqual(status(a), MSG.SIGNATURE_NOT_READ);
+    a.draw();
+    await a.accept();
+    await until(() => a.elements().length === 1, 'im Feld');
+  });
+});
+
+test('Löschen scheitert: Meldung im Blatt, die Unterschrift bleibt', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    await a.create();
+    await a.openSheet();
+    assertEqual(a.$('#sig-status').hidden, true);
+    a.win.IDBObjectStore.prototype.delete = () => { throw new a.win.DOMException('voll', 'UnknownError'); };
+    a.$('.sig-delete').click();
+    await until(() => status(a) === MSG.SIGNATURE_NOT_DELETED, 'Meldung');
+    assertEqual([a.all('.sig-pick').length, a.$('#sig-status').hidden], [1, false]);
+  });
+});
+
+test('Speicher antwortet nie: die Fläche öffnet trotzdem, mit Meldung', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    proto(a).open = () => ({});
+    await a.openSheet();
+    assertEqual([status(a), a.$('#sig-draw').hidden], [MSG.SIGNATURE_NOT_READ, false]);
+  });
+});
+
+test('Abbrechen während des Merkens: nichts wird gespeichert', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    await a.openSheet();
+    a.draw();
+    // Das Öffnen der Datenbank wird angehalten, bis release() gerufen ist.
+    const real = proto(a).open;
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    proto(a).open = function open(...args) {
+      const request = real.apply(this, args);
+      let handler;
+      Object.defineProperty(request, 'onsuccess', { set: (fn) => { handler = fn; } });
+      request.addEventListener('success', () => held.then(() => handler()));
+      return request;
+    };
+    a.$('#sig-accept').click();
+    a.$('#sig-cancel').click();
+    assertEqual(a.sheet().open, false);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    proto(a).open = real;
+    assertEqual([await a.stored(), a.elements().length], [[], 0]);
+    await a.openSheet();
+    assertEqual([a.$('#sig-draw').hidden, a.all('.sig-pick').length], [false, 0]);
+  });
+});
+
+test('Verlorener Zeiger: der nächste Strich wird gezeichnet', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    await a.openSheet();
+    const pad = a.$('#sig-pad');
+    const box = pad.getBoundingClientRect();
+    pointer(a, { pointerType: 'touch', pointerId: 8 }).down([box.left + 20, box.top + 20]);
+    pad.dispatchEvent(new a.win.PointerEvent('lostpointercapture', { bubbles: true, pointerId: 8 }));
+    const next = pointer(a, { pointerType: 'touch', pointerId: 9 });
+    next.down([box.left + 60, box.top + 60]).move([box.left + 160, box.top + 60]).up([box.left + 160, box.top + 60]);
+    assertEqual(a.all('#sig-pad path').length, 2);
+  });
+});

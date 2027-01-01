@@ -15,6 +15,10 @@ const COLORS = { black: [0, 0, 0], blue: [0, 0.2, 0.7] };
 const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" '
   + 'stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9.500 7V4.500h5V7M6.500 7l1 13h9l1-13M10.500 11v5.500M13.500 11v5.500"/></svg>';
 
+// Was sich nicht merken liess (privater Modus, Speicher voll oder gesperrt),
+// bleibt bis zum Neuladen wählbar, auch im nächsten Dokument.
+const unsaved = [];
+
 const pen = (color, width) => ({
   fill: 'none', stroke: cssColor(color), 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
 });
@@ -87,6 +91,10 @@ function createPad(root, { signal, onChange }) {
   on('pointermove', move);
   on('pointerup', (event) => { if (active?.id === event.pointerId) active = null; });
   on('pointercancel', (event) => { if (active?.id === event.pointerId) drop(); });
+  // Ging das Loslassen verloren, darf der Strich nicht alle weiteren sperren.
+  on('lostpointercapture', (event) => {
+    if (event.target === root && active?.id === event.pointerId) active = null;
+  });
   // Safari scrollt und zoomt trotz touch-action, wenn man das nicht verhindert.
   for (const type of ['touchstart', 'touchmove']) {
     on(type, (event) => { if (event.cancelable) event.preventDefault(); }, { passive: false });
@@ -204,6 +212,7 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
   function close() {
     const was = session;
     session = null;
+    was?.saving?.abort(); // wer abbricht, will nichts gemerkt haben
     if (dialog.open) dialog.close();
     return was;
   }
@@ -220,6 +229,12 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
     }
     chosen = record;
     if (keptIt) onHint(MSG.SIGNATURE_PLACE);
+  }
+
+  // Meldung im Blatt; dahinter läge sie unter dem Schleier.
+  function status(text) {
+    part('#sig-status').textContent = text;
+    part('#sig-status').hidden = !text;
   }
 
   function list() {
@@ -248,12 +263,17 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
 
   async function forget(record) {
     const mine = session;
-    try {
-      await deleteSignature(record.id);
-    } catch (error) {
-      console.warn(error);
-      onNotice(MSG.SIGNATURE_NOT_DELETED);
-      return;
+    status('');
+    if (unsaved.includes(record)) {
+      unsaved.splice(unsaved.indexOf(record), 1);
+    } else {
+      try {
+        await deleteSignature(record.id);
+      } catch (error) {
+        console.warn(error);
+        if (session === mine) status(MSG.SIGNATURE_NOT_DELETED);
+        return;
+      }
     }
     if (session !== mine) return;
     mine.saved = mine.saved.filter(({ id }) => id !== record.id);
@@ -268,14 +288,18 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
     part('#sig-accept').disabled = true; // kein zweites Mal
     const record = { name: part('#sig-name').value.trim() || 'Unterschrift', color: COLORS[color], ...ink };
     let kept = true;
+    mine.saving = new AbortController();
     try {
-      record.id = await saveSignature(record);
+      record.id = await saveSignature(record, mine.saving.signal);
     } catch (error) {
       console.warn(error);
-      record.id = newId('unsaved');
       kept = false;
     }
-    if (session !== mine) return;
+    if (session !== mine) return; // abgebrochen
+    if (!kept) {
+      record.id = newId('unsaved');
+      unsaved.push(record);
+    }
     if (!kept) onNotice(MSG.SIGNATURE_NOT_KEPT);
     use(record, kept);
   }
@@ -286,16 +310,21 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
     const mine = request;
     chosen = null;
     onHint('');
-    const saved = await listSignatures().catch((error) => {
+    let failed = false;
+    const stored = await listSignatures().catch((error) => {
       console.warn(error);
+      failed = true;
       return [];
     });
     if (mine !== request) return;
-    if (field && saved.length === 1) {
+    const saved = [...stored, ...unsaved];
+    // Ohne gelesenen Speicher ist „die einzige“ nicht sicher die gemeinte.
+    if (field && !failed && saved.length === 1) {
       intoField(saved[0], field);
       return;
     }
     session = { field, saved };
+    status(failed ? MSG.SIGNATURE_NOT_READ : '');
     list();
     if (saved.length === 0) draw();
     else view('choose');

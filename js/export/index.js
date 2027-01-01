@@ -1,6 +1,8 @@
 // Schreibt den Zustand in ein PDF. Jeder Export beginnt frisch bei den
 // Original-Bytes; diese werden nie verändert.
-import { PDFDocument, StandardFonts } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
+import {
+  PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFStream, StandardFonts,
+} from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { renderElement } from './elements.js';
 import { addAnnotation, appendContent } from './pdfops.js';
 import { writeForm } from './forms.js';
@@ -10,6 +12,53 @@ const turned = (degrees) => ((degrees % 360) + 360) % 360;
 // Seite in der Datei zu einer Seite des Modells. Vorerst gibt es nur das
 // Hauptdokument mit allen Seiten in der ursprünglichen Reihenfolge.
 const outputPage = (doc, page) => doc.getPage(page.srcIndex);
+
+// Eintrag eines Feld-Widgets, notfalls von einem Elternfeld geerbt.
+function inherited(widget, key) {
+  const seen = new Set();
+  for (let dict = widget; dict instanceof PDFDict && !seen.has(dict); dict = dict.lookup(PDFName.of('Parent'))) {
+    seen.add(dict);
+    const value = dict.lookup(PDFName.of(key));
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
+// Liegt eine Unterschrift über dem Widget eines noch nicht signierten
+// Unterschriftsfelds, wird dessen Bild geleert: als Anmerkung läge es über dem
+// Seiteninhalt und könnte die Unterschrift verdecken. Das Feld selbst bleibt.
+function uncover(context, widget, rects) {
+  if (!(widget instanceof PDFDict) || widget.lookup(PDFName.of('Subtype')) !== PDFName.of('Widget')) return;
+  if (inherited(widget, 'FT') !== PDFName.of('Sig') || inherited(widget, 'V') !== undefined) return;
+  const rect = widget.lookup(PDFName.of('Rect'), PDFArray);
+  const [ax, ay, bx, by] = [0, 1, 2, 3].map((i) => rect.lookup(i, PDFNumber).asNumber());
+  const [left, bottom, right, top] = [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)];
+  if (!rects.some(([x0, y0, x1, y1]) => x0 < right && x1 > left && y0 < top && y1 > bottom)) return;
+  const appearance = widget.lookup(PDFName.of('AP'));
+  const normal = appearance instanceof PDFDict ? appearance.lookup(PDFName.of('N')) : undefined;
+  const bbox = (normal instanceof PDFStream && normal.dict.lookup(PDFName.of('BBox')))
+    || [0, 0, right - left, top - bottom];
+  const empty = context.register(context.formXObject([], { BBox: context.obj(bbox) }));
+  // Ein eigenes /AP: das bisherige teilen sich womöglich mehrere Widgets.
+  widget.set(PDFName.of('AP'), context.obj({ N: empty }));
+}
+
+function uncoverSignatures(doc, state) {
+  for (const pageState of state.pages) {
+    const rects = state.elements
+      .filter((el) => el.pageId === pageState.id && el.type === 'signature')
+      .map((el) => el.rect);
+    if (rects.length === 0) continue;
+    const annots = outputPage(doc, pageState).node.Annots();
+    for (let i = 0; i < (annots?.size() ?? 0); i += 1) {
+      try {
+        uncover(doc.context, annots.lookup(i), rects);
+      } catch (error) {
+        console.warn(error); // ein kaputtes Widget verhindert nie das Speichern
+      }
+    }
+  }
+}
 
 // Bettet die Bilder ein, die Elemente zeigen, jedes einmal. Renderer arbeiten
 // ohne await.
@@ -54,6 +103,7 @@ export async function exportPdf(state, { flatten = false } = {}) {
   const getFont = async () => (helv ??= await doc.embedFont(StandardFonts.Helvetica));
   const options = { flatten, getFont, warn: (message) => warnings.add(message) };
   // Zuerst das Formular: die Elemente liegen darüber.
+  uncoverSignatures(doc, state); // vorher: Einbetten zeichnet die Feldbilder ein
   await writeForm(doc, state, options);
   await writeElements(doc, state, options);
   // Feldbilder zeichnet writeForm selbst; pdf-lib bräche an fremden Zeichen ab.

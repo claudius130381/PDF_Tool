@@ -1,4 +1,4 @@
-import { test, assertEqual } from './runner.js';
+import { test, assertEqual, assertThrows } from './runner.js';
 import { useDatabase, listSignatures, saveSignature, deleteSignature } from '../js/storage.js';
 
 // Eigene Datenbank: gemerkte Unterschriften der App bleiben unberührt.
@@ -32,4 +32,28 @@ test('Unterschrift speichern, listen, löschen', async () => {
     useDatabase('pdfwerkzeug');
     await done(indexedDB.deleteDatabase(DB));
   }
+});
+
+// Ersetzt indexedDB.open, solange body läuft.
+async function withOpen(fake, body) {
+  const real = IDBFactory.prototype.open;
+  IDBFactory.prototype.open = fake;
+  try {
+    await body();
+  } finally {
+    IDBFactory.prototype.open = real;
+  }
+}
+
+test('Blockiertes Öffnen wird abgelehnt', async () => {
+  const fake = () => {
+    const request = {};
+    setTimeout(() => request.onblocked?.());
+    return request;
+  };
+  await withOpen(fake, () => assertThrows(() => listSignatures(), 'blockiert'));
+});
+
+test('Öffnen ohne Antwort wird nach ein paar Sekunden abgelehnt', async () => {
+  await withOpen(() => ({}), () => assertThrows(() => listSignatures(), 'antwortet nicht'));
 });

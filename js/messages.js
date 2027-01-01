@@ -12,6 +12,7 @@ export const MSG = {
   DOWNLOADED: 'Als Download gespeichert: ', // gefolgt vom Dateinamen
   SIGNATURE_PLACE: 'Auf die Seite tippen, um die Unterschrift zu platzieren.',
   SIGNATURE_NOT_KEPT: 'Die Unterschrift liess sich auf diesem Gerät nicht merken. Platzieren geht trotzdem.',
+  SIGNATURE_NOT_READ: 'Gemerkte Unterschriften lassen sich gerade nicht lesen. Neu zeichnen geht trotzdem.',
   SIGNATURE_NOT_DELETED: 'Die Unterschrift liess sich nicht löschen.',
   FIELD_NOT_SAVED: 'Dieses Feld konnte nicht gespeichert werden: ', // gefolgt vom Namen in „“
   FORM_NOT_SAVED: 'Die Formularfelder konnten nicht gespeichert werden. Alles andere ist gespeichert.',
