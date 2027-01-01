@@ -65,9 +65,11 @@ def wire_pipes():
     os.close(read_end)
     os.close(write_end)
 
+# *-backgrounding*: sonst gilt die Seite mitunter als verdeckt (hidden), requestAnimationFrame steht und pdf.js wartet endlos.
 chrome = subprocess.Popen(
     [CHROME, '--headless=new', '--remote-debugging-pipe', '--user-data-dir=' + profile,
      '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
+     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
      'about:blank'],
     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     preexec_fn=wire_pipes, close_fds=False)

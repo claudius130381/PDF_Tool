@@ -1,7 +1,7 @@
 // Seitenübersicht in der echten App.
 import { test, assert, assertEqual } from './runner.js';
-import { openInApp, pointer, until } from './app-driver.js';
-import { makeTextPdf, makeFormPdf, makeOwnerProtectedPdf } from './fixtures.js';
+import { openInApp, pointer, until, fullyInWidth } from './app-driver.js';
+import { makeTextPdf, makeFormPdf, makeMixedPdf, makeOwnerProtectedPdf } from './fixtures.js';
 import { openPdf } from '../js/viewer.js';
 import { MSG } from '../js/messages.js';
 
@@ -384,4 +384,34 @@ test('Anderes PDF während des Anhängens: dort kommt nichts an', async () => {
     await wait(1000);
     assertEqual([a.sheets().length, message(a)], [2, '']);
   });
+});
+
+for (const width of [390, 1000]) {
+  test(`Hoch- und Querformat gemischt, ${width} px: Seite 1 beim Öffnen ganz sichtbar, Querseite erreichbar`, async () => {
+    await withPages(async (a) => {
+      await wait(300); // auch nach dem ersten Anpassen an die Breite
+      assert(fullyInWidth(a, 0), 'Seite 1 abgeschnitten');
+      const [tall, wide] = a.sheets().map((el) => el.getBoundingClientRect());
+      assert(wide.width > tall.width * 1.3, 'Seite 2 ist nicht breiter');
+      assert(Math.abs(a.middle(a.sheets()[0])[0] - a.middle(a.sheets()[1])[0]) < 1, 'nicht auf derselben Mitte');
+      const viewer = a.$('#viewer');
+      const view = viewer.getBoundingClientRect();
+      viewer.scrollLeft = 0;
+      assert(a.sheets()[1].getBoundingClientRect().left >= view.left, 'linker Rand unerreichbar');
+      viewer.scrollLeft = viewer.scrollWidth;
+      assert(a.sheets()[1].getBoundingClientRect().right <= view.left + viewer.clientWidth + 0.5, 'rechter Rand unerreichbar');
+      // „An Breite“ holt die Seite zurück, auch wenn die Vergrösserung schon stimmt.
+      a.$('#zoom-fit').click();
+      assert(fullyInWidth(a, 0), 'nach „An Breite“ abgeschnitten');
+    }, { bytes: await makeMixedPdf(), size: { width, height: 844 }, open: false });
+  });
+}
+
+test('Querformat angehängt: die Hochformat-Seite bleibt ganz sichtbar', async () => {
+  await withPages(async (a) => {
+    await a.append(await makeMixedPdf());
+    await until(() => a.sheets().length === 3, 'angehängt');
+    await wait(300);
+    assert(fullyInWidth(a, 0), 'Seite 1 abgeschnitten');
+  }, { pages: 1 });
 });

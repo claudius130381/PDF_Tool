@@ -337,6 +337,13 @@ export async function makeRotatedPdf() {
   return doc.save();
 }
 
+// Erste Seite A4 hoch, zweite mit /Rotate 90, also breiter als die erste.
+export async function makeMixedPdf() {
+  const doc = await PDFDocument.load(await makeTextPdf(2));
+  doc.getPage(1).setRotation(degrees(90));
+  return doc.save();
+}
+
 export async function makeTextPdf(pages = 3) {
   const { doc, write } = await newDoc();
   for (let n = 1; n <= pages; n += 1) {

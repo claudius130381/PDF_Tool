@@ -1,6 +1,6 @@
 // Zwischenstand in der echten App: sichern, „Neustart“, wiederherstellen.
 import { test, assert, assertEqual } from './runner.js';
-import { loadApp, chooseFile, openInApp, dropDatabase, until } from './app-driver.js';
+import { loadApp, chooseFile, openInApp, dropDatabase, until, fullyInWidth } from './app-driver.js';
 import { driver } from './shapes-driver.js';
 import { makeFormPdf, makeTextPdf, makePhoto, afterStart, gpsSegment } from './fixtures.js';
 import { useDatabase, loadDraft, draftInfo, saveDraft } from '../js/storage.js';
@@ -571,3 +571,20 @@ draftTest('Ein Fehler beim Übernehmen verhindert das Sichern im Hintergrund nic
   assertEqual((await loadDraft()).state.elements.length, 2);
   assert(caught.length > 0, 'kein Fehler ausgelöst');
 });
+
+for (const width of [390, 1000]) {
+  draftTest(`Seite gedreht, wiederhergestellt bei ${width} px: Seite 1 ganz sichtbar`, async ({ open, start }) => {
+    const a = await open(await makeTextPdf(2), { width });
+    a.$('#pages').click();
+    a.all('#pages-panel li')[1].querySelector('[data-act="right"]').click();
+    a.hide();
+    await until2(async () => (await loadDraft())?.state.pages[1].addRotation === 90, 'gedreht gesichert');
+    a.remove();
+    const b = await start({ width });
+    await b.restore();
+    await wait(300);
+    const [tall, wide] = b.all('#viewer .page').map((el) => el.getBoundingClientRect().width);
+    assert(wide > tall * 1.3, 'Seite 2 ist nicht breiter');
+    assert(fullyInWidth(b, 0), 'Seite 1 abgeschnitten');
+  });
+}

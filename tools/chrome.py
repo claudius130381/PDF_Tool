@@ -50,9 +50,11 @@ class Chrome:
             os.dup2(read_end, 3)
             os.dup2(write_end, 4)
 
+        # *-backgrounding*: sonst gilt die Seite mitunter als verdeckt (hidden), requestAnimationFrame steht und pdf.js wartet endlos.
         self.process = subprocess.Popen(
             [CHROME, '--headless=new', '--remote-debugging-pipe', '--user-data-dir=' + self.profile, '--no-first-run',
-             '--no-default-browser-check', '--disable-background-networking', *flags, 'about:blank'],
+             '--no-default-browser-check', '--disable-background-networking',
+             '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', *flags, 'about:blank'],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             preexec_fn=wire_pipes, close_fds=False)
         os.close(to_read)

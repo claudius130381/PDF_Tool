@@ -342,9 +342,18 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
     zoomTo(next, anchor);
   }
 
+  // Alle Seiten liegen auf derselben Mittelachse. Ist eine breiter als das
+  // Fenster, steht eine eingepasste nur hier ganz im Bild.
+  const middle = () => (container.scrollWidth - container.clientWidth) / 2;
+
+  function fitTo(view) {
+    zoomTo(fitScale(view));
+    container.scrollLeft = middle();
+  }
+
   function fitWidth() {
     fitting = true;
-    zoomTo(fitScale());
+    fitTo();
   }
 
   // --- Gesten ---
@@ -443,16 +452,20 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
     const turned = state.pages.find((page) => shownPages.some(
       (old) => old.id === page.id && old.addRotation !== page.addRotation));
     const restore = keepPlace(container, currentView()?.el, (el) => scrollToPage(el.dataset.pageId));
+    // Eine breitere Seite verschiebt die Mittelachse: den Abstand zu ihr halten.
+    const aside = container.scrollLeft - middle();
     syncPages();
+    container.scrollLeft = middle() + aside;
     restore();
     // Eingepasst passt sich die Anzeige der gedrehten Seite an.
-    if (turned && fitting) zoomTo(fitScale(views.get(turned.id)));
+    if (turned && fitting) fitTo(views.get(turned.id));
     updateSoon();
   });
 
   syncPages();
   scale = fitScale(views.get(store.get().pages[0].id));
   layout();
+  container.scrollLeft = middle();
   resizeObserver.observe(container);
 
   return {

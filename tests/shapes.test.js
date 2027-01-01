@@ -132,7 +132,6 @@ test('Bemerkung: Text mit /Contents (auch Sonderzeichen), Symbol 20×20 in Gelb'
   assertEqual([annot.subtype, annot.hasAppearance], ['Text', true]);
   // Zeilenwechsel im PDF: \r.
   assertEqual(annot.contentsObj.str, note.text.replace('\n', '\r'));
-  assertEqual(annot.titleObj.str, 'PDF-Werk');
   // Ecke oben links ist der Anker: dort halten Programme das Symbol fest.
   assertClose(annot.rect, [400, 480, 420, 500]);
   const [dict] = await dictsOf(bytes);
@@ -141,6 +140,20 @@ test('Bemerkung: Text mit /Contents (auch Sonderzeichen), Symbol 20×20 in Gelb'
   const page = await renderPage(bytes, 0, { scale: 4 });
   const box = page.box([390, 470, 430, 510]);
   assertClose([box.left, box.top, box.width, box.height], [400, 342, 20, 20], 0.8);
+});
+
+test('Autor: jede Anmerkung trägt „PDF-Werk“, auch die Beschriftung der Wolke', async () => {
+  const quads = [[100, 712, 200, 712, 100, 700, 200, 700]];
+  const elements = [
+    line(true), line(false), rect, ellipse, ink, note,
+    { type: 'text', x: 100, y: 700, w: 200, text: 'Hallo', size: 12, color: BLACK },
+    { type: 'mark', x: 50, y: 64, size: 14, kind: 'check', color: BLACK },
+    { type: 'cloud', rect: [100, 500, 240, 570], color: RED, width: 1, label: { text: 'Tür', x: 250, y: 560 } },
+    ...['highlight', 'underline', 'strike'].map((type) => ({ type, quads, color: RED })),
+  ];
+  const authors = async (options) => (await dictsOf(await exported(elements, options))).map((dict) => entry(dict, 'T')?.decodeText());
+  assertEqual(await authors(), Array(elements.length + 1).fill('PDF-Werk'));
+  assertEqual(await authors({ flatten: true }), ['PDF-Werk']);
 });
 
 test('Gedrehte Seite: Formen bleiben im Benutzerraum, das Symbol wird nicht mitgedreht', async () => {

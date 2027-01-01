@@ -59,6 +59,14 @@ export async function openInApp(bytes, { width = 1000, height = 1700, name = 'a.
   return app;
 }
 
+// Liegt die Seite waagrecht ganz im sichtbaren Teil der Anzeige?
+export function fullyInWidth({ doc }, index) {
+  const viewer = doc.querySelector('#viewer');
+  const page = doc.querySelectorAll('#viewer .page')[index].getBoundingClientRect();
+  const left = viewer.getBoundingClientRect().left + viewer.clientLeft;
+  return page.left >= left - 0.5 && page.right <= left + viewer.clientWidth + 0.5;
+}
+
 // Ein Finger oder die Maus: Zeigerereignisse wie vom Browser, mit dem jeweils
 // obersten Element als Ziel. Koordinaten im Fenster der App.
 export function pointer({ win, doc }, { pointerType = 'mouse', pointerId = 1, isPrimary = true } = {}) {

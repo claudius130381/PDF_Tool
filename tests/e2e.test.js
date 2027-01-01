@@ -446,7 +446,8 @@ async function checkStructure(bytes, { flatten, made, order, pages, label }) {
   const labels = flatten ? 0 : 2; // die Beschriftungen der Wolken sind eigene Anmerkungen
   assertEqual(annots.reduce((sum, map) => sum + map.size, 0), wanted.length + labels, `${label}: Zahl der Anmerkungen`);
   const note = annots[0].get(made.note.id);
-  assertEqual([text(note, 'T'), text(note, 'Contents')], ['PDF-Werk', NOTE.replace('\n', '\r')], `${label}: Bemerkung`);
+  assertEqual(text(note, 'Contents'), NOTE.replace('\n', '\r'), `${label}: Bemerkung`);
+  for (const map of annots) for (const [id, dict] of map) assertEqual(text(dict, 'T'), 'PDF-Werk', `${label}: Autor von ${id}`);
 
   // Fotos: Grösse je Qualität, keine Aufnahmedaten
   const images = await imagesIn(bytes);
@@ -514,7 +515,7 @@ async function checkLook(a, bytes, { flatten, made, order, label }) {
 }
 
 // Die gespeicherte Datei wieder in der App: ansehen, ändern, nochmals speichern.
-async function checkRoundTrip(a, bytes, { flatten, made, order, pages, label }) {
+async function checkRoundTrip(a, bytes, { flatten, label }) {
   const asked = [];
   a.win.confirm = (question) => { asked.push(question); return true; };
   await chooseFile(a, pdfFile(bytes, `${label}.pdf`));
@@ -557,7 +558,6 @@ async function checkRoundTrip(a, bytes, { flatten, made, order, pages, label }) 
     const size = { left: index === 2 ? 300 : 0, top: 0, width: old.width, height: old.height };
     assertClose(look(fresh, size).mean, look(old, size).mean, 0.5);
   }
-  assert(order.length === 5 && made && pages, 'Durchlauf unvollständig');
 }
 
 for (const [device, size, pointerType] of [

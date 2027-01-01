@@ -125,6 +125,7 @@ export function addAnnotation(doc, page, { subtype, rect, ops, resources, extra 
     F: 4,
     M: PDFString.fromDate(new Date()),
     NM: PDFString.of(id),
+    T: PDFString.of('PDF-Werk'), // Autor, in den Kommentarlisten anderer Programme
     P: page.ref,
     AP: { N: context.register(form) },
     ...extra,
