@@ -3,7 +3,7 @@
 // hier nie vorbei, und fremde Adressen werden nie angefragt.
 //
 // VERSION und PRECACHE schreibt tools/release.py. Nicht von Hand ändern.
-const VERSION = 2;
+const VERSION = 3;
 const PRECACHE = {
   'css/app.css': 'sha256-gGvzFOb9S1ILECvwT1sUH08v1t6nEL/UD8dDFOFnohU=',
   'icons/apple-touch-icon.png': 'sha256-IWXx5b786Ir80Gcc5tKubs9omaIkTvVOBYIsANGH3tE=',
@@ -19,12 +19,12 @@ const PRECACHE = {
   'js/draft.js': 'sha256-R+jdsiQDrSQpKhn64kHb8XGdQRWwV0jcObACgsQM6xo=',
   'js/draftformat.js': 'sha256-rYALLl8V+EplO1WIVee/eKQzzFshFB7qTlwmoh4WfhE=',
   'js/exif.js': 'sha256-OXNBFsciDtRdQXgUsu+AuDFFkmqOuHEXa7vlC2lsIvE=',
-  'js/export/elements.js': 'sha256-xVnoTSDhNJkhTqK6RXFqbRANCvJHtmMqYmFROg93yM4=',
+  'js/export/elements.js': 'sha256-MxdqXemI7L12eWi1nNAW551iX6cUTtNx4jDQEf4ZLQI=',
   'js/export/forms.js': 'sha256-eWliZ6UZ/NZk2aUG50CDSpelwgwbRLfozwuVZm+UeS4=',
   'js/export/images.js': 'sha256-qVIGNcQz6ylJsNRFaIbTTXsrm5hnqJBO6IsvggqYd1M=',
   'js/export/index.js': 'sha256-UsLdNP8R1n57Kx0VbShBPvrMJy8Q5zEq7jjqesZ0eKw=',
   'js/export/pages.js': 'sha256-mmwiICtvXPNxhrf1MvVWvdEmvtiET2j3dYrr3pcvU4w=',
-  'js/export/pdfops.js': 'sha256-qrknAMOgACxry0XTS2H4/Oz12m2RNMwGa6IvOTyOKAc=',
+  'js/export/pdfops.js': 'sha256-fUi1RoEa2xSwxp3gc6KEvUYLJLDjrHGq8h/wD7VpFs4=',
   'js/export/prune.js': 'sha256-f8YKYscmyzhM0FNpVogCOt0BqdfEpnQVjQkNifgVngg=',
   'js/forms.js': 'sha256-8FAWSGu00+8EeMp+DUORseDC0uaDp8VCHgeJAtWxH7M=',
   'js/geometry.js': 'sha256-CIZgV55HSSMmpSabvztGOAG4LafxnTvbDUZ8ovk3xNo=',
@@ -57,7 +57,7 @@ const PRECACHE = {
   'js/tools/signature.js': 'sha256-cwnQmnLotnGZov8/U5Tmfz7ZrA3tTQBXQ2Acco4+RCw=',
   'js/tools/text.js': 'sha256-92G81AMLACToS7rYBAxQPTnGMrsMwWPvqYi+aTnpfuE=',
   'js/turn.js': 'sha256-R7IP5NHCHBI/NXaoOOIKwlu4pLdJ1D+YA3VLK8ITRhc=',
-  'js/viewer.js': 'sha256-OBwgGvwy+E1kqOhy9D7rbT3y2iNCoeZbAO/EUn8OPsY=',
+  'js/viewer.js': 'sha256-v77G7NvbECO+HxZT64slw/3Jg/oVc0cr7K3Hz+bIxgI=',
   'manifest.webmanifest': 'sha256-levvBaHsY+/sSt3rlAYdDrRfJ4hfgq0/YHY9q2RAsRA=',
   'vendor/pdf-lib/pdf-lib.esm.min.js': 'sha256-csBS2XtNXZ+mzb3LetcJ8D1N2xEiOQyzr+uk2IZR2Wk=',
   'vendor/pdfjs/pdf.min.mjs': 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=',
