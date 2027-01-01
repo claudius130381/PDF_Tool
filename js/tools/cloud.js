@@ -9,6 +9,7 @@ import { movedLabel, heldOnPage, labelSpot, relabel } from '../cloudlabel.js';
 import { LINE_HEIGHT, BASELINE } from '../export/pdfops.js';
 import { labelElement } from '../export/elements.js';
 import { drawText } from './text.js';
+import { placeField } from '../turn.js';
 
 const FINGER = 44; // px, Trefferfläche entlang des Rands und der Beschriftung
 const MOVED = { mouse: 4, touch: 8, pen: 4 }; // px, darunter ist es ein Antippen
@@ -107,9 +108,10 @@ export function createCloudTool({ viewer, store, overlay }) {
   const options = { color: [0.85, 0, 0], width: 1 };
   let editor = null; // { id, pageId, key, field }
   // Nur verschoben: die Beschriftung darf dabei nicht von der Seite rutschen.
-  const moved = (el, patch) => (
-    { ...patch, label: movedLabel(viewer.transformFor(el.pageId), el, patch.rect, patch.label) });
-  const part = (el, group, event) => labelPart(el, group, event, viewer.transformFor(el.pageId));
+  // Gerechnet wird, wie die Wolke gelesen wird (turn.js).
+  const viewOf = (el) => viewer.transformFor(el.pageId, el.rotation);
+  const moved = (el, patch) => ({ ...patch, label: movedLabel(viewOf(el), el, patch.rect, patch.label) });
+  const part = (el, group, event) => labelPart(el, group, event, viewOf(el));
   let gesture = null;
   let toolTap = null; // letztes Antippen mit diesem Werkzeug: { id, time }
 
@@ -119,7 +121,7 @@ export function createCloudTool({ viewer, store, overlay }) {
     move(el, index, point) {
       const patch = CORNERS.move(el, index, point);
       if (el.label.text) {
-        patch.label = relabel(viewer.transformFor(el.pageId), el, patch.rect, el.label.text, patch.label);
+        patch.label = relabel(viewOf(el), el, patch.rect, el.label.text, patch.label);
       }
       return patch;
     },
@@ -137,8 +139,9 @@ export function createCloudTool({ viewer, store, overlay }) {
   function place() {
     const { id, pageId, field } = editor;
     const el = elementById(id);
-    const transform = viewer.transformFor(pageId);
-    if (!el || !transform) return;
+    const current = viewer.transformFor(pageId);
+    if (!el || !current) return;
+    const transform = viewOf(el);
     hideLabel(pageId, id, true);
     const { label } = el;
     const at = relabel(transform, el, el.rect, field.value);
@@ -160,8 +163,8 @@ export function createCloudTool({ viewer, store, overlay }) {
     // Links neben der Wolke wächst das Feld von ihr weg.
     const leftward = x < transform.rectToScreen(el.rect).left;
     const left = leftward ? x + at.w * transform.scale - width : x;
-    field.style.left = `${clamp(left, transform.width - FIELD_MARGIN - width)}px`;
-    field.style.top = `${clamp(y + (BASELINE - FIELD_BASELINE) * size, transform.height - height)}px`;
+    placeField(field, transform, current, clamp(left, transform.width - FIELD_MARGIN - width),
+      clamp(y + (BASELINE - FIELD_BASELINE) * size, transform.height - height));
   }
 
   // key: fasst, was bei offenem Feld geschieht, zu einem Schritt zusammen, bei
@@ -197,9 +200,8 @@ export function createCloudTool({ viewer, store, overlay }) {
     field.remove();
     hideLabel(pageId, id, false);
     const el = elementById(id);
-    const transform = viewer.transformFor(pageId);
-    if (!el || !transform || el.label.text === text) return;
-    const label = relabel(transform, el, el.rect, text);
+    if (!el || !viewer.transformFor(pageId) || el.label.text === text) return;
+    const label = relabel(viewOf(el), el, el.rect, text);
     store.dispatch({ type: 'updateElement', id, patch: { label }, coalesceKey: key });
   }
 
@@ -249,7 +251,8 @@ export function createCloudTool({ viewer, store, overlay }) {
     if (!transform || rect[2] - rect[0] < MIN_SIZE || rect[3] - rect[1] < MIN_SIZE) return;
     const { size, style } = drag;
     const label = { ...labelSpot(transform, rect, style.bump, size, ''), text: '', size };
-    const el = { id: newId('el'), pageId: drag.pageId, type: 'cloud', rect, ...style, label };
+    const { rotation } = transform;
+    const el = { id: newId('el'), pageId: drag.pageId, type: 'cloud', rect, ...style, label, rotation };
     const key = `cloud:${el.id}`;
     store.dispatch({ type: 'addElement', element: el, coalesceKey: key });
     open(el, key);

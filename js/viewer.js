@@ -453,9 +453,11 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
       container.scrollTop += el.getBoundingClientRect().top - container.getBoundingClientRect().top - PADDING;
     },
 
-    transformFor(pageId) {
+    // rotation: statt der aktuellen die Ansicht bei dieser Drehung (turn.js).
+    transformFor(pageId, rotation) {
       const page = pageState(pageId);
-      return page ? transformOf(page) : null;
+      if (!page) return null;
+      return rotation === undefined ? transformOf(page) : makeTransform({ ...geometry(page), rotation, scale });
     },
 
     // Die Seite, an der man gerade ist, und die Mitte ihres sichtbaren Teils in

@@ -5,6 +5,7 @@ import { svg, cssColor } from '../svg.js';
 import { fitRect } from '../coords.js';
 import { boundsOf } from '../export/pdfops.js';
 import { normalizeInk, svgPath } from '../ink.js';
+import { turnOf, turnBox, turnAttribute } from '../turn.js';
 import { listSignatures, saveSignature, deleteSignature } from '../storage.js';
 import { MSG } from '../messages.js';
 
@@ -148,7 +149,7 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
       const image = { mime: 'application/x-ink', strokes, color: ink, pen: nib, width: w, height: h };
       store.dispatch({ type: 'addImage', id: imageId, image, coalesceKey });
     }
-    const element = { id: newId('el'), pageId, type: 'signature', rect, imageId };
+    const element = { id: newId('el'), pageId, type: 'signature', rect, imageId, rotation: transform.rotation };
     store.dispatch({ type: 'addElement', element, coalesceKey });
     chosen = null;
     onHint('');
@@ -361,11 +362,16 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
     const image = store.get().images[el.imageId];
     const area = transform.rectToScreen(el.rect);
     const { left: x, top: y, width, height } = area;
-    const corners = [x, y, x + width, y + height];
+    // Eingepasst wie beim Erstellen, dann mit der Seite gedreht.
+    const turn = turnOf(el, transform);
+    const centre = [x + width / 2, y + height / 2];
+    const frame = turnBox(area, turn, centre);
+    const corners = [frame.left, frame.top, frame.left + frame.width, frame.top + frame.height];
+    const paths = image ? inkPaths(image, boxOf(fitRect(image.width, image.height, corners))) : [];
     return svg('g', {},
       svg('rect', { class: 'bounds', x, y, width, height }),
       svg('rect', { class: 'hit', x, y, width, height }),
-      ...(image ? inkPaths(image, boxOf(fitRect(image.width, image.height, corners))) : []));
+      svg('g', { transform: turnAttribute(turn, centre) }, ...paths));
   });
 
   overlay.registerTool('signature', {

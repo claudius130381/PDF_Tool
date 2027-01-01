@@ -240,7 +240,11 @@ export function createOverlay(viewer, store, { getTool }) {
     function resize([dx, dy]) {
       const edges = { right: corner.includes('right'), bottom: corner.includes('bottom') };
       const to = resizeBox(from, edges, dx, dy, keepsAspect(el.type));
-      patch = resizePatch(el, transform, from, to);
+      // Breite und Anker gelten so, wie das Element gelesen wird (turn.js).
+      const view = viewer.transformFor(el.pageId, el.rotation);
+      const read = ({ left, top, width, height }) => view.rectToScreen(
+        [...transform.toPdf([left, top]), ...transform.toPdf([left + width, top + height])]);
+      patch = resizePatch(el, view, read(from), read(to));
       fill(group, { ...el, ...patch }, transform);
       placeSelection(bounds.get(group), transform, el);
     }

@@ -3,6 +3,7 @@ import { newId } from '../model.js';
 import { svg } from '../svg.js';
 import { openPdf } from '../viewer.js';
 import { boundsOf } from '../export/pdfops.js';
+import { turnOf, turnBox, turnAttribute } from '../turn.js';
 import { prepareImages, previewImage } from '../images.js';
 import { buildPhotoPagesPdf, captionElement, gridCells } from '../photopages.js';
 import { createPreviews } from '../previews.js';
@@ -33,9 +34,15 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
 
   // Das Foto ist aufrecht und wird wie im Export eingepasst (Vorgabe von SVG).
   overlay.registerDrawer('image', (el, transform) => {
-    const { left: x, top: y, width, height } = transform.rectToScreen(el.rect);
+    const area = transform.rectToScreen(el.rect);
+    const { left: x, top: y, width, height } = area;
     const node = picture(el);
-    for (const [key, value] of Object.entries({ x, y, width, height })) node.setAttribute(key, value);
+    const turn = turnOf(el, transform);
+    const centre = [x + width / 2, y + height / 2];
+    const frame = turnBox(area, turn, centre);
+    const place = { x: frame.left, y: frame.top, width: frame.width, height: frame.height };
+    for (const [key, value] of Object.entries(place)) node.setAttribute(key, value);
+    node.setAttribute('transform', turnAttribute(turn, centre));
     return svg('g', { class: 'photo' },
       svg('rect', { class: 'bounds', x, y, width, height }),
       svg('rect', { class: 'hit', x, y, width, height }),
@@ -56,7 +63,7 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
     const rect = boundsOf([transform.toPdf([left, top]), transform.toPdf([left + width, top + height])]);
     const coalesceKey = newId('photo'); // Bild und Element sind ein Rückgängig-Schritt
     const imageId = newId('img');
-    const element = { id: newId('el'), pageId, type: 'image', rect, imageId };
+    const element = { id: newId('el'), pageId, type: 'image', rect, imageId, rotation: transform.rotation };
     store.dispatch({ type: 'addImage', id: imageId, image, coalesceKey });
     store.dispatch({ type: 'addElement', element, coalesceKey });
     return element.id;
@@ -98,7 +105,8 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
     images.forEach((image, i) => {
       if (!captions[i]) return;
       const pageId = pages[Math.floor(i / perPage)].id;
-      const element = { id: newId('el'), pageId, ...captionElement(cells[i % perPage], image, captions[i]) };
+      // Die Fotoseiten sind aufrecht gebaut.
+      const element = { id: newId('el'), pageId, rotation: 0, ...captionElement(cells[i % perPage], image, captions[i]) };
       store.dispatch({ type: 'addElement', element, coalesceKey });
     });
     viewer.scrollToPage(pages[0].id);

@@ -3,7 +3,7 @@ import { newId } from '../model.js';
 import { svg, cssColor } from '../svg.js';
 import { layoutText, LINE_HEIGHT, BASELINE } from '../export/pdfops.js';
 import { markStrokes, markWidth } from '../export/elements.js';
-import { turnOf, turnBox, turnAttribute } from '../turn.js';
+import { turnOf, turnBox, turnAttribute, placeField } from '../turn.js';
 
 const TEXT_WIDTH = 200; // pt, neuer Text
 const MIN_TEXT_WIDTH = 60; // pt, so viel Platz bleibt rechts vom Tipp mindestens
@@ -82,14 +82,16 @@ export function createTextTool({ viewer, store, overlay, onEditing }) {
     const { el, field } = editor;
     const transform = viewer.transformFor(el.pageId);
     if (!transform) return;
-    const [x, y] = transform.toScreen([el.x, el.y]);
-    const size = el.size * transform.scale;
+    const view = viewer.transformFor(el.pageId, el.rotation);
+    const [x, y] = view.toScreen([el.x, el.y]);
+    const size = el.size * view.scale;
     // Kleine Schrift wird zum Schreiben vergrössert, der Umbruch bleibt gleich.
     const enlarge = Math.max(1, MIN_FONT_PX / size);
-    const width = Math.min(el.w * transform.scale * enlarge, transform.width - 2 * FIELD_MARGIN);
+    const width = Math.min(el.w * view.scale * enlarge, view.width - 2 * FIELD_MARGIN);
+    const left = Math.max(0, Math.min(x, view.width - FIELD_MARGIN - width));
+    // Die Schrift springt beim Verlassen nicht.
+    placeField(field, view, transform, left, y + (BASELINE - FIELD_BASELINE) * size);
     Object.assign(field.style, {
-      left: `${Math.max(0, Math.min(x, transform.width - FIELD_MARGIN - width))}px`,
-      top: `${y + (BASELINE - FIELD_BASELINE) * size}px`, // die Schrift springt beim Verlassen nicht
       width: `${width}px`,
       fontSize: `${size * enlarge}px`,
       lineHeight: LINE_HEIGHT,
@@ -153,7 +155,8 @@ export function createTextTool({ viewer, store, overlay, onEditing }) {
     const top = Math.max(0, Math.min(sy - line / 2, transform.height - line));
     const [ax, ay] = transform.toPdf([left, top]);
     const w = Math.min(TEXT_WIDTH, transform.width / scale - left / scale);
-    open({ id: newId('el'), pageId, type: 'text', x: ax, y: ay, w, text: '', ...options }, true);
+    const { rotation } = transform;
+    open({ id: newId('el'), pageId, type: 'text', x: ax, y: ay, w, text: '', rotation, ...options }, true);
   }
 
   overlay.registerDrawer('text', drawText, { onDoubleTap: (el) => open(el, false) });
@@ -217,7 +220,10 @@ export function createMarkTool({ viewer, store, overlay }) {
       const [x, y] = transform.toPdf(transform.toScreen(pt).map((value) => value - half)); // der Tipp ist die Mitte
       store.dispatch({
         type: 'addElement',
-        element: { id: newId('el'), pageId, type: 'mark', x, y, size: MARK_SIZE, kind: options.kind, color: [0, 0, 0] },
+        element: {
+          id: newId('el'), pageId, type: 'mark', x, y, size: MARK_SIZE, kind: options.kind, color: [0, 0, 0],
+          rotation: transform.rotation,
+        },
       });
     },
   });
