@@ -840,9 +840,58 @@ button.sig-pick svg {
   cursor: pointer;
 }
 
-/* Noch nicht übernommene Markierung, siehe tools/markup.js. */
-.overlay .markup-preview {
+/* Mit der Hand scrollt ein Finger auch dort, wo etwas Unverschiebbares liegt. */
+.overlay[data-mode=""] .element.fixed {
+  touch-action: pan-x pan-y;
+}
+
+/* Hohle Formen: Darunterliegendes bleibt auch im Auswahlrahmen erreichbar. */
+.overlay .selection.hollow .frame {
   pointer-events: none;
+}
+
+/* Noch nicht Übernommenes, siehe tools/markup.js, shapes.js und note.js. */
+.overlay .markup-preview,
+.overlay .shape-preview,
+.overlay .note-preview {
+  pointer-events: none;
+}
+
+/* Sprechblase einer Bemerkung, siehe tools/note.js. */
+.page > .note-bubble {
+  z-index: 1;
+  right: auto;
+  bottom: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: auto;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--sheet);
+  color: var(--text);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
+  scroll-margin: 64px 8px;
+}
+
+.note-bubble textarea {
+  width: 100%;
+  height: 88px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  font-size: 16px; /* darunter zoomt Safari beim Antippen */
+  resize: none;
+}
+
+.note-bubble div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 /* Liegt auf der weissen Seite, auch im Dunkelmodus. */

@@ -7,6 +7,8 @@ import { createOverlay } from './overlay.js';
 import { createTextTool, createMarkTool } from './tools/text.js';
 import { createSignatureTool } from './tools/signature.js';
 import { createMarkupTools } from './tools/markup.js';
+import { createNoteTool } from './tools/note.js';
+import { createShapeTools } from './tools/shapes.js';
 import { createSaveSheet } from './savesheet.js';
 import { bindHistory, historyShortcut, warnWhenDirty } from './history.js';
 import { readFields, createForms } from './forms.js';
@@ -34,9 +36,15 @@ const toolbar = createToolbar($('#tools'), {
   onOption: (key, value) => current?.tools[current.editing ? 'text' : current.tool]?.setOption(key, value),
 });
 
+// Offene Eingaben übernehmen.
+function commitInput() {
+  current?.tools.text.commit();
+  current?.tools.note.commit();
+}
+
 function chooseTool(name) {
   if (!current) return;
-  current.tools.text.commit();
+  commitInput();
   current.tool = name;
   current.overlay.toolChanged();
   toolbar.setOptions(name, current.tools[name]?.options);
@@ -73,6 +81,7 @@ function showZoom(scale) {
 function close() {
   if (!current) return;
   current.tools.text.destroy();
+  current.tools.note.destroy();
   current.tools.signature.destroy();
   current.forms.destroy();
   current.overlay.destroy();
@@ -105,6 +114,8 @@ function show(bytes, name, opened, fields) {
     text: createTextTool({ viewer, store, overlay, onEditing: showEditing }),
     mark: createMarkTool({ viewer, store, overlay }),
     ...createMarkupTools({ viewer, store, overlay, getPdfFor: (docId) => pdfs.get(docId) }),
+    note: createNoteTool({ viewer, store, overlay }),
+    ...createShapeTools({ viewer, store, overlay }),
     signature: createSignatureTool({
       viewer,
       store,
@@ -145,7 +156,7 @@ async function openFile(file) {
     console.warn(error);
     return [];
   });
-  current?.tools.text.commit(); // eine offene Eingabe zählt als Änderung
+  commitInput(); // eine offene Eingabe zählt als Änderung
   if (request !== openRequest || (current?.store.get().dirty && !window.confirm(MSG.DISCARD))) {
     opened.pdf.destroy();
     return;
@@ -157,13 +168,13 @@ $('#open').addEventListener('click', () => fileInput.click());
 $('#topbar-open').addEventListener('click', () => fileInput.click());
 $('#save').addEventListener('click', () => {
   if (!current) return;
-  current.tools.text.commit();
+  commitInput();
   showMessage('');
   saveSheet.open(current.store);
 });
 window.addEventListener('keydown', (event) => historyShortcut(event, current?.store));
 window.addEventListener('beforeunload', (event) => {
-  current?.tools.text.commit();
+  commitInput();
   warnWhenDirty(event, current?.store);
 });
 fileInput.addEventListener('change', () => {

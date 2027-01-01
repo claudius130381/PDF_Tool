@@ -256,3 +256,29 @@ test('Gedrehte Seite mit gedrehtem Text: die Quads folgen der Schrift', async ()
     assert(Math.abs(line.getAttribute('x2') - line.getAttribute('x1')) > 60, 'zu kurz');
   }, { page });
 });
+
+test('Finger mit der Hand: auf einer Markierung scrollt die Seite; Antippen wählt sie', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    const { win } = a;
+    a.tool('highlight');
+    await a.mark([73, 774], [150, 774]);
+    a.tool('hand');
+    const target = a.elements()[0];
+    assertEqual(win.getComputedStyle(target).touchAction, 'pan-x pan-y');
+    const touch = (type, at) => {
+      const list = [new win.Touch({ identifier: 1, target, clientX: at[0], clientY: at[1] })];
+      const event = new win.TouchEvent(type, { bubbles: true, cancelable: true, touches: list, changedTouches: list });
+      target.dispatchEvent(event);
+      return event;
+    };
+    // Wischen: der Browser darf scrollen und bricht die Zeigerereignisse ab.
+    a.hand.down(a.at(90, 774));
+    assertEqual(touch('touchstart', a.at(90, 774)).defaultPrevented, false);
+    assertEqual(a.$('.overlay .selection'), null);
+    a.hand.move(a.at(90, 700)).cancel(a.at(90, 700));
+    assertEqual(a.$('.overlay .selection'), null);
+    a.hand.tap(a.at(90, 774));
+    assert(a.$('.overlay .selection'), 'Antippen wählt nicht');
+    assert(a.$('.delete-element'), 'kein Papierkorb');
+  }, { width: 390, height: 844, pointerType: 'touch' });
+});

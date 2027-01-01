@@ -34,7 +34,7 @@ function setBox(rect, { left, top, width, height }) {
 
 // getTool() -> Name des gewählten Werkzeugs; nach jedem Wechsel toolChanged() rufen.
 export function createOverlay(viewer, store, { getTool }) {
-  const drawers = new Map(); // Typ -> { draw, resizable, movable, onDoubleTap }
+  const drawers = new Map(); // Typ -> { draw, resizable, movable, hollow, onTap, onDoubleTap }
   const tools = new Map(); // Name -> handlers
   const drawn = new Map(); // pageId -> { layer, key, elements }, was gerade gezeichnet ist
   const bounds = new WeakMap(); // g.element -> Rahmen des Elements in CSS-Pixeln der Seite
@@ -67,8 +67,9 @@ export function createOverlay(viewer, store, { getTool }) {
     const hit = group.querySelector('.hit');
     const core = hit ? toBox(hit.getBBox()) : box;
     cores.set(group, core);
-    // Kleines und Dünnes soll auch der Finger treffen.
-    if (core.width < TOUCH || core.height < TOUCH) {
+    // Kleines und Dünnes soll auch der Finger treffen. Hohle Formen bringen
+    // dafür selbst einen breiten Rand mit (Klasse „halo“).
+    if (!drawers.get(el.type).hollow && (core.width < TOUCH || core.height < TOUCH)) {
       const pad = svg('rect', { class: 'pad' });
       setBox(pad, atLeast(core, TOUCH));
       group.prepend(pad);
@@ -134,7 +135,7 @@ export function createOverlay(viewer, store, { getTool }) {
     if (!el || (!group && el.id !== hidden)) selected = null;
     if (!group) return;
     const frame = svg('rect', { class: 'frame' });
-    const { resizable, movable } = drawers.get(el.type);
+    const { resizable, movable, hollow } = drawers.get(el.type);
     const corners = resizable ? CORNERS : [];
     const grips = corners.map((corner) => svg('g', { 'data-corner': corner },
       svg('rect', { class: 'grip', width: TOUCH, height: TOUCH }),
@@ -146,7 +147,7 @@ export function createOverlay(viewer, store, { getTool }) {
     button.setAttribute('aria-label', 'Löschen');
     button.innerHTML = TRASH;
     button.addEventListener('click', removeSelected);
-    const kind = movable ? 'selection' : 'selection fixed';
+    const kind = ['selection', !movable && 'fixed', hollow && 'hollow'].filter(Boolean).join(' ');
     selection = { group: svg('g', { class: kind }, frame, ...grips), frame, grips, button };
     const layer = layerOf(el.pageId);
     layer.append(selection.group);
@@ -191,7 +192,8 @@ export function createOverlay(viewer, store, { getTool }) {
   };
 
   // Element unter dem Zeiger. Wo sich die vergrösserten Trefferflächen
-  // überlappen, gewinnt das nächste; exact lässt diese Ränder ganz weg.
+  // überlappen, gewinnt das nächste; exact lässt diese Ränder ganz weg. Der
+  // breite Rand einer Form (halo) weicht allem, was direkt getroffen ist.
   function elementAt(layer, pageId, event, exact) {
     const point = pointOn(pageId, event);
     let best = null;
@@ -199,7 +201,8 @@ export function createOverlay(viewer, store, { getTool }) {
       const group = layer.contains(node) ? node.closest('.element') : null;
       if (!group) continue;
       const away = node.matches('.pad') ? distance(point, cores.get(group)) : 0;
-      if ((!exact || away === 0) && (!best || away < best.away)) best = { away, id: group.dataset.id };
+      const rank = node.matches('.halo') ? 0.5 : away;
+      if ((!exact || away === 0) && (!best || rank < best.rank)) best = { rank, id: group.dataset.id };
     }
     return best?.id ?? null;
   }
@@ -215,8 +218,9 @@ export function createOverlay(viewer, store, { getTool }) {
     handlers.onDown?.(pt(event), pageId, event, elementAt(layerOf(pageId), pageId, event, true));
   }
 
-  // Ziehen am Element (corner null) oder an einem Anfasser.
-  function startDrag(el, corner, event) {
+  // Ziehen am Element (corner null) oder an einem Anfasser. Mit scrolls gehört
+  // das Wischen der Anzeige; nur ein Antippen wählt das Element.
+  function startDrag(el, corner, event, scrolls = false) {
     const group = groupOf(el);
     const transform = viewer.transformFor(el.pageId);
     const start = pointOn(el.pageId, event);
@@ -251,6 +255,7 @@ export function createOverlay(viewer, store, { getTool }) {
 
     gesture = {
       drags: true,
+      scrolls,
       move(ev) {
         const [x, y] = pointOn(el.pageId, ev);
         const delta = [x - start[0], y - start[1]];
@@ -259,7 +264,10 @@ export function createOverlay(viewer, store, { getTool }) {
       },
       end(ev) {
         if (patch) store.dispatch({ type: 'updateElement', id: el.id, patch });
-        else if (!corner) tapped(el, ev);
+        else if (!corner && !(scrolls && active)) {
+          if (scrolls) select(el.id);
+          tapped(el, ev);
+        }
       },
       cancel: () => { if (patch) redraw({ force: true }); },
     };
@@ -269,6 +277,7 @@ export function createOverlay(viewer, store, { getTool }) {
     const double = lastTap.id === el.id && event.timeStamp - lastTap.time < DOUBLE_TAP_MS;
     lastTap = { id: double ? null : el.id, time: event.timeStamp };
     if (double) drawers.get(el.type).onDoubleTap?.(el);
+    drawers.get(el.type).onTap?.(el);
   }
 
   function cancelGesture() {
@@ -286,15 +295,21 @@ export function createOverlay(viewer, store, { getTool }) {
     if (!layer) return;
     const { pageId } = layer.closest('.page').dataset;
     const handlers = tools.get(getTool());
-    if (event.target.closest('.selection')) {
+    // Bei hohlen Formen lässt der Rahmen durch: das gewählte selbst zieht.
+    const own = selected && event.target.closest('.element')?.dataset.id === selected
+      && drawers.get(elementById(selected).type).hollow;
+    if (own || event.target.closest('.selection')) {
       startDrag(elementById(selected), event.target.closest('[data-corner]')?.dataset.corner ?? null, event);
     } else if (handlers) {
       startTool(handlers, pageId, event);
     } else {
       const id = elementAt(layer, pageId, event, false);
       if (!id) return;
-      if (id !== selected) select(id);
-      startDrag(elementById(id), null, event);
+      const el = elementById(id);
+      // Ein Finger auf Unverschiebbarem scrollt die Seite.
+      const scrolls = event.pointerType !== 'mouse' && !drawers.get(el.type).movable;
+      if (id !== selected && !scrolls) select(id);
+      startDrag(el, null, event, scrolls);
     }
     handled = true;
     if (gesture) gesture.pointerId = event.pointerId;
@@ -365,8 +380,12 @@ export function createOverlay(viewer, store, { getTool }) {
     // Klasse „bounds“, gilt dieses als Rahmen, sonst der Umriss des Ganzen; eines
     // der Klasse „hit“ ist die Fläche zum Antippen, falls sie kleiner ist.
     // movable false: lässt sich wählen und löschen, aber nicht ziehen.
-    registerDrawer(type, draw, { resizable = true, movable = true, onDoubleTap = null } = {}) {
-      drawers.set(type, { draw, resizable, movable, onDoubleTap });
+    // hollow: getroffen wird nur, was draw zeichnet, auch im Auswahlrahmen.
+    // onTap(el): nach jedem Antippen des Elements (nicht nach einem Ziehen).
+    registerDrawer(type, draw, {
+      resizable = true, movable = true, hollow = false, onTap = null, onDoubleTap = null,
+    } = {}) {
+      drawers.set(type, { draw, resizable, movable, hollow, onTap, onDoubleTap });
       redraw();
     },
 

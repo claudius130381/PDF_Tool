@@ -8,6 +8,8 @@
 //              vergeben, sie werden beim Einbetten bei Bedarf umbenannt.
 //   resources  { Font: { Name: ref }, ExtGState: { Name: {...} } }
 //   content    true: immer in den Seiteninhalt, nie Anmerkung (subtype entfällt)
+//   whenFlat   bleibt auch beim Einbetten Anmerkung und bekommt dann diese
+//              zusätzlichen Einträge.
 //   extra      weitere Einträge der Anmerkung, wie für doc.context.obj (Texte als
 //              PDFHexString/PDFString); überschreibt auch die Standardeinträge.
 // ctx: { doc, fonts: { helv }, images, state, rotation, warn(msg) }; rotation ist
@@ -133,6 +135,108 @@ for (const [type, subtype] of [['underline', 'Underline'], ['strike', 'StrikeOut
     ...el.quads.map((quad) => `${polylineOps(markupLine(type, quad))}\nS`),
   ]));
 }
+
+// --- Bemerkung ---
+
+export const NOTE_SIZE = 20; // pt
+export const NOTE_FILL = [1, 0.85, 0.2];
+export const NOTE_BORDER = [0.2, 0.2, 0.2];
+// Symbol in einem Quadrat der Seitenlänge NOTE_SIZE, u nach rechts, v nach
+// unten: Rand (samt Strich innen) und Schriftzeilen.
+export const NOTE_FRAME = [[0.5, 0.5], [19.5, 0.5], [19.5, 19.5], [0.5, 19.5]];
+export const NOTE_LINES = [[[4, 6], [16, 6]], [[4, 10], [16, 10]], [[4, 14], [12, 14]]];
+
+// x, y ist am Bildschirm die linke obere Ecke. Text-Anmerkungen zeigen
+// Programme immer aufrecht, festgehalten an der Ecke oben links ihres /Rect (wie
+// NoZoom und NoRotate). Darum liegt /Rect auch auf gedrehten Seiten ungedreht
+// unter diesem Anker. pdf.js ohne Anmerkungsebene dreht es mit der Seite mit.
+registerRenderer('note', (el) => {
+  const { point } = upright([el.x, el.y]);
+  const path = (points) => polylineOps(points.map(([u, v]) => point(u, v)));
+  return {
+    subtype: 'Text',
+    rect: boundsOf([point(0, 0), point(NOTE_SIZE, NOTE_SIZE)]),
+    ops: [
+      fillColor(NOTE_FILL), strokeColor(NOTE_BORDER), '1 w 1 J 1 j',
+      `${path(NOTE_FRAME)}\nh\nB`,
+      ...NOTE_LINES.map((line) => `${path(line)}\nS`),
+    ].join('\n'),
+    resources: {},
+    extra: {
+      Contents: PDFHexString.fromText(el.text),
+      T: PDFString.of('PDF-Werkzeug'),
+      Name: 'Comment',
+      Open: false,
+      C: NOTE_FILL,
+      F: 28, // Print, NoZoom, NoRotate
+    },
+    whenFlat: { F: 196 }, // Print, ReadOnly, Locked
+  };
+});
+
+// --- Linie und Pfeil, Rechteck, Oval, Freihand ---
+
+const HEAD_ANGLE = (25 * Math.PI) / 180;
+
+// Offene Pfeilspitze am Ende der Linie: [Schenkel, Spitze, Schenkel].
+export function arrowHead({ x1, y1, x2, y2, width }) {
+  const length = Math.max(8, 4 * width);
+  const back = Math.atan2(y1 - y2, x1 - x2);
+  const leg = (angle) => [x2 + length * Math.cos(angle), y2 + length * Math.sin(angle)];
+  return [leg(back - HEAD_ANGLE), [x2, y2], leg(back + HEAD_ANGLE)];
+}
+
+const BEZIER_CIRCLE = 0.5523;
+
+// Vier Bögen, beginnend rechts.
+function ellipseOps([x0, y0, x1, y1]) {
+  const [cx, cy, rx, ry] = [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2];
+  const at = (u, v) => [cx + u * rx, cy + v * ry];
+  const k = BEZIER_CIRCLE;
+  return [
+    `${nums(at(1, 0))} m`,
+    `${nums(at(1, k), at(k, 1), at(0, 1))} c`,
+    `${nums(at(-k, 1), at(-1, k), at(-1, 0))} c`,
+    `${nums(at(-1, -k), at(-k, -1), at(0, -1))} c`,
+    `${nums(at(k, -1), at(1, -k), at(1, 0))} c`,
+    's',
+  ].join('\n');
+}
+
+// points: alles, was die Striche berühren; ringsum kommt die halbe Breite dazu.
+function shape(el, subtype, points, ops, extra, cap = '1 J 1 j') {
+  const [x0, y0, x1, y1] = boundsOf(points);
+  const half = el.width / 2;
+  return {
+    subtype,
+    rect: [x0 - half, y0 - half, x1 + half, y1 + half],
+    ops: [strokeColor(el.color), `${nums(el.width)} w ${cap}`, ...ops].join('\n'),
+    resources: {},
+    extra: { C: el.color, BS: { W: el.width }, ...extra },
+  };
+}
+
+registerRenderer('line', (el) => {
+  const ends = [[el.x1, el.y1], [el.x2, el.y2]];
+  const head = el.arrow ? arrowHead(el) : [];
+  return shape(el, 'Line', [...ends, ...head],
+    [ends, head].filter((path) => path.length > 0).map((path) => `${polylineOps(path)}\nS`),
+    { L: ends.flat(), ...(el.arrow && { LE: ['None', 'OpenArrow'] }) });
+});
+
+// Ecken spitz, wie am Bildschirm.
+registerRenderer('rect', (el) => {
+  const [x0, y0, x1, y1] = el.rect;
+  return shape(el, 'Square', [[x0, y0], [x1, y1]], [`${nums(x0, y0, x1 - x0, y1 - y0)} re`, 'S'], {}, '0 J 0 j');
+});
+
+registerRenderer('ellipse', (el) => {
+  const [x0, y0, x1, y1] = el.rect;
+  return shape(el, 'Circle', [[x0, y0], [x1, y1]], [ellipseOps(el.rect)], {});
+});
+
+// Geglättet wie die Unterschrift; die Bögen bleiben innerhalb der Punkte.
+registerRenderer('ink', (el) => shape(el, 'Ink', el.points, [strokeOps(el.points)], { InkList: [el.points.flat()] }));
 
 // --- Unterschriften und Fotos ---
 

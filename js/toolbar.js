@@ -30,7 +30,20 @@ const swatch = (label, color) => ({
 
 const LINE_COLORS = [swatch('Rot', [0.85, 0, 0]), swatch('Schwarz', [0, 0, 0])];
 
+const SHAPE_OPTIONS = [
+  swatch('Schwarz', [0, 0, 0]),
+  swatch('Rot', [0.85, 0, 0]),
+  swatch('Blau', [0, 0.2, 0.7]),
+  swatch('Grün', [0, 0.5, 0.2]),
+  ...[1, 2, 4].map((width) => ({ key: 'width', value: width, label: `Stärke ${width} pt`, html: `${width} pt` })),
+];
+
 const OPTIONS = {
+  line: SHAPE_OPTIONS,
+  arrow: SHAPE_OPTIONS,
+  rect: SHAPE_OPTIONS,
+  ellipse: SHAPE_OPTIONS,
+  ink: SHAPE_OPTIONS,
   highlight: [
     swatch('Gelb', [1, 0.92, 0.23]),
     swatch('Grün', [0.55, 0.9, 0.45]),

@@ -23,4 +23,7 @@ export const TESTS = [
   'signature-ui',
   'markup',
   'markup-ui',
+  'shapes',
+  'shapes-ui',
+  'note-ui',
 ];

@@ -73,7 +73,8 @@ async function embedImages(doc, state) {
 }
 
 // Mit flatten werden die Elemente Teil des Seiteninhalts, sonst Anmerkungen.
-// Unterschriften und Fotos (content) stehen immer im Seiteninhalt.
+// Unterschriften und Fotos (content) stehen immer im Seiteninhalt, Bemerkungen
+// (whenFlat) bleiben immer Anmerkungen.
 async function writeElements(doc, state, { flatten, getFont, warn }) {
   if (state.elements.length === 0) return;
   const fonts = { helv: await getFont() };
@@ -87,10 +88,12 @@ async function writeElements(doc, state, { flatten, getFont, warn }) {
     const rendered = elements
       .map((el) => ({ id: el.id, result: renderElement(el, ctx) }))
       .filter(({ result }) => result !== null);
-    const fixed = rendered.filter(({ result }) => flatten || result.content);
+    const fixed = rendered.filter(({ result }) => result.content || (flatten && !result.whenFlat));
     if (fixed.length > 0) appendContent(doc, page, fixed.map(({ result }) => result));
     for (const { id, result } of rendered) {
-      if (!fixed.some((item) => item.id === id)) addAnnotation(doc, page, result, id);
+      if (fixed.some((item) => item.id === id)) continue;
+      const extra = flatten ? { ...result.extra, ...result.whenFlat } : result.extra;
+      addAnnotation(doc, page, { ...result, extra }, id);
     }
   }
 }
