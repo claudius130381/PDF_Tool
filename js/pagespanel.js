@@ -12,8 +12,9 @@ const EDGE = 48; // px, dort scrollt die Liste beim Ziehen mit
 const NARROW = '(max-width: 767.98px)';
 
 const ACTIONS = [
-  ['left', 'Links drehen', '<path d="M8 4L4 8l4 4M4 8h10a6 6 0 0 1 0 12H9"/>'],
-  ['right', 'Rechts drehen', '<path d="M16 4l4 4-4 4M20 8H10a6 6 0 0 0 0 12h5"/>'],
+  // Blatt mit Drehpfeil, damit es nicht wie Rückgängig/Wiederholen aussieht.
+  ['left', 'Links drehen', '<rect x="7" y="11" width="11" height="10" rx="1"/><path d="M5 8c2.500-4.500 9.500-5 13-1M5 3.500V8h4.500"/>'],
+  ['right', 'Rechts drehen', '<rect x="6" y="11" width="11" height="10" rx="1"/><path d="M19 8c-2.500-4.500-9.500-5-13-1M19 3.500V8h-4.500"/>'],
   ['up', 'Nach oben', '<path d="M12 19V5M6 11l6-6 6 6"/>'],
   ['down', 'Nach unten', '<path d="M12 5v14M6 13l6 6 6-6"/>'],
   ['delete', 'Löschen', '<path d="M4 7h16M9.500 7V4.500h5V7M6.500 7l1 13h9l1-13M10.500 11v5.500M13.500 11v5.500"/>'],
