@@ -18,8 +18,7 @@
       <button type="button" id="redo" aria-label="Wiederholen" title="Wiederholen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 5l4 4-4 4M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
     </div>
     <span id="filename"></span>
-    <!-- Die Seitenübersicht folgt in einem späteren Schritt. -->
-    <button type="button" id="pages" aria-label="Seiten" title="Seiten" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="1.500"/><path d="M16 4.500A1.500 1.500 0 0 0 14.500 3h-9A1.500 1.500 0 0 0 4 4.500v11A1.500 1.500 0 0 0 5.500 17"/></svg><span class="label">Seiten</span></button>
+    <button type="button" id="pages" aria-label="Seiten" title="Seiten" aria-controls="pages-panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="1.500"/><path d="M16 4.500A1.500 1.500 0 0 0 14.500 3h-9A1.500 1.500 0 0 0 4 4.500v11A1.500 1.500 0 0 0 5.500 17"/></svg><span class="label">Seiten</span></button>
     <div class="group zoom">
       <button type="button" id="zoom-out" aria-label="Verkleinern" title="Verkleinern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
       <output id="zoom-level"></output>
@@ -39,7 +38,10 @@
     <input type="file" id="file" accept="application/pdf" hidden>
     <p class="hint">Alles bleibt auf diesem Gerät.</p>
   </section>
-  <main id="viewer" hidden></main>
+  <div id="workspace">
+    <aside id="pages-panel" aria-label="Seiten" hidden></aside>
+    <main id="viewer" hidden></main>
+  </div>
   <dialog id="save-sheet" aria-labelledby="save-title" tabindex="-1">
     <h2 id="save-title">Speichern</h2>
     <p id="save-name"></p>

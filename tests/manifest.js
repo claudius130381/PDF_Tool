@@ -36,4 +36,5 @@ export const TESTS = [
   'photo-ui',
   'export-pages',
   'turn',
+  'pages-ui',
 ];

@@ -1,0 +1,285 @@
+// Seitenübersicht in der echten App.
+import { test, assert, assertEqual } from './runner.js';
+import { openInApp, pointer, until } from './app-driver.js';
+import { makeTextPdf, makeFormPdf, makeOwnerProtectedPdf } from './fixtures.js';
+import { openPdf } from '../js/viewer.js';
+import { MSG } from '../js/messages.js';
+
+const PHONE = { width: 390, height: 844 };
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function withPages(body, { pages = 3, bytes, size = { width: 1000, height: 900 }, open = true, pointerType } = {}) {
+  const app = await openInApp(bytes ?? await makeTextPdf(pages), size);
+  const { doc, win } = app;
+  const $ = (selector) => doc.querySelector(selector);
+  const all = (selector) => [...doc.querySelectorAll(selector)];
+  const a = {
+    ...app, $, all,
+    rows: () => all('#pages-panel li'),
+    sheets: () => all('#viewer .page'),
+    order: () => all('#pages-panel li').map((li) => li.dataset.pageId),
+    shown: () => all('#viewer .page').map((el) => el.dataset.pageId),
+    act: (i, name) => a.rows()[i].querySelector(`[data-act="${name}"]`),
+    thumb: (i) => a.rows()[i].querySelector('.page-thumb'),
+    middle: (el) => { const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; },
+    hand: pointer(app, { pointerType }),
+    status: () => $('#pages-panel .pages-status').textContent,
+    undo: () => $('#undo').click(),
+    canUndo: () => !$('#undo').disabled,
+    // Datei anhängen wie über den Dateidialog.
+    async append(data, name = 'b.pdf') {
+      const transfer = new win.DataTransfer();
+      transfer.items.add(new win.File([data], name, { type: 'application/pdf' }));
+      const input = $('#pages-panel input[type="file"]');
+      input.files = transfer.files;
+      input.dispatchEvent(new win.Event('change'));
+    },
+    async save() {
+      let saved = null;
+      win.showSaveFilePicker = async () => ({ createWritable: async () => ({ write: async (d) => { saved = d; }, close: async () => {} }) });
+      $('#save').click();
+      await until(() => !$('#save-confirm').disabled, 'vorbereitet');
+      $('#save-confirm').click();
+      await until(() => !$('#save-sheet').open, 'Blatt zu');
+      return new Uint8Array(saved);
+    },
+  };
+  try {
+    if (open) {
+      $('#pages').click();
+      await wait(250); // die Anzeige passt sich an die neue Breite an
+    }
+    await body(a);
+  } finally {
+    app.remove();
+  }
+}
+
+async function titles(bytes) {
+  const { pdf } = await openPdf(bytes);
+  try {
+    return await Promise.all(Array.from({ length: pdf.numPages }, async (_, i) => {
+      const content = await (await pdf.getPage(i + 1)).getTextContent();
+      return content.items.find((item) => item.str.trim())?.str.replace(' Zeile 1', '') ?? '';
+    }));
+  } finally {
+    await pdf.destroy();
+  }
+}
+
+const drawn = (a) => a.all('#pages-panel canvas').filter((canvas) => canvas.width > 0).length;
+
+test('Knopf „Seiten“ öffnet und schliesst die Übersicht mit Miniaturen', async () => {
+  await withPages(async (a) => {
+    assertEqual([a.$('#pages').disabled, a.$('#pages-panel').hidden], [false, true]);
+    a.$('#pages').click();
+    assertEqual([a.$('#pages-panel').hidden, a.rows().length, a.$('#pages').getAttribute('aria-expanded')], [false, 3, 'true']);
+    assertEqual(a.rows().map((li) => li.querySelector('.page-number').textContent), ['1', '2', '3']);
+    assertEqual(a.order(), a.shown());
+    await until(() => drawn(a) === 3, 'Miniaturen');
+    assert(Math.abs(a.thumb(0).querySelector('canvas').getBoundingClientRect().width - 120) <= 1, 'Breite');
+    assertEqual(a.rows().map((li) => li.getAttribute('aria-current')), ['true', null, null]);
+    // Am Mac eine Leiste links neben den Seiten.
+    const [panel, viewer] = [a.$('#pages-panel'), a.$('#viewer')].map((el) => el.getBoundingClientRect());
+    assert(panel.left === 0 && panel.right <= viewer.left + 1 && viewer.width > 600, 'nicht daneben');
+    a.$('#pages-panel .pages-close').click();
+    assertEqual([a.$('#pages-panel').hidden, a.rows().length], [true, 0]);
+  }, { open: false });
+});
+
+test('Drehen wirkt sofort in beiden Ansichten, je ein Schritt', async () => {
+  await withPages(async (a) => {
+    const wide = (el) => el.getBoundingClientRect().width > el.getBoundingClientRect().height;
+    const canvas = () => a.thumb(0).querySelector('canvas');
+    await until(() => canvas().width > 0, 'Miniatur');
+    a.act(0, 'right').click();
+    assert(wide(a.sheets()[0]), 'Seite nicht quer');
+    await until(() => canvas().width > canvas().height, 'Miniatur quer');
+    a.act(0, 'left').click();
+    assert(!wide(a.sheets()[0]), 'nicht zurück');
+    a.undo();
+    assert(wide(a.sheets()[0]), 'Rückgängig');
+    a.undo();
+    assertEqual([wide(a.sheets()[0]), a.canUndo()], [false, false]);
+  });
+});
+
+test('Löschen und Rückgängig stellt Seite samt Markierung wieder her', async () => {
+  await withPages(async (a) => {
+    a.$('[data-tool="mark"]').click();
+    const box = a.sheets()[1].getBoundingClientRect();
+    a.hand.tap([box.left + 100, box.top + 40]);
+    const marks = () => a.all('#viewer .overlay .element').length;
+    assertEqual(marks(), 1);
+    a.act(1, 'delete').click();
+    assertEqual([a.rows().length, a.sheets().length, marks()], [2, 2, 0]);
+    a.undo();
+    assertEqual([a.rows().length, marks(), a.order()], [3, 1, a.shown()]);
+  }, { size: { width: 1000, height: 1700 } });
+});
+
+test('Die letzte Seite lässt sich nicht löschen', async () => {
+  await withPages(async (a) => {
+    assertEqual(a.status(), '');
+    a.act(0, 'delete').click();
+    const button = a.act(0, 'delete');
+    assertEqual([a.rows().length, button.disabled, button.title, a.status()], [1, true, MSG.LAST_PAGE, MSG.LAST_PAGE]);
+    assertEqual(MSG.LAST_PAGE, 'Die letzte Seite lässt sich nicht löschen.');
+    a.undo();
+    assertEqual([a.act(0, 'delete').disabled, a.status()], [false, '']);
+  }, { pages: 2 });
+});
+
+test('Nach oben und nach unten; gespeichert in dieser Reihenfolge', async () => {
+  await withPages(async (a) => {
+    assertEqual([a.act(0, 'up').disabled, a.act(2, 'down').disabled], [true, true]);
+    const [p1, p2, p3] = a.order();
+    a.act(2, 'up').focus();
+    a.act(2, 'up').click();
+    assertEqual([a.order(), a.shown()], [[p1, p3, p2], [p1, p3, p2]]);
+    assert(a.doc.activeElement === a.act(1, 'up'), 'Fokus wandert nicht mit');
+    a.act(0, 'down').click();
+    assertEqual(a.order(), [p3, p1, p2]);
+    assertEqual(a.rows().map((li) => li.querySelector('.page-number').textContent), ['1', '2', '3']);
+    assertEqual(await titles(await a.save()), ['Seite 3', 'Seite 1', 'Seite 2']);
+  });
+});
+
+test('Ziehen mit der Maus sortiert um, ein Schritt', async () => {
+  await withPages(async (a) => {
+    const [p1, p2, p3] = a.order();
+    const from = a.middle(a.thumb(0));
+    const to = a.middle(a.thumb(2));
+    a.hand.drag(from, [to[0], to[1] + 10]);
+    assertEqual([a.order(), a.shown()], [[p2, p3, p1], [p2, p3, p1]]);
+    assertEqual(a.all('#pages-panel .dragged').length, 0);
+    a.undo();
+    assertEqual([a.order(), a.canUndo()], [[p1, p2, p3], false]);
+  });
+});
+
+test('Finger: wischen sortiert nicht, langes Drücken schon', async () => {
+  await withPages(async (a) => {
+    const [p1, p2, p3] = a.order();
+    const from = a.middle(a.thumb(0));
+    const to = a.middle(a.thumb(1));
+    a.hand.drag(from, [to[0], to[1] + 10]);
+    assertEqual(a.order(), [p1, p2, p3]);
+    a.hand.down(from);
+    await wait(500);
+    a.hand.move([to[0], to[1] + 10]).up([to[0], to[1] + 10]);
+    assertEqual(a.order(), [p2, p1, p3]);
+  }, { pointerType: 'touch' });
+});
+
+test('Abgebrochenes Ziehen lässt die Reihenfolge stehen', async () => {
+  await withPages(async (a) => {
+    const order = a.order();
+    const to = a.middle(a.thumb(2));
+    a.hand.down(a.middle(a.thumb(0))).move(to).cancel(to);
+    assertEqual([a.order(), a.all('#pages-panel .dragged').length, a.canUndo()], [order, 0, false]);
+  });
+});
+
+test('Miniatur antippen springt zur Seite', async () => {
+  await withPages(async (a) => {
+    a.thumb(2).click();
+    const offset = () => a.sheets()[2].getBoundingClientRect().top - a.$('#viewer').getBoundingClientRect().top;
+    assert(Math.abs(offset() - 8) <= 1, `${offset()}`);
+    assertEqual([a.$('#pages-panel').hidden, a.rows()[2].getAttribute('aria-current')], [false, 'true']);
+  });
+});
+
+test('iPhone: Blatt über die ganze Fläche, Tippflächen 44 px, Antippen schliesst', async () => {
+  await withPages(async (a) => {
+    const panel = a.$('#pages-panel').getBoundingClientRect();
+    assertEqual([panel.left, panel.top, panel.width, panel.height], [0, 0, 390, 844]);
+    for (const button of a.all('#pages-panel button')) {
+      const box = button.getBoundingClientRect();
+      assert(box.width >= 44 && box.height >= 44 && box.left >= 0 && box.right <= 390,
+        `${button.getAttribute('aria-label') ?? button.textContent}: ${box.left} ${box.width}×${box.height}`);
+    }
+    const list = a.$('#pages-panel .pages-list');
+    assert(list.scrollWidth <= list.clientWidth, 'waagrecht zu breit');
+    a.act(0, 'delete').click();
+    a.$('#pages-panel .pages-undo').click();
+    assertEqual(a.rows().length, 3);
+    a.thumb(1).click();
+    assertEqual(a.$('#pages-panel').hidden, true);
+    const top = a.sheets()[1].getBoundingClientRect().top - a.$('#viewer').getBoundingClientRect().top;
+    assert(Math.abs(top - 8) <= 1, `${top}`);
+  }, { size: PHONE });
+});
+
+test('200 Seiten: nur Sichtbares wird gezeichnet, Schliessen gibt alles frei', async () => {
+  await withPages(async (a) => {
+    await until(() => drawn(a) > 2, 'erste Miniaturen');
+    await wait(300);
+    assert(drawn(a) < 30, `${drawn(a)} gezeichnet`);
+    const first = a.thumb(0).querySelector('canvas');
+    const list = a.$('#pages-panel .pages-list');
+    list.scrollTop = list.scrollHeight;
+    await until(() => a.thumb(199).querySelector('canvas').width > 0, 'letzte Miniatur');
+    await until(() => first.width === 0, 'erste freigegeben');
+    assert(drawn(a) < 30, `${drawn(a)} gezeichnet`);
+    const all = a.all('#pages-panel canvas');
+    a.$('#pages').click();
+    await wait(100);
+    assertEqual(all.filter((canvas) => canvas.width > 0).length, 0);
+  }, { pages: 200 });
+});
+
+test('PDF anhängen: hinter die gewählte Seite, ein Schritt, Formular nur für d1', async () => {
+  await withPages(async (a) => {
+    const [p1, p2] = a.order();
+    const inputs = () => a.all('#viewer .formLayer input, #viewer .formLayer textarea').length;
+    await until(() => inputs() > 0, 'Felder');
+    const before = inputs();
+    a.thumb(0).click();
+    await a.append(await makeFormPdf());
+    await until(() => a.rows().length === 4, 'angehängt');
+    const order = a.order();
+    assertEqual([order[0], order[3], a.shown()], [p1, p2, order]);
+    assertEqual([inputs(), a.status()], [before, '']);
+    await until(() => a.thumb(1).querySelector('canvas').width > 0, 'Miniatur');
+    const bytes = await a.save();
+    assertEqual((await titles(bytes)).length, 4);
+    a.undo();
+    assertEqual([a.order(), a.canUndo()], [[p1, p2], false]);
+  }, { bytes: await makeFormPdf() });
+});
+
+test('Anhängen: kein PDF, leer oder geschützt: Meldung, Dokument unverändert', async () => {
+  await withPages(async (a) => {
+    for (const [data, message] of [
+      [new TextEncoder().encode('kein PDF'), MSG.NOT_PDF],
+      [new Uint8Array(0), MSG.NOT_PDF],
+      [(await makeTextPdf(2)).slice(0, 300), MSG.NOT_PDF],
+      [await makeOwnerProtectedPdf(), MSG.PROTECTED],
+    ]) {
+      await a.append(data);
+      await until(() => a.status() === message, message);
+      assertEqual([a.rows().length, a.canUndo()], [3, false]);
+    }
+    await a.append(await makeTextPdf(1));
+    await until(() => a.rows().length === 4, 'geht weiterhin');
+    assertEqual(a.status(), '');
+  });
+});
+
+test('Anderes PDF öffnen: Übersicht ist zu und zeigt danach die neuen Seiten', async () => {
+  await withPages(async (a) => {
+    const old = a.order();
+    const transfer = new a.win.DataTransfer();
+    transfer.items.add(new a.win.File([await makeTextPdf(2)], 'c.pdf', { type: 'application/pdf' }));
+    const input = a.$('#file');
+    input.files = transfer.files;
+    input.dispatchEvent(new a.win.Event('change'));
+    await until(() => a.$('#filename').textContent === 'c.pdf', 'geöffnet');
+    assertEqual([a.$('#pages-panel').hidden, a.rows().length], [true, 0]);
+    a.$('#pages').click();
+    assertEqual([a.rows().length, old.length], [2, 3]);
+    a.act(0, 'right').click();
+    assertEqual([a.rows().length, a.canUndo()], [2, true]);
+  });
+});

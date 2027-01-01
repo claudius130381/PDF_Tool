@@ -14,6 +14,8 @@ import { createPhotoTool } from './tools/photo.js';
 import { createSaveSheet } from './savesheet.js';
 import { bindHistory, historyShortcut, warnWhenDirty } from './history.js';
 import { readFields, createForms } from './forms.js';
+import { createPagesPanel } from './pagespanel.js';
+import { appendPdf } from './append.js';
 
 const $ = (selector) => document.querySelector(selector);
 const container = $('#viewer');
@@ -84,6 +86,7 @@ function showZoom(scale) {
 
 function close() {
   if (!current) return;
+  current.panel.destroy();
   current.tools.text.destroy();
   current.tools.note.destroy();
   current.tools.cloud.destroy();
@@ -163,7 +166,15 @@ function show(bytes, name, opened, fields) {
   const forms = createForms({
     viewer, store, fields, onSignatureField: (field) => tools.signature.sign(field),
   });
-  current = { store, viewer, pdfs, tool: 'hand', editing: false, overlay, tools, forms };
+  const panel = createPagesPanel($('#pages-panel'), store, viewer, {
+    button: $('#pages'),
+    getPdfFor: (docId) => pdfs.get(docId),
+    commit: commitInput,
+    onAppend: (file, afterPageId, signal) => appendPdf(file, {
+      store, afterPageId, signal, addDocument: (docId, doc) => pdfs.set(docId, doc),
+    }),
+  });
+  current = { store, viewer, pdfs, tool: 'hand', editing: false, overlay, tools, forms, panel };
 }
 
 // Bei einem Fehler bleibt alles, wie es war, und die App bedienbar.
@@ -202,6 +213,7 @@ $('#save').addEventListener('click', () => {
   showMessage('');
   saveSheet.open(current.store);
 });
+$('#pages').addEventListener('click', () => current?.panel.toggle());
 window.addEventListener('keydown', (event) => historyShortcut(event, current?.store));
 window.addEventListener('beforeunload', (event) => {
   commitInput();

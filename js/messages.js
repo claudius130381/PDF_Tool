@@ -5,6 +5,7 @@ export const MSG = {
   PASSWORD: 'Dieses PDF ist passwortgeschützt. Das kann die App noch nicht.',
   XFA: 'Dieses Formular nutzt ein altes Adobe-Format (XFA) und kann hier nicht ausgefüllt werden.',
   PROTECTED: 'Dieses PDF ist geschützt und kann hier nicht bearbeitet werden.',
+  LAST_PAGE: 'Die letzte Seite lässt sich nicht löschen.',
   SAVE_FAILED: 'Speichern nicht möglich. Das Dokument bleibt offen.',
   CHAR_REPLACED: 'Einige Sonderzeichen liessen sich nicht speichern und wurden durch ? ersetzt.',
   PREPARING: 'Wird vorbereitet …',
