@@ -83,6 +83,10 @@ async function richStore() {
     { type: 'cloud', rect, color: [0.85, 0, 0], width: 1, label: { x: 210, y: 180, text: 'neu', size: 10 }, rotation: 0 },
     { type: 'signature', rect, imageId: 'ink-1', rotation: 0 },
     { type: 'image', rect, imageId: 'img-1', rotation: 0 },
+    {
+      type: 'measure', kind: 'distance', points: [[10, 10], [200, 10]], offset: 5, scale: { ratio: 100, calibrated: false },
+      unit: 'm', decimals: 2, color: black, width: 1, size: 10,
+    },
   ];
   elements.forEach((el, i) => store.dispatch({ type: 'addElement', element: { id: `el-${i}`, pageId: 'p1', ...el } }));
   return store;
@@ -90,6 +94,10 @@ async function richStore() {
 
 const simple = async (pages = 1) => ({ ...createState(await makeTextPdf(pages), 'a.pdf', pages), dirty: true });
 const text = { id: 'el-1', pageId: 'p1', type: 'text', x: 50, y: 700, w: 100, text: 'eins', size: 12, color: [0, 0, 0] };
+const distance = {
+  id: 'el-3', pageId: 'p1', type: 'measure', kind: 'distance', points: [[10, 10], [200, 10]], offset: 0,
+  scale: { ratio: 100, calibrated: false }, unit: 'm', decimals: 2, color: [0, 0, 0], width: 1, size: 10,
+};
 
 draftTest('Sichern und laden: gleicher Stand, bytegleiche Dokumente', async () => {
   const state = (await richStore()).get();
@@ -213,11 +221,14 @@ draftTest('Beschädigt oder unbekanntes Format: Fehler mit Code, Verwerfen geht'
 draftTest('Was sich nicht prüfen lässt, fällt einzeln weg, der Rest bleibt', async () => {
   const photo = { bytes: await makePhoto(60, 40), mime: 'image/jpeg', width: 60, height: 40 };
   const placed = { id: 'el-2', pageId: 'p1', type: 'image', rect: [0, 0, 60, 40], imageId: 'img-1' };
-  const good = { ...await simple(), formValues: { Ort: 'Chur' }, elements: [text, placed], images: { 'img-1': photo } };
+  const good = { ...await simple(), formValues: { Ort: 'Chur' }, elements: [text, placed, distance], images: { 'img-1': photo } };
   const bad = {
     'Leuchtstift ohne Fläche': { id: 'h', pageId: 'p1', type: 'highlight', color: [1, 1, 0] },
     'Wolke ohne Beschriftung': { id: 'c', pageId: 'p1', type: 'cloud', rect: [0, 0, 9, 9], color: [1, 0, 0], width: 1 },
     'unbekanntes Element': { ...text, id: 'n', type: 'neu' },
+    'Mass ohne Punkte': { ...distance, id: 'm', points: undefined },
+    'Mass mit kaputtem Massstab': { ...distance, id: 'm', scale: { ratio: 0, calibrated: false } },
+    'Mass mit unbekannter Einheit': { ...distance, id: 'm', unit: 'km' },
     'Seite gibt es nicht': { ...text, id: 's', pageId: 'p9' },
     'Bild gibt es nicht': { ...placed, id: 'b', imageId: 'weg' },
     nichts: null,
@@ -237,7 +248,7 @@ draftTest('Was sich nicht prüfen lässt, fällt einzeln weg, der Rest bleibt', 
     await saveDraft(good);
     await change(await raw((store) => store.get('current'), 'readonly'));
     const { state, dropped } = await loadDraft();
-    assertEqual([state.elements, state.images, dropped], [[text], {}, 1]);
+    assertEqual([state.elements, state.images, dropped], [[text, distance], {}, 1]);
     await clearDraft();
   }
   await saveDraft(good);

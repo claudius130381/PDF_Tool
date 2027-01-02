@@ -100,8 +100,21 @@ const MEASURE_OPTIONS = [
   ...[1, 2].map((width) => ({ key: 'width', value: width, label: `Stärke ${width} pt`, html: `${width} pt` })),
 ];
 
+// Ein gewähltes Mass: Einheit, Nachkommastellen, sein eigener Massstab, Aussehen.
+const DECIMALS = ['Keine Nachkommastelle', '1 Nachkommastelle', '2 Nachkommastellen', '3 Nachkommastellen'];
+const SELECTED_MEASURE = [
+  { key: 'unit', value: 'm', label: 'Meter', html: 'm' },
+  { key: 'unit', value: 'cm', label: 'Zentimeter', html: 'cm' },
+  { key: 'unit', value: 'mm', label: 'Millimeter', html: 'mm' },
+  ...DECIMALS.map((label, decimals) => ({ key: 'decimals', value: decimals, label, html: (0).toFixed(decimals) })),
+  { key: 'scale', label: ({ scale }) => `Massstab dieses Masses: ${scale}`, text: ({ scale }) => scale },
+  ...MEASURE_OPTIONS.filter(({ key }) => key === 'color' || key === 'width'),
+  ...[8, 10, 12, 14, 18, 24].map((size) => ({ key: 'size', value: size, label: `Grösse ${size}`, html: String(size) })),
+];
+
 const OPTIONS = {
   measure: MEASURE_OPTIONS,
+  'selected-measure': SELECTED_MEASURE,
   cloud: CLOUD_OPTIONS,
   // für ein gewähltes Element, siehe main.js
   'selected-cloud': CLOUD_STYLE,
@@ -178,6 +191,15 @@ export function createToolbar(root, { onTool, onOption }) {
   followKeyboard(root);
 
   let shown = null; // Name der Optionen, die gerade dastehen
+  // Eine Anzeige vor den Optionen, etwa der laufende Wert beim Messen.
+  const note = document.createElement('output');
+  note.className = 'tool-note';
+
+  function setNote(text) {
+    note.textContent = text ?? '';
+    if (!text) note.remove();
+    else if (note.parentNode !== options) options.prepend(note);
+  }
 
   function setActive(name) {
     for (const button of buttons) {
@@ -227,7 +249,7 @@ export function createToolbar(root, { onTool, onOption }) {
         onOption(item.key, item.value);
       });
     }
-    options.replaceChildren(...entries.map(({ button }) => button));
+    options.replaceChildren(...(note.textContent ? [note] : []), ...entries.map(({ button }) => button));
     options.hidden = items.length === 0;
     options.classList.toggle('floating', floating);
     options.scrollLeft = scrolled;
@@ -235,5 +257,5 @@ export function createToolbar(root, { onTool, onOption }) {
   }
 
   setActive('hand');
-  return { setActive, setOptions };
+  return { setActive, setOptions, setNote };
 }

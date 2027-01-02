@@ -94,7 +94,9 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
     if (!layer || !transform) return;
     applyMode(layer);
     const elements = state.elements.filter((el) => el.pageId === pageId && el.id !== hidden && drawers.has(el.type));
-    const key = `${transform.scale}|${transform.rotation}`;
+    // Auch der Massstab der Seite: Ein Mass zeigt seinen eigenen, wenn er davon abweicht.
+    const pageScale = state.pages.find((page) => page.id === pageId)?.scale;
+    const key = `${transform.scale}|${transform.rotation}|${pageScale?.ratio ?? ''}|${pageScale?.calibrated ?? ''}`;
     const before = drawn.get(pageId);
     if (!force && before?.layer === layer && before.key === key && same(before.elements, elements)) return;
     drawn.set(pageId, { layer, key, elements });
@@ -203,8 +205,10 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
     const points = handles?.of(el).map((point) => page.toScreen(point));
     selection.grips.forEach((grip, i) => {
       if (points) {
-        // Vom anderen Ende weg, damit die Strecke dazwischen fassbar bleibt.
-        const [[x, y], [ox, oy]] = [points[i], points[1 - i]];
+        // Von den übrigen Griffen weg (von ihrer Mitte), damit die Strecke dazwischen fassbar bleibt.
+        const [x, y] = points[i];
+        const others = points.filter((_, j) => j !== i);
+        const [ox, oy] = [0, 1].map((axis) => others.reduce((sum, point) => sum + point[axis], 0) / others.length);
         const out = (TOUCH / 2 - GRIP_OVERLAP) / (Math.hypot(x - ox, y - oy) || 1);
         placeGrip(grip, [x, y], [x + (x - ox) * out - TOUCH / 2, y + (y - oy) * out - TOUCH / 2]);
         return;
@@ -298,13 +302,15 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
       placeSelection(bounds.get(group), transform, el);
     }
 
-    // Ein Griff an einem Punkt (end0, end1): nur dieser bewegt sich.
-    function reshape([dx, dy]) {
+    // Ein Griff an einem Punkt (end0, end1, …): nur dieser bewegt sich.
+    function reshape([dx, dy], ev) {
       const { handles } = drawers.get(el.type);
       const index = Number(corner.slice(3));
       const [x, y] = transform.toScreen(handles.of(el)[index]);
       const clamp = (value, size) => Math.max(0, Math.min(value, size));
-      patch = handles.move(el, index, transform.toPdf([clamp(x + dx, transform.width), clamp(y + dy, transform.height)]));
+      const point = transform.toPdf([clamp(x + dx, transform.width), clamp(y + dy, transform.height)]);
+      // Mit pick geht der Punkt durch den Punktwähler (Lupe, Einrasten).
+      patch = handles.move(el, index, handles.pick?.(el, index, point, ev) ?? point) ?? patch;
       fill(group, { ...el, ...patch }, transform);
       placeSelection(bounds.get(group), transform, { ...el, ...patch });
     }
@@ -340,16 +346,20 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
         active ||= Math.hypot(...delta) > threshold;
         if (!active || !(corner || movable)) return;
         if (!corner) move(delta);
-        else (corner.startsWith('end') ? reshape : resize)(delta);
+        else (corner.startsWith('end') ? reshape : resize)(delta, ev);
       },
       end(ev) {
+        drawers.get(el.type).handles?.release?.();
         if (patch) store.dispatch({ type: 'updateElement', id: el.id, patch });
         else if (!corner && !(scrolls && active)) {
           if (scrolls) select(el.id);
           tapped(el, ev);
         }
       },
-      cancel: () => { if (patch) redraw({ force: true }); },
+      cancel: () => {
+        drawers.get(el.type).handles?.release?.();
+        if (patch) redraw({ force: true });
+      },
     };
   }
 
@@ -411,13 +421,26 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
     end(event);
   }
 
+  // Die Maus ohne gedrückte Taste über einer Seite: für Werkzeuge mit onHover.
+  function hover(event) {
+    const { onHover } = handlersNow() ?? {};
+    if (!onHover || event.pointerType !== 'mouse' || event.buttons !== 0) return;
+    const pageId = event.target.closest?.('svg.overlay')?.closest('.page')?.dataset.pageId;
+    const transform = pageId && viewer.transformFor(pageId);
+    if (transform) onHover(transform.toPdf(pointOn(pageId, event)), pageId, event);
+    else onHover(null, null, event); // neben den Seiten
+  }
+
   const listening = new AbortController();
   const on = (target, type, handler, options) => {
     target.addEventListener(type, handler, { signal: listening.signal, ...options });
   };
 
   on(container, 'pointerdown', onDown);
-  on(window, 'pointermove', (event) => { if (gesture?.pointerId === event.pointerId) gesture.move(event); });
+  on(window, 'pointermove', (event) => {
+    if (gesture?.pointerId === event.pointerId) gesture.move(event);
+    else if (!gesture) hover(event);
+  });
   on(window, 'pointerup', onEnd);
   on(window, 'pointercancel', (event) => { if (gesture?.pointerId === event.pointerId) cancelGesture(); });
 
@@ -482,8 +505,11 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
     // lockable: bekommt ein Schloss; fixiert (el.locked) sitzt es fest.
     // hollow: getroffen wird nur, was draw zeichnet, auch im Auswahlrahmen.
     // onTap(el): nach jedem Antippen des Elements (nicht nach einem Ziehen).
-    // handles: { of(el) -> zwei PDF-Punkte, move(el, i, punkt) -> patch } gibt
-    // Griffe an diesen Punkten statt an den Ecken des Rahmens.
+    // handles: { of(el) -> PDF-Punkte (zwei oder mehr), move(el, i, punkt) -> patch
+    // oder null (so nicht), pick(el, i, punkt, ereignis) -> Punkt, release() } gibt
+    // Griffe an diesen Punkten statt an den Ecken des Rahmens. Mit pick läuft der
+    // gezogene Punkt durch den Punktwähler (Lupe, Einrasten); release, wenn das
+    // Ziehen endet.
     // part(el, g, ereignis) -> { node, box, patch(map) } oder null: das Ziehen
     // verschiebt nur diesen Teil.
     // moved(el, patch) -> patch: letztes Wort nach dem Verschieben des Ganzen.
@@ -498,6 +524,8 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
     // elementId in onDown: das Element genau unter dem Zeiger oder null.
     // handlers: { onDown(pt, pageId, ev, elementId), onMove(pt, ev), onUp(pt, ev), onCancel(), cursor }.
     // Ohne onMove ist es ein Tipp-Werkzeug: ein Finger darf dann scrollen.
+    // onHover(pt, pageId, ev): die Maus bewegt sich ohne Taste über einer Seite
+    // (pt und pageId null: neben den Seiten).
     registerTool(name, handlers) {
       tools.set(name, handlers);
       redraw();

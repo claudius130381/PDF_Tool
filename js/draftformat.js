@@ -94,11 +94,24 @@ const ELEMENTS = {
   image: placed,
 };
 
+// Massstab: nur mit einem solchen gibt es eine Zahl (measure.js).
+const isScale = shape({ ratio: (ratio) => number(ratio) && ratio > 0 && Number.isFinite(ratio), calibrated: (flag) => typeof flag === 'boolean' });
+// Ein Mass mit kaputtem Massstab oder fremder Einheit fällt weg: lieber kein Mass als ein falsches.
+ELEMENTS.measure = {
+  kind: (kind) => ['distance', 'chain', 'area', 'angle'].includes(kind),
+  points: list(point),
+  offset: (offset) => offset === undefined || number(offset),
+  scale: (scale) => scale === undefined || isScale(scale),
+  unit: (unit) => unit === undefined || ['mm', 'cm', 'm'].includes(unit),
+  decimals: (decimals) => decimals === undefined || (Number.isInteger(decimals) && decimals >= 0 && decimals <= 3),
+  color,
+  width: number,
+  size: number,
+};
+
 const isElement = (el) => shape({ id: string, pageId: string, type: string })(el)
   && Object.hasOwn(ELEMENTS, el.type) && shape(ELEMENTS[el.type])(el)
   && (el.rotation === undefined || number(el.rotation));
-// Massstab einer Seite: nur mit einem solchen gibt es eine Zahl (measure.js).
-const isScale = shape({ ratio: (ratio) => number(ratio) && ratio > 0 && Number.isFinite(ratio), calibrated: (flag) => typeof flag === 'boolean' });
 const isPage = shape({
   id: string, docId: string, srcIndex: (i) => Number.isInteger(i) && i >= 0, addRotation: (turn) => [0, 90, 180, 270].includes(turn),
   scale: (scale) => scale === undefined || isScale(scale),

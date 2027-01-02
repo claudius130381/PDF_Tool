@@ -20,7 +20,8 @@ import { createDrafts, openDraft } from './draft.js';
 import { planFactor } from './cloudpath.js';
 import { takeElements } from './export/roundtrip.js';
 import { startOffline } from './offline.js';
-import { scaleLabel } from './measure.js';
+import { DEFAULT_DECIMALS, scaleLabel } from './measure.js';
+import { createMeasureTool } from './tools/measure.js';
 import { createLoupe } from './loupe.js';
 import { createPointPicker } from './pointpick.js';
 import { createScaleSheet } from './scalesheet.js';
@@ -60,7 +61,7 @@ const toolbar = createToolbar($('#tools'), {
 // lassen sich nachträglich ändern. Typ -> Name der Optionen in toolbar.js.
 const EDITABLE = {
   line: 'line', rect: 'rect', ellipse: 'ellipse', ink: 'ink', cloud: 'selected-cloud', text: 'selected-text', mark: 'mark',
-  highlight: 'highlight', underline: 'underline', strike: 'strike',
+  highlight: 'highlight', underline: 'underline', strike: 'strike', measure: 'selected-measure',
 };
 const scaleAt = (el) => current.viewer.transformFor(el.pageId)?.scale ?? 1;
 const selectedElement = () => current.store.get().elements.find((el) => el.id === current.selection);
@@ -91,6 +92,7 @@ function showSelection(el) {
   const grow = planFactor(scaleAt(el));
   const values = { color: el.color, kind: el.kind, size: Math.round(el.size / grow) };
   values.width = el.type === 'cloud' ? (el.weight ?? 1) : Math.round(el.width / grow);
+  if (el.type === 'measure') Object.assign(values, { unit: el.unit, decimals: el.decimals, scale: scaleLabel(el.scale) });
   // Mit der Hand schwebt der Streifen: die Seite soll beim Antippen nicht rutschen.
   toolbar.setOptions(name, values, { floating: current.tool === 'hand' });
 }
@@ -98,8 +100,20 @@ function showSelection(el) {
 function changeSelected(key, value) {
   const el = selectedElement();
   if (!el) return;
+  if (el.type === 'measure' && key === 'scale') {
+    // Der Massstab nur dieses Masses; danach gehört der Fokus wieder seinem Knopf.
+    current.scaleSheet.open(el.pageId, { measureId: el.id }).then(() => {
+      if (current?.selection === el.id) $('.tool-options [data-option="scale"]')?.focus();
+    });
+    return;
+  }
   const grow = planFactor(scaleAt(el)); // wie beim Setzen: auf grossen Plänen grösser
   let patch = { [key]: value };
+  // Eine andere Einheit bringt ihre üblichen Stellen mit. Beides gilt auch für das nächste neue Mass.
+  if (el.type === 'measure' && (key === 'unit' || key === 'decimals')) {
+    if (key === 'unit') patch = { unit: value, decimals: DEFAULT_DECIMALS[value] };
+    current.tools.measure.remember(patch);
+  }
   if (key === 'size') patch = { size: Math.round(value * grow) };
   else if (key === 'width' && el.type === 'cloud') patch = { width: (el.width / (el.weight ?? 1)) * value, weight: value };
   else if (key === 'width') patch = { width: value * grow };
@@ -111,6 +125,7 @@ function commitInput() {
   current?.tools.text.commit();
   current?.tools.note.commit();
   current?.tools.cloud.commit();
+  current?.tools.measure?.commit(); // ein angefangenes Mass wird verworfen
 }
 
 function chooseTool(name) {
@@ -193,47 +208,6 @@ function show(state, pdfs, fields, { restored }) {
   drafts.watch(current.store, { restored });
 }
 
-// Bis das Werkzeug «Messen» gebaut ist (js/tools/measure.js): seine Optionen in der
-// Leiste. Massstab und Einrasten gelten der Seite, an der man gerade ist.
-function measureOptions({ store, viewer, picker, sheet }) {
-  const chosen = { kind: 'distance', color: [0.85, 0, 0], width: 1, snap: true };
-  const lines = new Map(); // pageId -> 'some' | 'none' | 'tooMany', sobald gelesen
-  const here = () => viewer.currentPlace().pageId;
-  // Liest die Linien der Seite beim ersten Mal; bis dahin null.
-  function linesOf(pageId) {
-    if (!lines.has(pageId)) {
-      lines.set(pageId, null);
-      picker.linesOf(pageId).then(({ size, tooMany }) => {
-        lines.set(pageId, tooMany ? 'tooMany' : size > 0 ? 'some' : 'none');
-        refreshMeasure();
-      });
-    }
-    return lines.get(pageId);
-  }
-  return {
-    get options() {
-      const pageId = here();
-      const scale = store.get().pages.find((page) => page.id === pageId)?.scale;
-      return { ...chosen, scale: scale ? scaleLabel(scale) : null, lines: linesOf(pageId) };
-    },
-    isSnapOn: () => chosen.snap,
-    setOption(key, value) {
-      if (key === 'scale' || key === 'correct') {
-        // Danach sind die Knöpfe womöglich neu gebaut: der Fokus gehört wieder dem Massstab.
-        sheet.open(here(), { correct: key === 'correct' }).then(() => {
-          if (current?.tools?.measure === this && current.tool === 'measure') $('.tool-options [data-option="scale"]')?.focus();
-        });
-        return;
-      }
-      if (key !== 'snap') chosen[key] = value;
-      else if (linesOf(here()) === 'none') showMessage(MSG.SNAP_NO_LINES, { notice: true });
-      else if (linesOf(here()) === 'tooMany') showMessage(MSG.SNAP_TOO_MANY, { notice: true });
-      else chosen.snap = !chosen.snap;
-      refreshMeasure();
-    },
-  };
-}
-
 function build(state, pdfs, fields) {
   $('#start').hidden = true;
   $('#topbar').hidden = false;
@@ -288,7 +262,18 @@ function build(state, pdfs, fields) {
   current.scaleSheet = createScaleSheet({
     dialog: $('#scale-sheet'), bar: $('#scale-pick'), store, viewer, picker: current.picker, overlay,
   });
-  tools.measure = measureOptions({ store, viewer, picker: current.picker, sheet: current.scaleSheet });
+  tools.measure = createMeasureTool({
+    viewer,
+    store,
+    overlay,
+    picker: current.picker,
+    scaleSheet: current.scaleSheet,
+    onNotice: (text) => showMessage(text, { notice: true }),
+    onValue: (text) => toolbar.setNote(text),
+    onChange: refreshMeasure,
+    // Die Knöpfe sind womöglich neu gebaut: der Fokus gehört wieder dem Massstab.
+    afterSheet: () => { if (current?.tools === tools && current.tool === 'measure') $('.tool-options [data-option="scale"]')?.focus(); },
+  });
   store.subscribe(refreshMeasure);
   tools.signature = createSignatureTool({
     viewer,

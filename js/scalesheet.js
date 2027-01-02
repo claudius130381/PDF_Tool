@@ -19,9 +19,10 @@ const sameScale = (a, b) => Boolean(a && b) && a.ratio === b.ratio && a.calibrat
 
 // dialog: das <dialog> aus index.html; bar: das Band, das beim Setzen der Punkte
 // steht. picker: siehe pointpick.js. overlay: siehe overlay.js (capture).
-// open(pageId, { correct }) liefert den neuen Massstab der Seite oder null
+// open(pageId, { correct, measureId }) liefert den neuen Massstab oder null
 // (abgebrochen). correct: die Masse der Seite mit dem bisherigen Massstab
 // übernehmen den neuen (correctPageScale), sonst gilt er nur für neue Masse.
+// measureId: der Massstab dieses einen Masses statt der Seite.
 export function createScaleSheet({ dialog, bar, store, viewer, picker, overlay }) {
   const doc = dialog.ownerDocument;
   const win = doc.defaultView;
@@ -29,12 +30,17 @@ export function createScaleSheet({ dialog, bar, store, viewer, picker, overlay }
   const input = part('#scale-input');
   const hint = part('#scale-hint');
   const barText = bar.querySelector('#scale-pick-text');
-  // Der laufende Auftrag: { pageId, correct, resolve, step: 'scale' | 'pick' | 'length',
+  // Der laufende Auftrag: { pageId, correct, measureId, resolve, step: 'scale' | 'pick' | 'length',
   //   prefill: { text, scale } | null, first: { point }, second, live: { point }, pressed, release, marks }
   let job = null;
   let last = null; // der zuletzt in diesem Dokument gewählte Massstab
 
   const pageOf = (pageId) => store.get().pages.find((page) => page.id === pageId);
+  const measureOf = (id) => store.get().elements.find((el) => el.id === id && el.type === 'measure');
+  // Was der Auftrag ändert, gibt es noch: die Seite und, falls gemeint, das Mass.
+  const alive = ({ pageId, measureId }) => Boolean(pageOf(pageId)) && (!measureId || Boolean(measureOf(measureId)));
+  const titleOf = ({ correct, measureId }) => (measureId ? 'Massstab dieses Masses' : correct ? 'Massstab korrigieren' : null);
+  const noteOf = ({ correct, measureId }) => (measureId ? MSG.SCALE_FOR_ONE : correct ? MSG.SCALE_CORRECTS : MSG.SCALE_FOR_NEW);
 
   function say(text) {
     hint.textContent = text;
@@ -44,12 +50,12 @@ export function createScaleSheet({ dialog, bar, store, viewer, picker, overlay }
   // Das Blatt zum Eintippen: des Massstabs oder, nach dem Kalibrieren, der Länge.
   function ask(step) {
     const { title, label, placeholder } = TEXT[step];
-    const current = pageOf(job.pageId).scale;
+    const current = job.measureId ? measureOf(job.measureId).scale : pageOf(job.pageId).scale;
     job.step = step;
-    part('#scale-title').textContent = step === 'scale' && job.correct ? 'Massstab korrigieren' : title;
+    part('#scale-title').textContent = (step === 'scale' && titleOf(job)) || title;
     part('#scale-label').textContent = label;
     part('#scale-note').textContent = step === 'length' ? MSG.LENGTH_ASK : [
-      job.correct ? MSG.SCALE_CORRECTS : MSG.SCALE_FOR_NEW,
+      noteOf(job),
       ...(current ? [MSG.SCALE_NOW(scaleLabel(current))] : []),
     ].join(' ');
     part('#scale-calibrate').hidden = step === 'length';
@@ -200,9 +206,16 @@ export function createScaleSheet({ dialog, bar, store, viewer, picker, overlay }
   }
 
   function apply(scale) {
-    const { pageId, correct } = job;
-    if (!pageOf(pageId)) {
+    const { pageId, correct, measureId } = job;
+    if (!alive(job)) {
       finish(null);
+      return;
+    }
+    if (measureId) {
+      if (!sameScale(measureOf(measureId).scale, scale)) {
+        store.dispatch({ type: 'updateElement', id: measureId, patch: { scale: { ...scale } } });
+      }
+      finish(measureOf(measureId).scale);
       return;
     }
     if (!sameScale(pageOf(pageId).scale, scale)) {
@@ -247,20 +260,21 @@ export function createScaleSheet({ dialog, bar, store, viewer, picker, overlay }
   on(doc, 'pointermove', hover);
   const unsubscribe = [
     // Die Seite kann verschwinden, während das Blatt offen ist (Rückgängig, Löschen).
-    store.subscribe(() => { if (job && !pageOf(job.pageId)) finish(null); }),
+    store.subscribe(() => { if (job && !alive(job)) finish(null); }),
     viewer.onScaleChange(drawMarks),
     viewer.onPageRendered(drawMarks),
   ];
 
   return {
-    open(pageId, { correct = false } = {}) {
+    open(pageId, { correct = false, measureId = null } = {}) {
       finish(null); // ein Blatt, das noch offen ist
       const page = pageOf(pageId);
-      if (!page) return Promise.resolve(null);
+      if (!page || !alive({ pageId, measureId })) return Promise.resolve(null);
       // Ohne eigenen Massstab: der zuletzt gewählte als Vorschlag, sonst der einer anderen Seite.
-      const known = page.scale ?? last ?? store.get().pages.find((other) => other.scale)?.scale ?? null;
+      const known = (measureId ? measureOf(measureId).scale : page.scale)
+        ?? last ?? store.get().pages.find((other) => other.scale)?.scale ?? null;
       return new Promise((resolve) => {
-        job = { pageId, correct, resolve, prefill: known && { text: typed(known), scale: known } };
+        job = { pageId, correct, measureId, resolve, prefill: known && { text: typed(known), scale: known } };
         ask('scale');
       });
     },
