@@ -1,6 +1,6 @@
 # PDF-Werk: Vermassung (Stufe 2, erster Teil) – Design
 
-Stand: 2027-01-02 · Status: Entwurf, noch nicht freigegeben
+Stand: 2027-01-02 · Status: vom Auftraggeber freigegeben (2027-01-02)
 
 Baut auf Stufe 1 auf (`2027-01-01-pdf-werkzeug-design.md`). Die übrigen Punkte
 von Stufe 2 (Liste der Anmerkungen, Teilen, Suchen, Komprimieren …) bekommen
@@ -197,10 +197,15 @@ Rückgängig, Zwischenstand: wie die übrigen Elemente.
   Programme sehen Striche mit Text.
 - Der Massstab der Seite und alles, was PDF-Werk zum erneuten Bearbeiten
   braucht, steht in den eigenen Daten wie bei den Elementen aus Stufe 1.
-- Wurde die Datei dazwischen in einem anderen Programm gespeichert, gilt die
-  Regel aus Stufe 1 unverändert auch für Masse: Sie bleiben, wie das andere
-  Programm sie hinterliess, und sind in PDF-Werk nicht mehr änderbar. Nichts
-  wird stillschweigend zurückgesetzt.
+- Hat ein anderes Programm ein Mass verändert (verschoben, Text geändert), erkennt
+  PDF-Werk das beim Öffnen und lässt dieses Mass, wie es ist: Es bleibt eine
+  fremde Anmerkung und ist in PDF-Werk nicht mehr änderbar. Nichts wird
+  stillschweigend zurückgesetzt. (Stufe 1 setzt solche Änderungen an den
+  übrigen Elementen heute beim nächsten Speichern zurück; das zu ändern gehört
+  zum Entwurf „Anmerkungen aus anderen Programmen“.)
+- Eine ältere Fassung der App (etwa offline zwischengespeichert) darf eine
+  Datei mit Massen öffnen, ohne die Masse zu verlieren: Sie sieht sie als
+  gewöhnliche Anmerkungen.
 - „Endgültig einbetten“: Masse werden Seiteninhalt (Striche und Text); der
   Massstab der Seite bleibt in den eigenen Daten, damit man weiter messen kann.
 - Zeichen: Die Schrift aus Stufe 1 kann `²` und `°`.
