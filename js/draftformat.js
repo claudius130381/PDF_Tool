@@ -97,9 +97,18 @@ const ELEMENTS = {
 const isElement = (el) => shape({ id: string, pageId: string, type: string })(el)
   && Object.hasOwn(ELEMENTS, el.type) && shape(ELEMENTS[el.type])(el)
   && (el.rotation === undefined || number(el.rotation));
+// Massstab einer Seite: nur mit einem solchen gibt es eine Zahl (measure.js).
+const isScale = shape({ ratio: (ratio) => number(ratio) && ratio > 0 && Number.isFinite(ratio), calibrated: (flag) => typeof flag === 'boolean' });
 const isPage = shape({
   id: string, docId: string, srcIndex: (i) => Number.isInteger(i) && i >= 0, addRotation: (turn) => [0, 90, 180, 270].includes(turn),
+  scale: (scale) => scale === undefined || isScale(scale),
 });
+// Ein kaputter Massstab fällt weg, die Seite bleibt: lieber kein Mass als ein falsches.
+function withoutBadScale(page) {
+  if (typeof page !== 'object' || page === null || !Object.hasOwn(page, 'scale') || isScale(page.scale)) return page;
+  const { scale, ...rest } = page;
+  return rest;
+}
 const isPhoto = shape({ mime: string, width: number, height: number });
 const isInk = shape({ strokes: list(list(point)), color, pen: number, width: number, height: number });
 const isImage = (image) => (image.bytes ? isPhoto : isInk)(image);
@@ -127,7 +136,8 @@ export function unpackDraft(record, blobs) {
     }
   }));
   try {
-    const { pages, formValues } = record;
+    const { formValues } = record;
+    const pages = record.pages.map(withoutBadScale);
     const docs = unpack(record.docs);
     const images = usableImages(record.images);
     const whole = docs.d1?.bytes && string(docs.d1.name) && pages.length > 0 && shape({})(formValues)

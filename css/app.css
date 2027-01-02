@@ -1596,3 +1596,91 @@ button.sig-pick img {
 .loupe[data-snap="cross"] .loupe-crossing {
   display: inline;
 }
+
+/* --- Massstab: Blatt, Band und Zeichen beim Kalibrieren, siehe scalesheet.js --- */
+
+#scale-note {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+.scale-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.scale-field input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--control-line);
+  border-radius: 9px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  font-size: 16px; /* darunter zoomt Safari beim Antippen */
+}
+
+#scale-hint {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+
+#scale-sheet .actions {
+  margin-top: 12px;
+}
+
+#scale-calibrate {
+  width: 100%;
+  margin: 8px 0 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+#scale-pick {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 4px max(8px, env(safe-area-inset-right)) 4px max(16px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+}
+
+#scale-pick-text {
+  min-width: 0;
+}
+
+#scale-pick-cancel {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Auf der weissen Seite, fängt nichts ab. */
+.overlay .scale-marks {
+  pointer-events: none;
+  fill: #c2410c;
+  stroke: #c2410c;
+  stroke-width: 1.5;
+}
+
+.overlay .scale-marks line {
+  stroke-dasharray: 6 4;
+}
+
+/* Grau, aber antippbar: der Klick sagt, warum. */
+.tool-options button[aria-disabled="true"] {
+  opacity: 0.35;
+}
+
+/* Der Massstab ist Text wie eine Anzeige: der Rand zeigt, dass man ihn antippen kann. */
+.tool-options button[data-option="scale"] {
+  box-shadow: inset 0 0 0 1px var(--control-line);
+  font-variant-numeric: tabular-nums;
+}

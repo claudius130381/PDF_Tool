@@ -47,6 +47,10 @@
     <span id="message-text"></span>
     <button type="button" id="message-close">OK</button>
   </div>
+  <div id="scale-pick" hidden>
+    <span id="scale-pick-text" role="status"></span>
+    <button type="button" id="scale-pick-cancel">Abbrechen</button>
+  </div>
   <section id="draft" aria-label="Letzter Arbeitsstand" hidden>
     <p id="draft-offer" role="status"><span id="draft-text"></span><small id="draft-name"></small></p>
     <p id="draft-note" role="status"></p>
@@ -157,6 +161,17 @@
     <div class="actions">
       <button type="button" id="photo-cancel">Abbrechen</button>
       <button type="button" id="photo-insert" class="primary">Einfügen</button>
+    </div>
+  </dialog>
+  <dialog id="scale-sheet" aria-labelledby="scale-title" tabindex="-1">
+    <h2 id="scale-title">Massstab</h2>
+    <p id="scale-note"></p>
+    <label class="scale-field"><span id="scale-label">Massstab</span> <input type="text" id="scale-input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="scale-hint"></label>
+    <p id="scale-hint" role="alert" hidden></p>
+    <button type="button" id="scale-calibrate">An einer bekannten Strecke kalibrieren</button>
+    <div class="actions">
+      <button type="button" id="scale-cancel">Abbrechen</button>
+      <button type="button" id="scale-accept" class="primary">Übernehmen</button>
     </div>
   </dialog>
   <script type="module" src="js/main.js"></script>

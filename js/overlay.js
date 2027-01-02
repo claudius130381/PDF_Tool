@@ -48,6 +48,7 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
   let passTo = null; // Formularfeld, dem der nächste Klick gilt
   let lastTap = { id: null, time: 0 };
   let told = null; // zuletzt gemeldetes gewähltes Element
+  let captured = null; // handlers, denen vorübergehend jede Geste gehört (capture)
 
   const firstPage = viewer.pageElement(store.get().pages[0].id);
   const container = firstPage.closest('.pages').parentElement;
@@ -78,8 +79,11 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
     }
   }
 
+  // Die Gesten gehören dem gewählten Werkzeug, ausser jemand hat sie sich geholt.
+  const handlersNow = () => captured ?? tools.get(getTool());
+
   function applyMode(layer) {
-    const handlers = tools.get(getTool());
+    const handlers = handlersNow();
     layer.dataset.mode = !handlers ? '' : handlers.onMove ? 'draw' : 'tap';
     layer.style.cursor = handlers?.cursor ?? '';
   }
@@ -371,7 +375,7 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
     const layer = event.target.closest('svg.overlay');
     if (!layer) return;
     const { pageId } = layer.closest('.page').dataset;
-    const handlers = tools.get(getTool());
+    const handlers = handlersNow();
     // Mit der Hand gilt ein Druck auf ein Formularfeld, über dem nur der breite
     // Rand einer Form liegt, dem Feld: der Klick danach wird weitergereicht.
     const field = !handlers && !event.target.closest('.selection') && fieldUnder(event);
@@ -497,6 +501,21 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
     registerTool(name, handlers) {
       tools.set(name, handlers);
       redraw();
+    },
+
+    // Holt vorübergehend alle Gesten, gleich welches Werkzeug gewählt ist (Punkte
+    // fürs Kalibrieren setzen). handlers wie bei registerTool. Liefert die Rückgabe.
+    capture(handlers) {
+      if (gesture) cancelGesture();
+      captured = handlers;
+      selected = null;
+      redraw();
+      return () => {
+        if (captured !== handlers) return;
+        if (gesture) cancelGesture();
+        captured = null;
+        redraw();
+      };
     },
 
     toolChanged() {

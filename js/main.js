@@ -20,6 +20,10 @@ import { createDrafts, openDraft } from './draft.js';
 import { planFactor } from './cloudpath.js';
 import { takeElements } from './export/roundtrip.js';
 import { startOffline } from './offline.js';
+import { scaleLabel } from './measure.js';
+import { createLoupe } from './loupe.js';
+import { createPointPicker } from './pointpick.js';
+import { createScaleSheet } from './scalesheet.js';
 
 const $ = (selector) => document.querySelector(selector);
 const container = $('#viewer');
@@ -28,7 +32,8 @@ const DRAFT_WAIT = 2000; // ms, so lange wartet das Öffnen höchstens auf den Z
 
 // Während des Aufbaus (show) fehlen noch Teile.
 // { store, viewer, pdfs: Map docId -> Ergebnis von openPdf, tool, overlay,
-//   tools: Name -> Werkzeug mit { options, setOption(key, value) }, forms }
+//   tools: Name -> Werkzeug mit { options, setOption(key, value) }, forms,
+//   loupe, picker, scaleSheet, optionsKey: was die Leiste vom Werkzeug gerade zeigt }
 let current = null;
 let leaving = null; // mit diesem Stand darf ohne Rückfrage neu geladen werden
 let openRequest = 0; // nur die zuletzt gewählte Datei wird angezeigt
@@ -60,13 +65,27 @@ const EDITABLE = {
 const scaleAt = (el) => current.viewer.transformFor(el.pageId)?.scale ?? 1;
 const selectedElement = () => current.store.get().elements.find((el) => el.id === current.selection);
 
+// Die Optionen des gewählten Werkzeugs.
+function showToolOptions() {
+  const values = current.tools[current.tool]?.options;
+  current.optionsKey = JSON.stringify(values);
+  toolbar.setOptions(current.tool, values);
+}
+
+// Die Optionen von «Messen» hängen an der Seite, an der man gerade ist (ihr
+// Massstab, ihre Linien): nachführen, sobald sich daran etwas ändert.
+function refreshMeasure() {
+  if (!current?.tools?.measure || current.tool !== 'measure' || current.editing || current.selection) return;
+  if (JSON.stringify(current.tools.measure.options) !== current.optionsKey) showToolOptions();
+}
+
 function showSelection(el) {
   if (!current?.tools) return;
   const name = el && EDITABLE[el.type];
   current.selection = name ? el.id : null;
   if (current.editing) return;
   if (!name) {
-    toolbar.setOptions(current.tool, current.tools[current.tool]?.options);
+    showToolOptions();
     return;
   }
   const grow = planFactor(scaleAt(el));
@@ -97,9 +116,10 @@ function commitInput() {
 function chooseTool(name) {
   if (!current) return;
   commitInput();
+  current.scaleSheet?.cancel(); // Punkte fürs Kalibrieren gehören zum alten Werkzeug
   current.tool = name;
   current.overlay.toolChanged();
-  toolbar.setOptions(name, current.tools[name]?.options);
+  showToolOptions();
   if (name === 'signature') current.tools.signature.open();
   else current.tools.signature.reset();
   if (name === 'photo') current.tools.photo.open();
@@ -117,7 +137,7 @@ function showEditing(options) {
   current.editing = options !== null;
   if (options) toolbar.setOptions('text', options, { editing: true, floating: tool !== 'text' });
   else if (current.selection && selectedElement()) showSelection(selectedElement());
-  else toolbar.setOptions(tool, tools[tool]?.options);
+  else showToolOptions();
 }
 const attachHistory = bindHistory({ undo: $('#undo'), redo: $('#redo') });
 const saveSheet = createSaveSheet($('#save-sheet'), {
@@ -135,8 +155,8 @@ function showZoom(scale) {
 // Auch ein erst halb aufgebautes Dokument: was fehlt, wird übergangen.
 function close() {
   if (!current) return;
-  const { panel, tools, forms, overlay, viewer, pdfs } = current;
-  for (const part of [panel, ...Object.values(tools), forms, overlay, viewer]) {
+  const { panel, tools, forms, scaleSheet, picker, loupe, overlay, viewer, pdfs } = current;
+  for (const part of [panel, ...Object.values(tools), forms, scaleSheet, picker, loupe, overlay, viewer]) {
     try {
       part?.destroy?.();
     } catch (error) {
@@ -171,6 +191,44 @@ function show(state, pdfs, fields, { restored }) {
     throw error;
   }
   drafts.watch(current.store, { restored });
+}
+
+// Bis das Werkzeug «Messen» gebaut ist (js/tools/measure.js): seine Optionen in der
+// Leiste. Massstab und Einrasten gelten der Seite, an der man gerade ist.
+function measureOptions({ store, viewer, picker, sheet }) {
+  const chosen = { kind: 'distance', color: [0.85, 0, 0], width: 1, snap: true };
+  const lines = new Map(); // pageId -> 'some' | 'none' | 'tooMany', sobald gelesen
+  const here = () => viewer.currentPlace().pageId;
+  // Liest die Linien der Seite beim ersten Mal; bis dahin null.
+  function linesOf(pageId) {
+    if (!lines.has(pageId)) {
+      lines.set(pageId, null);
+      picker.linesOf(pageId).then(({ size, tooMany }) => {
+        lines.set(pageId, tooMany ? 'tooMany' : size > 0 ? 'some' : 'none');
+        refreshMeasure();
+      });
+    }
+    return lines.get(pageId);
+  }
+  return {
+    get options() {
+      const pageId = here();
+      const scale = store.get().pages.find((page) => page.id === pageId)?.scale;
+      return { ...chosen, scale: scale ? scaleLabel(scale) : null, lines: linesOf(pageId) };
+    },
+    isSnapOn: () => chosen.snap,
+    setOption(key, value) {
+      if (key === 'scale' || key === 'correct') {
+        sheet.open(here(), { correct: key === 'correct' });
+        return;
+      }
+      if (key !== 'snap') chosen[key] = value;
+      else if (linesOf(here()) === 'none') showMessage(MSG.SNAP_NO_LINES, { notice: true });
+      else if (linesOf(here()) === 'tooMany') showMessage(MSG.SNAP_TOO_MANY, { notice: true });
+      else chosen.snap = !chosen.snap;
+      refreshMeasure();
+    },
+  };
 }
 
 function build(state, pdfs, fields) {
@@ -213,6 +271,22 @@ function build(state, pdfs, fields) {
   tools.note = createNoteTool({ viewer, store, overlay });
   Object.assign(tools, createShapeTools({ viewer, store, overlay }));
   tools.cloud = createCloudTool({ viewer, store, overlay });
+  // Je Dokument neu: der Punktwähler merkt sich die Linien je Seite.
+  current.loupe = createLoupe(document.body, viewer);
+  current.picker = createPointPicker({
+    viewer,
+    loupe: current.loupe,
+    getPdfPage: (pageId) => {
+      const page = store.get().pages.find((one) => one.id === pageId);
+      return pdfs.get(page.docId).pdf.getPage(page.srcIndex + 1);
+    },
+    isSnapOn: () => tools.measure.isSnapOn(),
+  });
+  current.scaleSheet = createScaleSheet({
+    dialog: $('#scale-sheet'), bar: $('#scale-pick'), store, viewer, picker: current.picker, overlay,
+  });
+  tools.measure = measureOptions({ store, viewer, picker: current.picker, sheet: current.scaleSheet });
+  store.subscribe(refreshMeasure);
   tools.signature = createSignatureTool({
     viewer,
     store,
@@ -381,6 +455,17 @@ window.addEventListener('drop', (event) => {
   const [file] = event.dataTransfer.files;
   if (file) openFile(file);
 });
+
+// Beim Blättern wechselt die Seite, an der man ist.
+let measureQueued = false;
+container.addEventListener('scroll', () => {
+  if (measureQueued || current?.tool !== 'measure') return;
+  measureQueued = true;
+  requestAnimationFrame(() => {
+    measureQueued = false;
+    refreshMeasure();
+  });
+}, { passive: true });
 
 $('#zoom-in').addEventListener('click', () => current?.viewer.setScale(current.viewer.getScale() * 1.25));
 $('#zoom-out').addEventListener('click', () => current?.viewer.setScale(current.viewer.getScale() / 1.25));

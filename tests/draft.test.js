@@ -309,3 +309,24 @@ test('Entwurf behält den Massstab der Seite', async () => {
   assertEqual(state.pages, store.get().pages);
   assert(!Object.hasOwn(state.pages[0], 'scale'), 'Seite ohne Massstab bleibt ohne');
 });
+
+test('Entwurf: ein kaputter Massstab wird weggelassen, die Seite bleibt', async () => {
+  const store = createStore(createState(await makeTextPdf(2), 'Plan.pdf', 2));
+  store.dispatch({ type: 'setPageScale', pageId: 'p1', scale: { ratio: 50, calibrated: false } });
+  const { record, blobs } = packDraft(store.get());
+  const loaded = new Map([...blobs].map(([key, read]) => [key, read()]));
+  const broken = [
+    { ratio: 0, calibrated: false }, { ratio: -100, calibrated: false }, { ratio: '100', calibrated: false },
+    { ratio: null, calibrated: true }, { ratio: 100 }, { ratio: 100, calibrated: 'ja' }, { calibrated: false },
+    'x', 100, null, [], {},
+  ];
+  for (const scale of broken) {
+    const stored = JSON.parse(JSON.stringify({ ...record, savedAt: 1 }));
+    stored.pages[1].scale = scale;
+    const { state, dropped } = unpackDraft(stored, loaded);
+    assertEqual(dropped, 0);
+    assertEqual([state.pages.length, state.pages[0].scale], [2, { ratio: 50, calibrated: false }], JSON.stringify(scale));
+    assert(!Object.hasOwn(state.pages[1], 'scale'), `kaputter Massstab bleibt: ${JSON.stringify(scale)}`);
+    assertEqual(state.pages[1], { id: 'p2', docId: 'd1', srcIndex: 0 + 1, addRotation: 0 });
+  }
+});
