@@ -23,24 +23,27 @@ Stand: 2027-01-02. Diese Datei wird nach jedem abgeschlossenen Arbeitsschritt na
 - Tests laufen auch ausserhalb des Mac: `CHROME_BIN=<Browser> CHROME_FLAGS=--no-sandbox bash tests/run.sh` (ebenso `python3 tests/offline.py`). Commits `8e0d4b0`, und der für `tools/chrome.py`.
 - **Paket 3 (Linien des Plans und Einrasten, `js/planlines.js`, `js/snap.js`)**: gebaut, geprüft, freigegeben. Commits `0c01af9` bis `796497b`. `readPlanLines(pdfPage)` liefert `{ segments, tooMany }` (bei `tooMany` ist `segments` leer, Grenze 150 000); `createSnapIndex(segments)` liefert `{ nearest(p, radius, extra), size }`. Anmerkungen zählen nicht als Planlinien; gefüllte Flächen zählen mit ihren Kanten; Kurven nur mit ihren Enden.
 - **Paket 4 (Lupe, `js/loupe.js`, `viewer.renderRegion`)**: gebaut, geprüft, freigegeben; dazu die Korrektur aus Paket 3 (`s` nach geschlossenem Teilpfad). Commits `2237701` bis `86d4fb8`. `createLoupe(root, viewer)` liefert `show` / `hide` / `destroy`; `viewer.renderRegion(pageId, centre, canvas, pixelsPerPoint)`. Die Lupe ist noch nicht in die App eingebunden (kommt mit Paket 5/7).
+- **Paket 5 (Punktwähler, `js/pointpick.js`)**: gebaut, geprüft, eine Korrekturrunde (Enden genau auf dem Blattrand), freigegeben; dazu der Wettlauf im Test `pages-ui` und die Lage der Lupe in schmalen Fenstern. Commits `bea18f7` bis `5410ab7`. `createPointPicker({ viewer, loupe, getPdfPage, isSnapOn })` liefert `track / release / linesOf / destroy`. Noch nicht in die App eingebunden (kommt mit Paket 7). Vor dem Lesen der Linien und auf Scans wird an eigenen Messpunkten eingerastet, nicht an Planlinien.
 
 ## Bekannte Grenzen (Einrasten)
 
 - Linien in ausgeblendeten Ebenen des PDF zählen mit: man kann an Linien einrasten, die nicht zu sehen sind.
 - Liegen mehr als 96 Abschnitte im Fangkreis (dichte Schraffur), kann eine entferntere Kreuzung fehlen; Enden sind nicht betroffen.
+- Ein Ziel ausserhalb des Blatts wird verworfen: Ein Linienende knapp neben dem Blattrand kann ein nahes Ende oder eine Kreuzung auf dem Blatt verdecken (nur in einem Streifen am Rand).
+- Ist das Fenster schmaler als etwa 296 px, liegt die Lupe am oberen Rand unter dem Finger.
 
 ## Bekannt in der Cloud-Umgebung (Linux)
 
-Vier Tests schlagen dort schon auf dem Stand vor Paket 2 fehl, vermutlich wegen anderer Schriften: `export-text` «Akzent auf Ü» und «Akzent auf É», `shapes-ui` «Häkchen und Bemerkung neben einer Linie», `e2e` «Gesamtdurchlauf Telefon». Stand nach Paket 4 dort: 720 von 724. Auf dem Mac nachprüfen (erwartet: alle bestanden). Dazu hängt dort `pages-ui` «Anderes PDF während des Anhängens» gelegentlich: ein Wettlauf im Test (ist das Anhängen fertig, bevor das andere PDF geöffnet wird, fragt die App mit `confirm` nach, und das blockiert den Browser). Behebung im Test ist Vorarbeit von Paket 5.
+Vier Tests schlagen dort schon auf dem Stand vor Paket 2 fehl, vermutlich wegen anderer Schriften: `export-text` «Akzent auf Ü» und «Akzent auf É», `shapes-ui` «Häkchen und Bemerkung neben einer Linie», `e2e` «Gesamtdurchlauf Telefon». Stand nach Paket 5 dort: 735 von 739. Auf dem Mac nachprüfen (erwartet: alle bestanden). Der frühere Hänger in `pages-ui` (Wettlauf im Test) ist behoben.
 
 ## Offen
 
-- Pakete 5–8, dann Halt für den Auftraggeber; danach Pakete 9–12.
+- Pakete 6–8, dann Halt für den Auftraggeber; danach Pakete 9–12.
 - Gesamtprüfung über den ganzen Zweig am Schluss.
 
 ## Nächster Schritt
 
-Paket 5 (Punktwähler) nach Bauplan beginnen; vorab zwei Kleinigkeiten: der Wettlauf im Test `pages-ui` und die Lage der Lupe bei Fenstern schmaler als 376 px (darf nicht unter dem Finger landen).
+Paket 6 (Massstab festlegen, `js/scalesheet.js`, Leiste) nach Bauplan beginnen.
 
 ## Entscheide des Bauleiters (gelten für die folgenden Pakete)
 
@@ -55,6 +58,8 @@ Paket 5 (Punktwähler) nach Bauplan beginnen; vorab zwei Kleinigkeiten: der Wett
 - Paket 6: `isPage` in `js/draftformat.js` prüft `scale` als wahlweise `{ ratio: Zahl > 0, calibrated: boolean }`; ein kaputter Massstab im Entwurf wird weggelassen. Das Blatt prüft die Eingabe, bevor es `setPageScale` aufruft.
 - Paket 5: Beim Einbinden werden nur Abschnitte im Blattbereich (mit etwas Rand) ins Suchraster gegeben; ein Abschnitt weit ausserhalb macht das Raster sonst grob und langsam.
 - Paket 7: Die Lupe zeigt nur den Plan, nicht die Elemente der App. Beim Ziehen eines Griffs und beim Einrasten an einem gesetzten Mass prüfen, ob das stört; wenn ja, die eigenen Masse in der Lupe mitzeichnen.
+- Paket 7: Der Punktwähler merkt sich Linien je `pageId`. Wird ein anderes PDF geöffnet, legt `main.js` ihn neu an (`destroy`), sonst gelten die Linien des alten Plans.
+- Tests lösen nie einen blockierenden Dialog aus (`confirm`, `alert`, `prompt`): im Fenster der App ersetzen.
 - Zeitgrenzen in Tests (Paket 3) können je nach Rechner schwanken: auf Wackeln achten.
 
 ## Bauweise
