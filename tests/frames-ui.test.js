@@ -4,7 +4,7 @@ import { test, assert, assertEqual, assertClose } from './runner.js';
 import { openInApp, pointer, until } from './app-driver.js';
 import { makeFramesPdf, makePhoto } from './fixtures.js';
 import { MSG } from '../js/messages.js';
-import { formatNumber } from '../js/forms.js';
+import { formatNumber, formatFromTooltip } from '../js/forms.js';
 import { fieldValue } from './pdf-fields.js';
 import { todayString } from '../js/tools/text.js';
 
@@ -220,4 +220,14 @@ test('Foto im Rahmen trägt Datum und Uhrzeit ins Feld dazu ein', async () => {
     a.$('#undo').click();
     assertEqual([a.elements().length, a.field('photo_01_zeit').value], [0, '']);
   }, TALL);
+});
+
+test('Hinweistext statt Formatangabe: Zahl mit Einheit, Datum, Uhrzeit, deutsch und englisch', () => {
+  const volt = { type: 'number', decimals: 2, comma: false, unit: ' V', prepend: false };
+  assertEqual(formatFromTooltip('Zahl · Einheit V · Stellen 2'), volt);
+  assertEqual(formatFromTooltip('Number · unit V · decimals 2'), volt);
+  assertEqual(formatFromTooltip('Number · unit °C · decimals 1'), { ...volt, decimals: 1, unit: ' °C' });
+  assertEqual(formatFromTooltip('Zahl · Einheit % · Stellen 0'), { ...volt, decimals: 0, unit: ' %' });
+  assertEqual([formatFromTooltip('Date dd.mm.yyyy').type, formatFromTooltip('Datum tt.mm.jjjj').pattern], ['date', 'dd.mm.yyyy']);
+  assertEqual([formatFromTooltip('Uhrzeit hh:mm'), formatFromTooltip('Time hh:mm'), formatFromTooltip('Foto einfügen')], [{ type: 'time' }, { type: 'time' }, null]);
 });

@@ -97,7 +97,13 @@ const toIso = (text) => text.replace(DAY, '$3-$2-$1');
 const fromIso = (text) => text.replace(/^(\d{4})-(\d\d)-(\d\d)$/, '$3.$2.$1');
 
 // Ohne Formatangabe hilft der Hinweistext des Felds.
-function formatFromTooltip(text) {
+// Zahl: «Zahl · Einheit V · Stellen 2» oder «Number · unit V · decimals 2».
+export function formatFromTooltip(text) {
+  const unit = /(?:Einheit|unit)\s+([^\s·,;]+)/i.exec(text);
+  if (unit && /Zahl|number/i.test(text)) {
+    const decimals = /(?:Stellen|decimals)\s+(\d+)/i.exec(text);
+    return { type: 'number', decimals: Math.min(Number(decimals?.[1] ?? 0), 10), comma: false, unit: ` ${unit[1]}`, prepend: false };
+  }
   if (/hh:mm/i.test(text)) return { type: 'time' };
   if (/(tt|dd)\.mm\.(jjjj|yyyy)/i.test(text)) return { type: 'date', pattern: DAY_PATTERN };
   return null;
