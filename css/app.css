@@ -1325,8 +1325,73 @@ button.sig-pick svg {
   font-size: 17px;
 }
 
+.pages-header .pages-select {
+  flex: 1 1 40%;
+  border: 1px solid var(--control-line);
+  font-weight: 600;
+}
+
+.pages-header .pages-select[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+}
+
+.pages-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+}
+
+.pages-bulk .pages-count {
+  flex: 1;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pages-bulk button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
+}
+
+/* Beim Auswählen: die Knöpfe je Seite weichen, markierte Seiten tragen ein Häkchen. */
+#pages-panel.selecting .page-actions {
+  display: none;
+}
+
+#pages-panel.selecting .page-thumb {
+  position: relative;
+  cursor: pointer;
+}
+
+#pages-panel.selecting .page-thumb::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: #fff;
+}
+
+#pages-panel.selecting li.picked .page-thumb::before {
+  background: #16324f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 16px no-repeat;
+}
+
+#pages-panel.selecting li.picked {
+  background: var(--accent-soft);
+}
+
 .pages-header .pages-append {
-  width: 100%;
+  flex: 1 1 40%;
   border: 1px solid var(--control-line);
   color: var(--accent);
   font-weight: 600;

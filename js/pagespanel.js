@@ -1,4 +1,5 @@
 // Seitenübersicht: Miniaturen; drehen, löschen, umsortieren, PDF anhängen.
+// «Auswählen»: mehrere Seiten markieren und zusammen drehen, verschieben, löschen.
 // Miniaturen werden erst gezeichnet, wenn sie in die Nähe kommen, eine nach der
 // anderen, und wieder freigegeben.
 import { MSG } from './messages.js';
@@ -39,6 +40,7 @@ export function createPagesPanel(root, store, viewer, { button, getPdfFor, commi
   let session = null; // nur solange offen
   let appending = false;
   let appended = null; // zeigt das Ergebnis in der offenen Übersicht
+  let batch = 0; // jede Aktion auf mehreren Seiten ist ein Rückgängig-Schritt
   // Gilt, solange das Dokument offen ist: ein Anhängen überdauert die Übersicht.
   const lifetime = new AbortController();
 
@@ -62,6 +64,9 @@ export function createPagesPanel(root, store, viewer, { button, getPdfFor, commi
     let painting = null; // { task } der laufenden Miniatur
     let drag = null;
     let dragged = false; // das Loslassen nach dem Ziehen ist kein Antippen
+    let selecting = false; // «Auswählen»: Antippen markiert, statt zu springen
+    const picked = new Set(); // pageId der markierten Seiten
+    let anchor = null; // von hier reicht die Auswahl mit der Umschalttaste
 
     const header = node('header', 'pages-header');
     node('h2', '', header).textContent = 'Seiten';
@@ -74,7 +79,20 @@ export function createPagesPanel(root, store, viewer, { button, getPdfFor, commi
     };
     const undo = headerButton('pages-undo', 'Rückgängig', icon(UNDO));
     const closer = headerButton('pages-close', 'Schliessen', icon(CLOSE));
+    const chooser = headerButton('pages-select', 'Mehrere Seiten auswählen', 'Auswählen');
+    chooser.setAttribute('aria-pressed', 'false');
     const adder = headerButton('pages-append', 'PDF anhängen', 'PDF anhängen');
+    // Leiste für die markierten Seiten; nur im Dokument, solange ausgewählt wird.
+    const bulk = node('div', 'pages-bulk');
+    bulk.setAttribute('role', 'toolbar');
+    bulk.setAttribute('aria-label', 'Markierte Seiten');
+    const count = node('span', 'pages-count', bulk);
+    const everything = headerButton('pages-all', 'Alle Seiten markieren', 'Alle', bulk);
+    const many = {};
+    for (const [name, label, paths] of ACTIONS) {
+      many[name] = headerButton(`pages-many-${name}`, `Markierte: ${label}`, icon(paths), bulk);
+      many[name].dataset.many = name;
+    }
     adder.disabled = appending;
     const input = node('input', '', header);
     Object.assign(input, { type: 'file', accept: 'application/pdf', hidden: true });
@@ -173,10 +191,45 @@ export function createPagesPanel(root, store, viewer, { button, getPdfFor, commi
     }
 
     function mark() {
-      for (const [pageId, { li }] of items) {
+      for (const pageId of [...picked]) if (!items.has(pageId)) picked.delete(pageId);
+      for (const [pageId, { li, thumb }] of items) {
         if (pageId === selected) li.setAttribute('aria-current', 'true');
         else li.removeAttribute('aria-current');
+        li.classList.toggle('picked', picked.has(pageId));
+        if (selecting) thumb.setAttribute('aria-pressed', String(picked.has(pageId)));
+        else thumb.removeAttribute('aria-pressed');
       }
+      const total = items.size;
+      count.textContent = `${picked.size} markiert`;
+      const all = total > 0 && picked.size === total;
+      everything.textContent = all ? 'Keine' : 'Alle';
+      everything.setAttribute('aria-label', all ? 'Markierung aufheben' : 'Alle Seiten markieren');
+      for (const [name, el] of Object.entries(many)) el.disabled = picked.size === 0 || (name === 'delete' && all);
+      many.delete.title = all ? MSG.KEEP_ONE : 'Markierte: Löschen';
+    }
+
+    function setSelecting(on) {
+      selecting = on;
+      if (!on) picked.clear();
+      anchor = null;
+      root.classList.toggle('selecting', on);
+      chooser.textContent = on ? 'Fertig' : 'Auswählen';
+      chooser.setAttribute('aria-pressed', String(on));
+      if (on) header.after(bulk);
+      else bulk.remove();
+      mark();
+    }
+
+    // range: alles von der zuletzt angetippten Seite bis zu dieser.
+    function pick(pageId, range) {
+      const ids = store.get().pages.map(({ id }) => id);
+      if (range && ids.includes(anchor)) {
+        const [from, to] = [ids.indexOf(anchor), ids.indexOf(pageId)].sort((a, b) => a - b);
+        for (const id of ids.slice(from, to + 1)) picked.add(id);
+      } else if (picked.has(pageId)) picked.delete(pageId);
+      else picked.add(pageId);
+      anchor = pageId;
+      mark();
     }
 
     function sync() {
@@ -247,12 +300,54 @@ export function createPagesPanel(root, store, viewer, { button, getPdfFor, commi
       else store.dispatch({ type: 'movePage', pageId, toIndex: indexOf(pageId) + (name === 'up' ? -1 : 1) });
     }
 
+    // Dasselbe für alle markierten Seiten, zusammen ein Rückgängig-Schritt.
+    function actMany(name) {
+      const { pages } = store.get();
+      const ids = pages.map(({ id }) => id).filter((id) => picked.has(id));
+      if (ids.length === 0 || (name === 'delete' && ids.length === pages.length)) return;
+      commit();
+      message = '';
+      batch += 1;
+      const send = (action) => store.dispatch({ ...action, coalesceKey: `pages:${batch}` });
+      if (name === 'left' || name === 'right') {
+        for (const pageId of ids) send({ type: 'rotatePage', pageId, by: name === 'left' ? -90 : 90 });
+      } else if (name === 'delete') {
+        for (const pageId of ids) send({ type: 'removePage', pageId });
+      } else {
+        // Als Block um eine Stelle; wer am Rand oder an einer Markierten ansteht, bleibt.
+        const step = name === 'up' ? -1 : 1;
+        for (const pageId of name === 'up' ? ids : ids.toReversed()) {
+          const now = store.get().pages;
+          const to = indexOf(pageId) + step;
+          if (to >= 0 && to < now.length && !picked.has(now[to].id)) send({ type: 'movePage', pageId, toIndex: to });
+        }
+      }
+    }
+
+    on(bulk, 'click', (event) => {
+      const target = event.target.closest('button');
+      if (target === everything) {
+        const ids = store.get().pages.map(({ id }) => id);
+        if (picked.size === ids.length) picked.clear();
+        else for (const id of ids) picked.add(id);
+        mark();
+      } else if (target?.dataset.many) actMany(target.dataset.many);
+    });
+    on(chooser, 'click', () => setSelecting(!selecting));
+
     on(list, 'click', (event) => {
       const target = event.target.closest('button');
       const pageId = target?.closest('li').dataset.pageId;
       if (!target) return;
       if (target.dataset.act) {
         act(target.dataset.act, pageId);
+      } else if (!dragged && (selecting || event.shiftKey || event.metaKey || event.ctrlKey)) {
+        // Am Mac auch ohne «Auswählen»: mit Befehls- oder Umschalttaste anklicken.
+        if (!selecting) {
+          setSelecting(true);
+          anchor = selected;
+        }
+        pick(pageId, event.shiftKey);
       } else if (!dragged) {
         selected = pageId;
         mark();
@@ -316,7 +411,7 @@ export function createPagesPanel(root, store, viewer, { button, getPdfFor, commi
       endDrag(false);
       dragged = false;
       const thumb = event.target.closest('.page-thumb');
-      if (!thumb || !event.isPrimary || event.button > 0) return;
+      if (!thumb || !event.isPrimary || event.button > 0 || selecting) return;
       const li = thumb.closest('li');
       const { pageId } = li.dataset;
       const touch = event.pointerType === 'touch';
@@ -378,7 +473,9 @@ export function createPagesPanel(root, store, viewer, { button, getPdfFor, commi
       if (event.key === 'Delete' || event.key === 'Backspace') event.stopPropagation();
     });
     on(window, 'keydown', (event) => {
-      if (event.key === 'Escape' && !event.target.closest?.('input, textarea, select, dialog')) close();
+      if (event.key !== 'Escape' || event.target.closest?.('input, textarea, select, dialog')) return;
+      if (selecting) setSelecting(false);
+      else close();
     });
 
     const unsubscribe = store.subscribe(sync);
@@ -395,6 +492,7 @@ export function createPagesPanel(root, store, viewer, { button, getPdfFor, commi
       painting = null;
       for (const item of items.values()) release(item);
       root.replaceChildren();
+      root.classList.remove('selecting');
       root.hidden = true;
     };
   }

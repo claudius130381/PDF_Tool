@@ -12,6 +12,7 @@ export const MSG = {
   CONTENT_MAY_REMAIN: 'Ein Seiteninhalt liess sich nicht lesen. Inhalte gelöschter Seiten können noch in der Datei stecken.',
   APPENDED: 'PDF angehängt.',
   LAST_PAGE: 'Die letzte Seite lässt sich nicht löschen.',
+  KEEP_ONE: 'Eine Seite muss bleiben: alle zusammen lassen sich nicht löschen.',
   SAVE_FAILED: 'Speichern nicht möglich. Das Dokument bleibt offen.',
   CHAR_REPLACED: 'Einige Sonderzeichen liessen sich nicht speichern und wurden durch ? ersetzt.',
   PREPARING: 'Wird vorbereitet …',

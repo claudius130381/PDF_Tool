@@ -419,3 +419,89 @@ test('Querformat angehängt: die Hochformat-Seite bleibt ganz sichtbar', async (
     assert(fullyInWidth(a, 0), 'Seite 1 abgeschnitten');
   }, { pages: 1 });
 });
+
+// --- Mehrere Seiten markieren ---
+
+const choose = (a) => a.$('#pages-panel .pages-select');
+const many = (a, name) => a.$(`#pages-panel [data-many="${name}"]`);
+const picked = (a) => a.rows().map((li) => li.classList.contains('picked'));
+
+test('Auswählen: Antippen markiert, statt zu springen; die Leiste zählt mit', async () => {
+  await withPages(async (a) => {
+    assertEqual([a.$('.pages-bulk'), choose(a).textContent], [null, 'Auswählen']);
+    choose(a).click();
+    assertEqual([choose(a).textContent, a.$('.pages-count').textContent, many(a, 'delete').disabled], ['Fertig', '0 markiert', true]);
+    a.thumb(0).click();
+    a.thumb(2).click();
+    assertEqual([picked(a), a.$('.pages-count').textContent, a.$('#pages-panel').hidden], [[true, false, true], '2 markiert', false]);
+    a.thumb(0).click();
+    assertEqual(picked(a), [false, false, true]);
+    // Alle: dann lässt sich nicht löschen, eine Seite muss bleiben.
+    a.$('.pages-all').click();
+    assertEqual([picked(a), many(a, 'delete').disabled, many(a, 'delete').title, a.$('.pages-all').textContent],
+      [[true, true, true], true, MSG.KEEP_ONE, 'Keine']);
+    choose(a).click();
+    assertEqual([a.$('.pages-bulk'), picked(a)], [null, [false, false, false]]);
+  });
+});
+
+test('Markierte löschen und drehen: je ein Rückgängig-Schritt', async () => {
+  await withPages(async (a) => {
+    const before = a.order();
+    choose(a).click();
+    a.thumb(1).click();
+    a.thumb(3).click();
+    many(a, 'delete').click();
+    assertEqual([a.order(), a.shown(), a.$('.pages-count').textContent], [[before[0], before[2], before[4]], a.order(), '0 markiert']);
+    a.undo();
+    assertEqual([a.order(), a.canUndo()], [before, false]);
+    const wide = (el) => el.getBoundingClientRect().width > el.getBoundingClientRect().height;
+    a.thumb(0).click();
+    a.thumb(2).click();
+    many(a, 'right').click();
+    assertEqual(a.sheets().map(wide), [true, false, true, false, false]);
+    a.undo();
+    assertEqual([a.sheets().map(wide), a.canUndo()], [[false, false, false, false, false], false]);
+  }, { pages: 5 });
+});
+
+test('Markierte verschieben sich als Block; am Rand bleiben sie stehen', async () => {
+  await withPages(async (a) => {
+    const [p1, p2, p3, p4] = a.order();
+    choose(a).click();
+    a.thumb(1).click();
+    a.thumb(2).click();
+    many(a, 'up').click();
+    assertEqual(a.order(), [p2, p3, p1, p4]);
+    many(a, 'up').click();
+    assertEqual(a.order(), [p2, p3, p1, p4]);
+    many(a, 'down').click();
+    many(a, 'down').click();
+    assertEqual([a.order(), picked(a)], [[p1, p4, p2, p3], [false, false, true, true]]);
+  }, { pages: 4 });
+});
+
+test('Am Mac: Befehlstaste markiert einzeln, Umschalttaste einen Bereich', async () => {
+  await withPages(async (a) => {
+    const click = (i, keys) => a.thumb(i).dispatchEvent(new a.win.MouseEvent('click', { bubbles: true, ...keys }));
+    click(1, { metaKey: true });
+    assertEqual([choose(a).textContent, picked(a)], ['Fertig', [false, true, false, false, false]]);
+    click(4, { shiftKey: true });
+    assertEqual(picked(a), [false, true, true, true, true]);
+    a.win.dispatchEvent(new a.win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assertEqual([a.$('#pages-panel').hidden, choose(a).textContent], [false, 'Auswählen']);
+  }, { pages: 5 });
+});
+
+test('iPhone: beim Auswählen sind alle Knöpfe 44 px gross und im Bild', async () => {
+  await withPages(async (a) => {
+    choose(a).click();
+    a.thumb(0).click();
+    assertEqual(a.$('#pages-panel').hidden, false);
+    for (const button of a.all('#pages-panel .pages-header button, #pages-panel .pages-bulk button')) {
+      const box = button.getBoundingClientRect();
+      assert(box.width >= 44 && box.height >= 44 && box.left >= 0 && box.right <= 390,
+        `${button.getAttribute('aria-label')}: ${box.left} ${box.width}×${box.height}`);
+    }
+  }, { size: PHONE });
+});
