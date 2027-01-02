@@ -10,7 +10,7 @@ Alles in diesem Abschnitt lief in Google Chrome auf dem Mac.
 
 | Prüfung | Ergebnis |
 |---|---|
-| Alle Tests | 614 bestanden |
+| Alle Tests | 647 bestanden |
 | Offline starten, ausfüllen, speichern, neue Version erhalten | 19 von 19 Punkten bestanden |
 | Ein Dokument durch alle Werkzeuge, Fenster 1000 × 1700, mit der Maus | bestanden |
 | Dasselbe in Telefongrösse 390 × 844, mit nachgestelltem Finger | bestanden |
@@ -55,6 +55,7 @@ Bereitlegen: ein PDF-Formular, ein eingescanntes PDF, einen grossen Plan, ein zw
 - [ ] **Datum.** In ein Datumsfeld tippen, dann „Heute“. → Das heutige Datum steht als TT.MM.JJJJ im Feld.
 - [ ] **Unterschreiben.** Leiste unten nach links wischen, „Unterschrift“, mit dem Finger zeichnen, „Übernehmen“, auf die Seite tippen. → Die Linie folgt dem Finger, die Seite scrollt dabei nicht. Die Unterschrift lässt sich verschieben und vergrössern.
 - [ ] **Gemerkt.** „Unterschrift“ nochmals antippen. → Die gezeichnete Unterschrift steht zur Auswahl.
+- [ ] **Unterschrift aus Foto.** Auf weissem Papier mit dunklem Stift unterschreiben. „Unterschrift“, „Neue Unterschrift“, „Aus Foto“, das Blatt fotografieren oder ein Foto wählen. → Nur der Schriftzug bleibt, das Papier ist weg. Mit dem Regler „Hintergrund“ lässt sich nachstellen, mit Schwarz oder Blau die Farbe wählen. „Übernehmen“, auf die Seite tippen: dahinter bleibt die Seite sichtbar.
 
 **Text und Markierungen**
 
@@ -63,6 +64,7 @@ Bereitlegen: ein PDF-Formular, ein eingescanntes PDF, einen grossen Plan, ein zw
 - [ ] **Leuchtstift auf einem Scan.** Im eingescannten PDF streichen. → Ein durchscheinender Balken folgt dem Finger.
 - [ ] **Bemerkung.** Werkzeug „Bemerkung“, tippen, schreiben, „Fertig“. → Gelbes Notizsymbol. Mit der Hand angetippt, öffnet es den Text wieder.
 - [ ] **Wolke auf dem Plan.** Plan öffnen, ganz zu sehen eine Wolke ziehen und beschriften. Dann stark hineinzoomen und eine zweite ziehen. → Beide sind beim Zeichnen gut lesbar. Die zweite ist auf dem Plan feiner. Die Beschriftung steht neben der Wolke.
+- [ ] **Wolke mit Pfeil.** Wolke wählen, in der Leiste „mit Pfeil“, eine Wolke ziehen und Text eingeben. → Der Text steht in einem Rahmen neben der Wolke, ein Pfeil zeigt vom Rahmen auf die Wolke. Mit der Hand den Text wegziehen: der Pfeil zeigt weiter auf die Wolke.
 - [ ] **Formen.** Pfeil, Rechteck, Oval und Freihand zeichnen, eines verschieben, eines löschen, dann „Rückgängig“. → Die Seite scrollt beim Zeichnen nicht, das gelöschte Element kommt zurück.
 
 **Fotos**
@@ -105,7 +107,7 @@ Ein Dokument mit allen Werkzeugen bearbeiten und zweimal speichern: einmal ohne 
 - [ ] Unterschrift und Fotos sind in beiden Dateien fest.
 - [ ] Der Text der Bemerkung lässt sich in beiden Dateien lesen.
 - [ ] Liste der Kommentare: Steht die Beschriftung der Wolke einmal oder zweimal da? Bitte notieren, beides ist möglich.
-- [ ] **Safari:** <https://claudius130381.github.io/PDF_Tool/tests/> öffnen und im Vordergrund lassen, bis oben ein Ergebnis steht (rund drei Minuten). → „ALLE BESTANDEN: 642“. Sonst bitte den angezeigten Text schicken. Ausserdem ein eigenes PDF in Safari ausfüllen und speichern. → Die Datei liegt im Ordner „Downloads“ (oder dort, wo Safari nachfragt). In Chrome und Edge öffnet „Speichern“ den Dialog zum Wählen des Orts.
+- [ ] **Safari:** <https://claudius130381.github.io/PDF_Tool/tests/> öffnen und im Vordergrund lassen, bis oben ein Ergebnis steht (rund drei Minuten). → „ALLE BESTANDEN: 647“. Sonst bitte den angezeigten Text schicken. Ausserdem ein eigenes PDF in Safari ausfüllen und speichern. → Die Datei liegt im Ordner „Downloads“ (oder dort, wo Safari nachfragt). In Chrome und Edge öffnet „Speichern“ den Dialog zum Wählen des Orts.
 
 Hilfreich wären auch einige echte Formulare und Pläne. Bisher wurde nur mit selbst erzeugten PDFs geprüft.
 
@@ -131,6 +133,7 @@ Hilfreich wären auch einige echte Formulare und Pläne. Bisher wurde nur mit se
 
 - Zeichen ausserhalb der westeuropäischen Schrift (Emoji, Kyrillisch) werden im gezeichneten Text durch „?“ ersetzt. Die App sagt das.
 - Wolken sind immer rechteckig.
+- Unterschrift aus Foto: gut geht dunkler Stift auf hellem, unliniertem Papier. Linien, Stempel oder Text auf dem Foto bleiben mit stehen.
 - Leuchtstift, Unterstreichen und Durchstreichen lassen sich löschen, aber nicht verschieben.
 - Der Leuchtstift kann bei sehr engen Spalten auch die Nachbarspalte erfassen.
 - Das Symbol einer Bemerkung bleibt auf gedrehten Seiten aufrecht. Andere Programme und auch diese App nach dem Wiederöffnen zeigen es womöglich gedreht oder etwas verschoben.

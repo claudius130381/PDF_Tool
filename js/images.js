@@ -163,6 +163,25 @@ async function encode(source, maxSide, jpeg, mime = 'image/jpeg') {
   return { bytes: new Uint8Array(await blob.arrayBuffer()), mime, width: w, height: h };
 }
 
+// Graustufen eines Fotos, aufrecht, die längste Seite höchstens maxSide:
+// { gray: Uint8Array (0 dunkel bis 255 hell), width, height }. Wirft mit code 'NOT_IMAGE'.
+export async function grayImage(file, maxSide) {
+  const { source } = await open(file);
+  try {
+    const { w, h } = fitSize(source.width, source.height, Math.min(maxSide, Math.sqrt(MAX_CANVAS)));
+    const canvas = draw(source, w, h, '#fff');
+    const { data } = contextOf(canvas).getImageData(0, 0, w, h);
+    freeCanvas(canvas);
+    const gray = new Uint8Array(w * h);
+    for (let i = 0; i < gray.length; i += 1) {
+      gray[i] = Math.round(0.299 * data[4 * i] + 0.587 * data[4 * i + 1] + 0.114 * data[4 * i + 2]);
+    }
+    return { gray, width: w, height: h };
+  } finally {
+    source.close();
+  }
+}
+
 // --- Fotos ---
 
 // quality: Name aus QUALITY. „original“ lässt JPEG und PNG unverändert; die

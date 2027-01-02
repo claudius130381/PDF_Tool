@@ -611,6 +611,43 @@ dialog:focus-visible {
   height: 100%;
 }
 
+#sig-photo-view canvas {
+  display: block;
+  width: 100%;
+  height: clamp(140px, 32dvh, 260px);
+  border: 1px solid var(--control-line);
+  border-radius: 10px;
+  background: #fff;
+  object-fit: contain;
+}
+
+.sig-strength {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.sig-strength input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  accent-color: var(--accent);
+}
+
+.sig-pick img {
+  display: block;
+  object-fit: contain;
+}
+
+#sig-photo {
+  margin-left: 8px;
+  padding: 0 14px;
+  border: 1px solid var(--control-line);
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .sig-inks {
   display: flex;
   justify-content: center;
@@ -671,7 +708,8 @@ dialog:focus-visible {
 }
 
 .sig-pick svg,
-button.sig-pick svg {
+button.sig-pick svg,
+button.sig-pick img {
   width: 140px;
   height: 52px;
   border-radius: 6px;

@@ -7,12 +7,15 @@ import { boundsOf } from '../export/pdfops.js';
 import { normalizeInk, svgPath } from '../ink.js';
 import { turnOf, turnBox, turnAttribute } from '../turn.js';
 import { listSignatures, saveSignature, deleteSignature } from '../storage.js';
+import { grayImage } from '../images.js';
+import { inkAlpha, inkBox, inkPng, paintInk, STRENGTH } from '../sigphoto.js';
 import { MSG } from '../messages.js';
 
 const PLACE_WIDTH = 160; // pt
 const PEN = 2.5; // px auf der Zeichenfläche
 const STEP = 1; // px, dichtere Punkte bringen nichts
 const COLORS = { black: [0, 0, 0], blue: [0, 0.2, 0.7] };
+const PHOTO_SIDE = 1400; // px, längste Seite, auf der die Unterschrift aus dem Foto gesucht wird
 const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" '
   + 'stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9.500 7V4.500h5V7M6.500 7l1 13h9l1-13M10.500 11v5.500M13.500 11v5.500"/></svg>';
 
@@ -135,11 +138,59 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
   let request = 0; // nur das jüngste Vorhaben gilt
   let color = 'black';
   let pressed = null;
+  let photo = null; // Unterschrift aus einem Foto: { gray, width, height, alpha, box }
+  const urls = new Map(); // imageId -> Adresse des Bilds einer Unterschrift aus einem Foto
+  const urlOf = (key, bytes) => {
+    if (!urls.has(key)) urls.set(key, URL.createObjectURL(new Blob([bytes], { type: 'image/png' })));
+    return urls.get(key);
+  };
 
+  const ready = () => (photo ? Boolean(photo.box) : Boolean(pad.ink()));
   const pad = createPad(part('#sig-pad'), {
     signal,
-    onChange: () => { part('#sig-accept').disabled = !pad.ink(); },
+    onChange: () => { part('#sig-accept').disabled = !ready(); },
   });
+
+  // --- Aus einem Foto ---
+
+  // Zeigt, was vom Foto als Unterschrift bleibt, in der gewählten Farbe.
+  function showPhoto() {
+    part('#sig-pad').hidden = Boolean(photo);
+    part('#sig-photo-view').hidden = !photo;
+    if (photo) {
+      photo.alpha = inkAlpha(photo.gray, photo.width, photo.height, Number(part('#sig-strength').value));
+      photo.box = inkBox(photo.alpha, photo.width, photo.height);
+      const canvas = part('#sig-photo-canvas');
+      if (photo.box) paintInk(canvas, photo.alpha, photo.width, photo.box, COLORS[color]);
+      else canvas.width = 0;
+      status(photo.box ? '' : MSG.SIGNATURE_NO_INK);
+    }
+    part('#sig-accept').disabled = !ready();
+  }
+
+  async function readPhoto(file) {
+    const mine = session;
+    status('');
+    let read;
+    try {
+      read = await grayImage(file, PHOTO_SIDE);
+    } catch (error) {
+      console.warn(error);
+      if (session === mine) status(MSG.SIGNATURE_NO_PHOTO);
+      return;
+    }
+    if (session !== mine || !mine) return;
+    photo = read;
+    part('#sig-strength').value = STRENGTH;
+    showPhoto();
+  }
+
+  function dropPhoto() {
+    photo = null;
+    part('#sig-photo-canvas').width = 0;
+    part('#sig-pad').hidden = false;
+    part('#sig-photo-view').hidden = true;
+  }
 
   // --- Platzieren ---
 
@@ -150,7 +201,10 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
     const coalesceKey = newId('sign'); // Bild und Element sind ein Rückgängig-Schritt
     if (!store.get().images[imageId]) {
       const { strokes, color: ink, pen: nib, width: w, height: h } = record;
-      const image = { mime: 'application/x-ink', strokes, color: ink, pen: nib, width: w, height: h };
+      // Aus einem Foto: ein Bild mit durchsichtigem Grund, sonst die Striche.
+      const image = record.png
+        ? { mime: 'image/png', bytes: record.png, width: w, height: h }
+        : { mime: 'application/x-ink', strokes, color: ink, pen: nib, width: w, height: h };
       store.dispatch({ type: 'addImage', id: imageId, image, coalesceKey });
     }
     const element = { id: newId('el'), pageId, type: 'signature', rect, imageId, rotation: transform.rotation };
@@ -213,6 +267,7 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
     const taken = session.saved.some(({ name }) => name === 'Unterschrift');
     part('#sig-name').value = taken ? 'Kürzel' : 'Unterschrift';
     view('draw');
+    dropPhoto();
     pad.clear();
   }
 
@@ -221,6 +276,7 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
     const was = session;
     session = null;
     was?.saving?.abort(); // wer abbricht, will nichts gemerkt haben
+    dropPhoto();
     if (dialog.open) dialog.close();
     return was;
   }
@@ -254,8 +310,15 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
       const name = document.createElement('span');
       name.textContent = record.name;
       const whole = { left: 0, top: 0, width: record.width, height: record.height };
-      pick.append(svg('svg', { viewBox: `0 0 ${record.width} ${record.height}`, 'aria-hidden': 'true' },
-        ...inkPaths(record, whole)), name);
+      if (record.png) {
+        const image = document.createElement('img');
+        image.alt = '';
+        image.src = urlOf(`list-${record.id}`, record.png);
+        pick.append(image, name);
+      } else {
+        pick.append(svg('svg', { viewBox: `0 0 ${record.width} ${record.height}`, 'aria-hidden': 'true' },
+          ...inkPaths(record, whole)), name);
+      }
       pick.addEventListener('click', () => use(record));
       const remove = document.createElement('button');
       remove.type = 'button';
@@ -290,10 +353,13 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
   }
 
   async function accept() {
-    const ink = pad.ink();
-    if (!ink || !session) return;
+    if (!session || !ready()) return;
     const mine = session;
     part('#sig-accept').disabled = true; // kein zweites Mal
+    const ink = photo
+      ? { png: await inkPng(photo.alpha, photo.width, photo.box, COLORS[color]), width: photo.box.w, height: photo.box.h }
+      : pad.ink();
+    if (session !== mine) return;
     const record = { name: part('#sig-name').value.trim() || 'Unterschrift', color: COLORS[color], ...ink };
     let kept = true;
     mine.saving = new AbortController();
@@ -352,12 +418,27 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
         other.setAttribute('aria-pressed', String(other === button));
       }
       pad.setColor(COLORS[color]);
+      if (photo) showPhoto();
     };
     button.addEventListener('click', choose, { signal });
     if (button.dataset.ink === color) choose();
   }
-  on('#sig-new', 'click', draw);
-  on('#sig-clear', 'click', () => pad.clear());
+  on('#sig-new', 'click', () => {
+    status('');
+    draw();
+  });
+  on('#sig-clear', 'click', () => {
+    dropPhoto();
+    status('');
+    pad.clear();
+  });
+  on('#sig-photo', 'click', () => part('#sig-photo-file').click());
+  on('#sig-photo-file', 'change', () => {
+    const [file] = part('#sig-photo-file').files;
+    part('#sig-photo-file').value = ''; // dasselbe Foto soll erneut wählbar sein
+    if (file) readPhoto(file);
+  });
+  on('#sig-strength', 'input', showPhoto);
   on('#sig-accept', 'click', accept);
   on('#sig-cancel', 'click', abort);
   on('#sig-cancel-choose', 'click', abort);
@@ -374,7 +455,10 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
     const centre = [x + width / 2, y + height / 2];
     const frame = turnBox(area, turn, centre);
     const corners = [frame.left, frame.top, frame.left + frame.width, frame.top + frame.height];
-    const paths = image ? inkPaths(image, boxOf(fitRect(image.width, image.height, corners))) : [];
+    // Aus einem Foto: das Bild, eingepasst wie die Striche.
+    const paths = !image ? [] : image.bytes
+      ? [svg('image', { href: urlOf(el.imageId, image.bytes), x: frame.left, y: frame.top, width: frame.width, height: frame.height })]
+      : inkPaths(image, boxOf(fitRect(image.width, image.height, corners)));
     return svg('g', {},
       svg('rect', { class: 'bounds', x, y, width, height }),
       svg('rect', { class: 'hit', x, y, width, height }),
@@ -407,6 +491,8 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
     destroy() {
       reset();
       listening.abort();
+      for (const url of urls.values()) URL.revokeObjectURL(url);
+      urls.clear();
     },
   };
 }

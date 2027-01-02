@@ -438,3 +438,112 @@ test('Verlorener Zeiger: der nächste Strich wird gezeichnet', async () => {
     assertEqual(a.all('#sig-pad path').length, 2);
   });
 });
+
+// --- Unterschrift aus einem Foto ---
+
+// Foto eines Blatts: Papier mit Schatten von links (hell 215, dunkel 150) und
+// darauf ein dunkler Schriftzug. ink: false lässt den Schriftzug weg.
+async function paperPhoto({ ink = true } = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 800;
+  canvas.height = 500;
+  const ctx = canvas.getContext('2d');
+  const shade = ctx.createLinearGradient(0, 0, 800, 0);
+  shade.addColorStop(0, 'rgb(150 150 150)');
+  shade.addColorStop(1, 'rgb(215 215 215)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, 800, 500);
+  if (ink) {
+    ctx.strokeStyle = 'rgb(25 25 60)';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(200, 300);
+    ctx.bezierCurveTo(260, 150, 320, 380, 400, 250);
+    ctx.bezierCurveTo(450, 180, 520, 330, 600, 220);
+    ctx.stroke();
+  }
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+  return new File([blob], 'unterschrift.jpg', { type: 'image/jpeg' });
+}
+
+async function choosePhoto(a, file) {
+  const transfer = new a.win.DataTransfer();
+  transfer.items.add(new a.win.File([await file.arrayBuffer()], file.name, { type: file.type }));
+  a.$('#sig-photo-file').files = transfer.files;
+  a.$('#sig-photo-file').dispatchEvent(new a.win.Event('change'));
+}
+
+test('Aus Foto: Papier samt Schatten wird durchsichtig, zugeschnitten auf den Schriftzug; Regler und Farbe wirken', async () => {
+  const { inkAlpha, inkBox } = await import('../js/sigphoto.js');
+  const { grayImage } = await import('../js/images.js');
+  const { gray, width, height } = await grayImage(await paperPhoto(), 1400);
+  assertEqual([width, height], [800, 500]);
+  const alpha = inkAlpha(gray, width, height);
+  const at = (x, y) => alpha[y * width + x];
+  // Im dunklen wie im hellen Teil des Papiers durchsichtig, auf dem Strich deckend.
+  assertEqual([at(20, 20), at(780, 480), at(100, 250), at(700, 100), at(200, 300) > 200], [0, 0, 0, 0, true]);
+  const box = inkBox(alpha, width, height);
+  assert(box.x > 150 && box.x < 200 && box.x + box.w > 600 && box.x + box.w < 650, `Ausschnitt ${JSON.stringify(box)}`);
+  assert(box.y > 150 && box.y + box.h < 360, `Ausschnitt ${JSON.stringify(box)}`);
+  const blank = await grayImage(await paperPhoto({ ink: false }), 1400);
+  assertEqual(inkBox(inkAlpha(blank.gray, blank.width, blank.height), blank.width, blank.height), null);
+});
+
+test('Aus Foto: wählen, übernehmen, gemerkt, platziert; in der Datei mit durchsichtigem Grund', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    await a.openSheet();
+    await choosePhoto(a, await paperPhoto());
+    await until(() => !a.$('#sig-photo-view').hidden, 'Foto gelesen');
+    assertEqual([a.$('#sig-pad').hidden, a.$('#sig-accept').disabled, a.$('#sig-status').hidden], [true, false, true]);
+    const canvas = a.$('#sig-photo-canvas');
+    assert(canvas.width > 380 && canvas.width < 480 && canvas.height < 220, `Vorschau ${canvas.width}×${canvas.height}`);
+    // Ganz links am Regler gilt fast nichts mehr als Tinte, rechts wieder.
+    const slide = (value) => {
+      a.$('#sig-strength').value = value;
+      a.$('#sig-strength').dispatchEvent(new a.win.Event('input', { bubbles: true }));
+    };
+    slide(100);
+    assertEqual(a.$('#sig-accept').disabled, false);
+    slide(50);
+    a.$('[data-ink="blue"]').click();
+    const pixel = canvas.getContext('2d').getImageData(Math.round(canvas.width / 2), 0, 1, canvas.height).data;
+    const solid = [...Array(canvas.height).keys()].find((y) => pixel[4 * y + 3] > 200);
+    assert(solid !== undefined && pixel[4 * solid + 2] > 150 && pixel[4 * solid] < 30, 'nicht blau');
+    await a.accept();
+    const [stored] = await a.stored();
+    // Die App läuft in einem eigenen Fenster: ihr Uint8Array ist nicht das des Tests.
+    assertEqual([stored.name, stored.png?.constructor.name, stored.png.length > 500, stored.strokes], ['Unterschrift', 'Uint8Array', true, undefined]);
+    const element = await a.place([0.5, 0.5]);
+    assert(element.querySelector('image')?.getAttribute('href').startsWith('blob:'), 'kein Bild');
+    assertClose(a.frameOf(element).width / a.scale(), 160, 1);
+    // Gespeichert: Teil der Seite; um den Schriftzug bleibt das Papier des PDFs weiss.
+    const bytes = await a.save();
+    assertEqual((await annotsOf(bytes, 0)).length, 0);
+    const box = a.frameOf(element);
+    const page = a.page().getBoundingClientRect();
+    const scale = a.scale();
+    const rect = [(box.left - page.left) / scale, (page.bottom - box.bottom) / scale, (box.right - page.left) / scale, (page.bottom - box.top) / scale];
+    const drawn = await renderPage(bytes, 0);
+    const inked = drawn.ink(rect);
+    const whole = (rect[2] - rect[0]) * (rect[3] - rect[1]) * 4; // Bildpunkte bei Massstab 2
+    assert(inked > 200 && inked < whole * 0.25, `${inked} von ${whole} Bildpunkten gefärbt`);
+    // Im Blatt steht sie zur Auswahl, als Bild.
+    await a.openSheet();
+    assertEqual([a.$('#sig-choose').hidden, a.all('#sig-list img').length], [false, 1]);
+  });
+});
+
+test('Aus Foto ohne Schriftzug: Meldung, nicht annehmbar; «Löschen» führt zurück zum Zeichnen', async () => {
+  await inApp(await makeTextPdf(1), async (a) => {
+    await a.openSheet();
+    await choosePhoto(a, await paperPhoto({ ink: false }));
+    await until(() => !a.$('#sig-status').hidden, 'Meldung');
+    assertEqual([a.$('#sig-status').textContent, a.$('#sig-accept').disabled], [MSG.SIGNATURE_NO_INK, true]);
+    a.$('#sig-clear').click();
+    assertEqual([a.$('#sig-pad').hidden, a.$('#sig-photo-view').hidden, a.$('#sig-status').hidden], [false, true, true]);
+    await choosePhoto(a, new File(['kein Bild'], 'notiz.txt', { type: 'text/plain' }));
+    await until(() => !a.$('#sig-status').hidden, 'Meldung');
+    assertEqual(a.$('#sig-status').textContent, MSG.SIGNATURE_NO_PHOTO);
+  });
+});

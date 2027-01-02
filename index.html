@@ -101,9 +101,15 @@
     </div>
     <div id="sig-draw">
       <div id="sig-pad" role="img" aria-label="Zeichenfläche"></div>
+      <div id="sig-photo-view" hidden>
+        <canvas id="sig-photo-canvas" role="img" aria-label="Unterschrift aus dem Foto"></canvas>
+        <label class="sig-strength">Hintergrund <input type="range" id="sig-strength" min="0" max="100" step="1" aria-label="Wie viel als Unterschrift gilt"></label>
+      </div>
+      <input type="file" id="sig-photo-file" accept="image/*" hidden>
       <div class="sig-inks" role="group" aria-label="Farbe">
         <button type="button" data-ink="black" aria-label="Schwarz" title="Schwarz"><span class="swatch" style="background:#000"></span></button>
         <button type="button" data-ink="blue" aria-label="Blau" title="Blau"><span class="swatch" style="background:rgb(0 51 179)"></span></button>
+        <button type="button" id="sig-photo">Aus Foto</button>
       </div>
       <label class="sig-name">Name <input type="text" id="sig-name" maxlength="40" autocomplete="off"></label>
       <p class="sig-note">Wird nur auf diesem Gerät gemerkt.</p>
