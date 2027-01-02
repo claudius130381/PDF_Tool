@@ -624,6 +624,34 @@ export async function makeOwnerProtectedPdf() {
 
 const CORNER_COLORS = ['#ff0000', '#00c000', '#0000ff', '#ffd000'];
 
+// Safari legt in selbst erzeugte Bilder eigene Angaben (EXIF, Photoshop, eXIf).
+// Die Vorlagen sollen in jedem Browser ohne sie beginnen.
+function bare(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const parts = [];
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+    parts.push(bytes.subarray(0, 2));
+    let at = 2;
+    while (at + 4 <= bytes.length && bytes[at] === 0xff && bytes[at + 1] !== 0xda) {
+      const end = at + 2 + view.getUint16(at + 2);
+      if (![0xe1, 0xed, 0xfe].includes(bytes[at + 1])) parts.push(bytes.subarray(at, end));
+      at = end;
+    }
+    parts.push(bytes.subarray(at));
+  } else if (bytes[0] === 0x89 && bytes[1] === 0x50) {
+    parts.push(bytes.subarray(0, 8));
+    for (let at = 8; at + 12 <= bytes.length;) {
+      const end = at + 12 + view.getUint32(at);
+      const type = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
+      if (!['eXIf', 'iTXt', 'tEXt', 'zTXt', 'tIME'].includes(type)) parts.push(bytes.subarray(at, end));
+      at = end;
+    }
+  } else {
+    return bytes;
+  }
+  return new Uint8Array(parts.flatMap((part) => [...part]));
+}
+
 // Foto mit den Ecken rot, grün, blau, gelb (oben links, oben rechts, unten
 // links, unten rechts) und etwas Körnung, damit die Dateigrösse der Pixelzahl folgt.
 // alpha: die Mitte bleibt durchsichtig, ohne Körnung.
@@ -652,7 +680,7 @@ export async function makePhoto(width, height, { type = 'image/jpeg', quality = 
   });
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
   canvas.width = 0;
-  return new Uint8Array(await blob.arrayBuffer());
+  return bare(new Uint8Array(await blob.arrayBuffer()));
 }
 
 // Setzt einem JPEG ein EXIF-Segment mit dieser Ausrichtung voran, wie eine Kamera.

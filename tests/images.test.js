@@ -1,5 +1,5 @@
 // Fotos lesen und verkleinern.
-import { test, assert, assertEqual, assertThrows } from './runner.js';
+import { test, assert, assertEqual, assertThrows, skip } from './runner.js';
 import {
   QUALITY, fitSize, estimateBytes, prepareImage, prepareImages, previewImage, inspectImage,
 } from '../js/images.js';
@@ -194,6 +194,9 @@ test('Nicht zerlegbares JPEG: „Original“ kodiert in voller Grösse neu, aufr
     hinten: afterStart(raw, gpsSegment(6), [0, 1, 2]),
   };
   for (const [where, bytes] of Object.entries(garbled)) {
+    // Safari zeigt ein so beschädigtes JPEG gar nicht an: dort meldet die App „kein Bild“.
+    const readable = await createImageBitmap(new Blob([bytes])).then((bitmap) => (bitmap.close(), true), () => false);
+    if (!readable) skip('dieser Browser liest kein beschädigtes JPEG');
     const image = await prepareImage(fileOf(bytes), 'original');
     assertEqual([image.width, image.height, image.orientation], [600, 800, undefined], where);
     assertEqual(await cornersOf(image), ['blau', 'rot', 'gelb', 'grün'], where);
@@ -234,7 +237,9 @@ test('PNG mit Transparenz: Original bleibt PNG, sonst auf Weiss', async () => {
 });
 
 test('Andere Bildformate werden auch in „Original“ zu JPEG', async () => {
-  const image = await prepareImage(fileOf(await makePhoto(300, 200, { type: 'image/webp' }), 'a.webp', 'image/webp'), 'original');
+  const webp = await makePhoto(300, 200, { type: 'image/webp' });
+  if (readImageHeader(webp)) skip('dieser Browser erzeugt kein WebP'); // sondern ein PNG
+  const image = await prepareImage(fileOf(webp, 'a.webp', 'image/webp'), 'original');
   assertEqual([image.mime, image.width, image.height], ['image/jpeg', 300, 200]);
 });
 

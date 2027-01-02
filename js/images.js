@@ -160,7 +160,9 @@ async function encode(source, maxSide, jpeg, mime = 'image/jpeg') {
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, mime, jpeg));
   freeCanvas(canvas);
   if (!blob) throw notImage(new Error('Canvas liefert keine Daten'));
-  return { bytes: new Uint8Array(await blob.arrayBuffer()), mime, width: w, height: h };
+  // Safari schreibt eigene Angaben (EXIF, Photoshop) hinein: die fallen gleich weg.
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  return { bytes: withoutMetadata(bytes) ?? bytes, mime, width: w, height: h };
 }
 
 // Graustufen eines Fotos, aufrecht, die längste Seite höchstens maxSide:

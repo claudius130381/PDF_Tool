@@ -323,7 +323,12 @@ const dataUrl = (blob) => new Promise((resolve, reject) => {
 async function screenOf(a, id) {
   await a.show(id);
   const layer = a.page(id).querySelector('svg.overlay');
-  await until(() => [...layer.querySelectorAll('image')].every((node) => node.hasAttribute('href')), 'Fotos auf der Seite');
+  const photos = () => [...layer.querySelectorAll('image')];
+  await until(() => photos().every((node) => node.hasAttribute('href')), 'Fotos auf der Seite').catch((error) => {
+    const missing = photos().filter((node) => !node.hasAttribute('href')).length;
+    const where = layer.ownerDocument.visibilityState === 'visible' ? 'sichtbar' : 'im Hintergrund';
+    throw new Error(`${error.message}: ${missing} von ${photos().length} ohne Bild, Seite ${id}, Fenster ${where}`);
+  });
   const { width, height } = a.page(id).getBoundingClientRect();
   const copy = layer.cloneNode(true);
   copy.querySelectorAll('.selection').forEach((node) => node.remove());

@@ -24,7 +24,13 @@ const cloud = (a, from, to, text) => {
   a.draw(from, to);
   type(a, text);
 };
-const labelBox = (a, i = 0) => a.elements()[i].querySelector('.cloud-label .hit')?.getBoundingClientRect() ?? null;
+// Ausgeblendet: ohne Fläche. Safari misst auch dann noch die Masse aus den Attributen.
+function labelBox(a, i = 0) {
+  const hit = a.elements()[i].querySelector('.cloud-label .hit');
+  if (!hit) return null;
+  const hidden = hit.ownerDocument.defaultView.getComputedStyle(hit.closest('.cloud-label')).display === 'none';
+  return hidden ? new DOMRect() : hit.getBoundingClientRect();
+}
 const middle = (box) => [box.left + box.width / 2, box.top + box.height / 2];
 const rectOf = (annot) => annot.Rect.map((value) => Math.round(value));
 async function vertices(bytes) {
