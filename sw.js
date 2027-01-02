@@ -3,7 +3,7 @@
 // hier nie vorbei, und fremde Adressen werden nie angefragt.
 //
 // VERSION und PRECACHE schreibt tools/release.py. Nicht von Hand ändern.
-const VERSION = 14;
+const VERSION = 15;
 const PRECACHE = {
   'css/app.css': 'sha256-ADGLwU4wD/63MBdFJGES2xw8NdYpSMAjDHUV6yjh96Q=',
   'icons/apple-touch-icon.png': 'sha256-IWXx5b786Ir80Gcc5tKubs9omaIkTvVOBYIsANGH3tE=',
@@ -23,18 +23,19 @@ const PRECACHE = {
   'js/export/elements.js': 'sha256-WBpgGPolN1UIWQyN0Ub+dQ7LDf5XrZrHRzrd7sXPPoY=',
   'js/export/forms.js': 'sha256-ClUwdPdbMD53jMnqmHKuea6R/GRBcRWWD79ZJlWgpyo=',
   'js/export/images.js': 'sha256-qVIGNcQz6ylJsNRFaIbTTXsrm5hnqJBO6IsvggqYd1M=',
-  'js/export/index.js': 'sha256-o9WOgyVuvjN9N7sm2OqIIraNa02pRpCeHsiE1TYhZa4=',
+  'js/export/index.js': 'sha256-Kw5NJXbzeHA5o7vOkKeXzzDSUihkALOqtbN9SRhyBNU=',
   'js/export/isolate.js': 'sha256-bnnDqzbC7gWjbHx5DGa77YS9deH37GWvace6eFmUwg4=',
   'js/export/pages.js': 'sha256-E+lH1f43UVM0B/8GUbaz8kqXxaBi0EOxYb82uZcQol8=',
   'js/export/pdfops.js': 'sha256-vqBFaYm6bcioJLznPLRaxcPCjGeP/456HWQ2DmUNQSk=',
   'js/export/prune.js': 'sha256-MIkcEj1H2bioymM7Z9BDKECpRQzfSVLDidHJ5uzfaK4=',
+  'js/export/roundtrip.js': 'sha256-8qX1AhsOZdDJzg1KPCtdCV6aqDdm7ZbsC/WLgwGb0oc=',
   'js/forms.js': 'sha256-Mhr3nDChivkJDMt/jgZhlmv0m3g9rZiqly19wUmy+8Y=',
   'js/geometry.js': 'sha256-CIZgV55HSSMmpSabvztGOAG4LafxnTvbDUZ8ovk3xNo=',
   'js/history.js': 'sha256-Gup0/l2l5832v2ea2VDnlgPVeM9Wr1Tyn7TAWK4ovzk=',
   'js/hit.js': 'sha256-PPPkAVSq0MlpY1wtXxK0KigCcVJ3zmpZJbI5Jp4svKw=',
   'js/images.js': 'sha256-5H0lOQ3Xf046Fqgyl7bLyZJnqmi4ni7wYSq93AzhEOM=',
   'js/ink.js': 'sha256-aNRcIsmyzR/Z0aXyXf1xFipOulesr1DJ76mRyLr4BeQ=',
-  'js/main.js': 'sha256-YoK7HRVzC7x4MmVnQRMZdgjeW91ZUC+0JTEERKlrK1I=',
+  'js/main.js': 'sha256-9UHx7519QZpYSo1LNxRGhYAw0IJX+flVXZlBZrpNWYE=',
   'js/messages.js': 'sha256-1miyvhtgjMnjeC14A7b9qp/Nun8W75oUTw94ifN1fDI=',
   'js/model.js': 'sha256-S14QHAHbqcOAgpBoOfnyL6hgvSradM4Wbteg5OXxKqs=',
   'js/offline.js': 'sha256-uGkh5l56wdrWc/fnb8sDPDRCgQp0Rbprhh/+WunhuVw=',
