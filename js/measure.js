@@ -13,6 +13,8 @@ const TOTAL_GAP = 2; // Abstand der Linie fürs Gesamtmass, mal Schriftgrösse
 const ARC_RADIUS = 3; // Bogen beim Winkel, mal Schriftgrösse (höchstens so lang wie ein Schenkel)
 const ARC_STEP = Math.PI / 36; // 5° je Teilstück des Bogens
 const EPS = 1e-9;
+const SAME_POINT = 0.01; // pt: näher beieinander zählt als derselbe Punkt
+const MIN_POINTS = { distance: 2, chain: 2, area: 1, angle: 3 }; // darunter gibt es nichts zu zeichnen
 
 const add = ([x, y], [dx, dy], by = 1) => [x + dx * by, y + dy * by];
 const sub = ([ax, ay], [bx, by]) => [ax - bx, ay - by];
@@ -26,6 +28,8 @@ const leftOf = ([x, y]) => [-y, x];
 // --- Massstab und Eingaben ---
 
 const positive = (value) => value > 0 && Number.isFinite(value);
+// Nur mit einem solchen Massstab gibt es eine Zahl.
+const usable = (scale) => positive(scale?.ratio);
 
 export function parseScale(text) {
   const match = /^\s*(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)\s*$/.exec(text);
@@ -147,6 +151,8 @@ function scaleSuffix({ ratio, calibrated }, pageScale) {
 
 // --- Geometrie ---
 
+const decimalsOf = (el) => el.decimals ?? DEFAULT_DECIMALS[el.unit];
+
 const label = (text, at, angle) => ({ text, at, angle, anchor: 'middle' });
 
 // Winkel im Benutzerraum, unter dem eine Zahl entlang u auf der um rotation
@@ -183,18 +189,19 @@ function lineGeometry(el, view, suffix) {
     ends.map((foot) => shifted(foot)),
     ...feet.map(({ foot }) => tick(shifted(foot))),
     // Hilfslinien vom Messpunkt zur Masslinie.
-    ...feet.map(({ point, foot }) => [point, shifted(foot)]).filter(([a, b]) => length(a, b) > 0.01),
+    ...feet.map(({ point, foot }) => [point, shifted(foot)]).filter(([a, b]) => length(a, b) > SAME_POINT),
   ];
   const labels = [];
-  if (!el.scale) return { strokes, labels }; // ohne Massstab nie eine Zahl
+  // Ohne Massstab nie eine Zahl; ebenso, wenn die ersten zwei Punkte keine Richtung geben.
+  if (!usable(el.scale) || length(el.points[0], el.points[1]) <= SAME_POINT) return { strokes, labels };
 
   const write = (a, b, by) => {
-    const text = formatLength(distanceMm(a, b, el.scale, view.userUnit), el.unit, el.decimals) + suffix;
+    const text = formatLength(distanceMm(a, b, el.scale, view.userUnit), el.unit, decimalsOf(el)) + suffix;
     labels.push(labelAlong(text, shifted(a, by), shifted(b, by), el.size, view.rotation));
   };
   for (let i = 1; i < feet.length; i += 1) {
     // Zwei Punkte mit demselben Fusspunkt geben keinen Abschnitt.
-    if (feet[i].along - feet[i - 1].along > 0.01) write(feet[i - 1].foot, feet[i].foot);
+    if (feet[i].along - feet[i - 1].along > SAME_POINT) write(feet[i - 1].foot, feet[i].foot);
   }
   if (el.kind === 'chain' && el.total) {
     const further = offset + (offset < 0 ? -TOTAL_GAP : TOTAL_GAP) * el.size;
@@ -231,9 +238,9 @@ function areaGeometry(el, view, suffix) {
   const { points } = el;
   const strokes = [[...points, points[0]]];
   // Ohne Massstab, ohne Fläche oder mit gekreuztem Umriss keine Zahl.
-  if (!el.scale || Math.abs(twiceArea(points)) < EPS || selfIntersects(points)) return { strokes, labels: [] };
-  const lines = [formatArea(areaMm2(points, el.scale, view.userUnit), el.unit, el.decimals) + suffix];
-  if (el.perimeter) lines.push(`U ${formatLength(perimeterMm(points, el.scale, view.userUnit), el.unit, el.decimals)}${suffix}`);
+  if (!usable(el.scale) || Math.abs(twiceArea(points)) < EPS || selfIntersects(points)) return { strokes, labels: [] };
+  const lines = [formatArea(areaMm2(points, el.scale, view.userUnit), el.unit, decimalsOf(el)) + suffix];
+  if (el.perimeter) lines.push(`U ${formatLength(perimeterMm(points, el.scale, view.userUnit), el.unit, decimalsOf(el))}${suffix}`);
   return { strokes, labels: labelBlock(lines, centroid(points), el.size, view.rotation) };
 }
 
@@ -248,8 +255,10 @@ function angleGeometry(el, view) {
   const sweep = Math.atan2(Math.sin(to - from), Math.cos(to - from)); // der kurze Weg
   const radius = Math.min(ARC_RADIUS * el.size, ...legs);
   const around = (angle, r) => add(vertex, [Math.cos(angle), Math.sin(angle)], r);
-  const steps = Math.max(1, Math.ceil(Math.abs(sweep) / ARC_STEP));
-  strokes.push(Array.from({ length: steps + 1 }, (_, i) => around(from + (sweep * i) / steps, radius)));
+  if (Math.abs(sweep) > 1e-6) { // bei 0° gibt es keinen Bogen
+    const steps = Math.ceil(Math.abs(sweep) / ARC_STEP);
+    strokes.push(Array.from({ length: steps + 1 }, (_, i) => around(from + (sweep * i) / steps, radius)));
+  }
 
   // Die Zahl steht auf der Winkelhalbierenden, so weit aussen, dass sie den
   // Bogen nicht berührt.
@@ -274,7 +283,8 @@ function cornersOf({ text, at, angle }, size) {
 // -> { strokes: Linienzüge, labels: [{ text, at, angle, anchor }], bounds }
 // at ist die Mitte der Grundlinie, angle in Grad im Benutzerraum.
 export function measureGeometry(el, view) {
-  const suffix = el.scale ? scaleSuffix(el.scale, view.pageScale) : '';
+  if (el.points.length < MIN_POINTS[el.kind]) return { strokes: [], labels: [], bounds: [0, 0, 0, 0] };
+  const suffix = usable(el.scale) ? scaleSuffix(el.scale, view.pageScale) : '';
   const build = { area: areaGeometry, angle: angleGeometry }[el.kind] ?? lineGeometry;
   const { strokes, labels } = build(el, view, suffix);
   const inked = strokes.flat().flatMap(([x, y]) => [[x - el.width, y - el.width], [x + el.width, y + el.width]]);

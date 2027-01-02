@@ -196,6 +196,49 @@ test('Geometrie des Winkels: Schenkel, Bogen und Gradzahl, ohne Massstab', () =>
   assertEqual(measureGeometry({ ...el, points: [[100, 100], [100, 100], [200, 100]] }, FLAT).labels, []);
 });
 
+test('Kettenmass ohne Richtung (erste zwei Punkte gleich oder fast gleich): keine Zahl, kein Gesamtmass', () => {
+  for (const second of [[0, 0], [0.006, 0.007]]) {
+    const el = dimension({ kind: 'chain', points: [[0, 0], second, [100, 50]], total: true });
+    const { strokes, labels } = measureGeometry(el, FLAT);
+    assertEqual(labels, [], JSON.stringify(second));
+    assert(!strokes.some((s) => s.some(([, y]) => Math.abs(y - 20) < 1)), 'Gesamtmasslinie gezeichnet');
+  }
+});
+
+test('Zu wenige Punkte: nichts zu zeichnen, kein Fehler', () => {
+  for (const [kind, points] of [['distance', []], ['distance', [[1, 1]]], ['chain', [[1, 1]]], ['area', []], ['angle', [[1, 1], [9, 9]]]]) {
+    assertEqual(measureGeometry(dimension({ kind, points }), FLAT), { strokes: [], labels: [], bounds: [0, 0, 0, 0] }, `${kind} ${points.length}`);
+  }
+});
+
+test('Ohne Angabe der Stellen gilt die Vorgabe der Einheit', () => {
+  const line = (unit) => texts(measureGeometry(dimension({ unit, decimals: undefined, points: [[0, 0], [pt(1234), 0]] }), FLAT));
+  assertEqual(['m', 'cm', 'mm'].flatMap(line), ['1.23 m', '123.4 cm', '1234 mm']);
+  const square = [[0, 0], [pt(2000), 0], [pt(2000), pt(2000)], [0, pt(2000)]];
+  const area = dimension({ kind: 'area', decimals: undefined, perimeter: true, points: square });
+  assertEqual(texts(measureGeometry(area, FLAT)), ['4.00 m²', 'U 8.00 m']);
+});
+
+test('Unbrauchbarer Massstab: keine Zahl; der Winkel braucht keinen', () => {
+  const bad = [undefined, {}, ...[0, -100, NaN, Infinity].map((ratio) => ({ ratio, calibrated: false }))];
+  for (const scale of bad) {
+    for (const kind of ['distance', 'chain', 'area']) {
+      const el = dimension({ kind, scale, points: [[0, 0], [90, 0], [90, 90]] });
+      const { strokes, labels } = measureGeometry(el, { ...FLAT, pageScale: hundred });
+      assertEqual(labels, [], `${kind} ${scale?.ratio}`);
+      assert(strokes.length > 0, kind);
+    }
+  }
+  const angle = dimension({ kind: 'angle', scale: { ratio: 0 }, decimals: 1, points: [[90, 0], [0, 0], [0, 90]] });
+  assertEqual(texts(measureGeometry(angle, FLAT)), ['90.0°']);
+});
+
+test('Winkel 0°: Zahl ohne Bogen', () => {
+  const el = dimension({ kind: 'angle', decimals: 1, points: [[200, 100], [100, 100], [300, 100]] });
+  const { strokes, labels } = measureGeometry(el, FLAT);
+  assertEqual([strokes, labels.map((label) => label.text)], [[el.points], ['0.0°']]);
+});
+
 test('Rahmen umschliesst Striche und Beschriftungen', () => {
   const { bounds: [x0, y0, x1, y1] } = measureGeometry(dimension(), FLAT);
   const half = 7 / 2 / Math.SQRT2;
