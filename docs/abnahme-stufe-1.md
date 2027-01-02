@@ -10,7 +10,7 @@ Alles in diesem Abschnitt lief in Google Chrome auf dem Mac.
 
 | Prüfung | Ergebnis |
 |---|---|
-| Alle Tests | 756 bestanden |
+| Alle Tests | 771 bestanden |
 | Offline starten, ausfüllen, speichern, neue Version erhalten | 19 von 19 Punkten bestanden |
 | Ein Dokument durch alle Werkzeuge, Fenster 1000 × 1700, mit der Maus | bestanden |
 | Dasselbe in Telefongrösse 390 × 844, mit nachgestelltem Finger | bestanden |
@@ -112,7 +112,7 @@ Ein Dokument mit allen Werkzeugen bearbeiten und zweimal speichern: einmal ohne 
 - [ ] Unterschrift und Fotos sind in beiden Dateien fest.
 - [ ] Der Text der Bemerkung lässt sich in beiden Dateien lesen.
 - [ ] Liste der Kommentare: Steht die Beschriftung der Wolke einmal oder zweimal da? Bitte notieren, beides ist möglich.
-- [ ] **Safari:** <https://claudius130381.github.io/PDF_Tool/tests/> öffnen und im Vordergrund lassen, bis oben ein Ergebnis steht (rund drei Minuten). → „ALLE BESTANDEN: 756“, am Mac mit dem Zusatz „davon … hier nicht ausführbar“ (Finger-Tests und eine Prüfung, die nur auf dem eigenen Rechner läuft). Sonst bitte den angezeigten Text schicken. Ausserdem ein eigenes PDF in Safari ausfüllen und speichern. → Die Datei liegt im Ordner „Downloads“ (oder dort, wo Safari nachfragt). In Chrome und Edge öffnet „Speichern“ den Dialog zum Wählen des Orts.
+- [ ] **Safari:** <https://claudius130381.github.io/PDF_Tool/tests/> öffnen und im Vordergrund lassen, bis oben ein Ergebnis steht (rund drei Minuten). → „ALLE BESTANDEN: 771“, am Mac mit dem Zusatz „davon … hier nicht ausführbar“ (Finger-Tests und eine Prüfung, die nur auf dem eigenen Rechner läuft). Sonst bitte den angezeigten Text schicken. Ausserdem ein eigenes PDF in Safari ausfüllen und speichern. → Die Datei liegt im Ordner „Downloads“ (oder dort, wo Safari nachfragt). In Chrome und Edge öffnet „Speichern“ den Dialog zum Wählen des Orts.
 
 Hilfreich wären auch einige echte Formulare und Pläne. Bisher wurde nur mit selbst erzeugten PDFs geprüft.
 
