@@ -3,7 +3,7 @@
 // hier nie vorbei, und fremde Adressen werden nie angefragt.
 //
 // VERSION und PRECACHE schreibt tools/release.py. Nicht von Hand ändern.
-const VERSION = 39;
+const VERSION = 40;
 const PRECACHE = {
   'css/app.css': 'sha256-YZ0Ti9v70EK6giUdaMj83sXQGX9xGzA0u5a5iUOe3l8=',
   'icons/apple-touch-icon.png': 'sha256-IWXx5b786Ir80Gcc5tKubs9omaIkTvVOBYIsANGH3tE=',
@@ -17,19 +17,20 @@ const PRECACHE = {
   'js/cloudpath.js': 'sha256-OckeKa/IPH/tq3OF/3KDpMPDHJhED29z+iedsIXwxXY=',
   'js/coords.js': 'sha256-nnT9AMW/XBJ7PW8F44XjBD7TjTjwrvq+9cDxBdj2Gs4=',
   'js/draft.js': 'sha256-U7KAYjq8GZdtky9q3SXq1iOw/R3YxHY7+1JlqTujM8Y=',
-  'js/draftformat.js': 'sha256-COuOxCrWrzivi4/JRSiY6MDGb3I7M01oo13mMRww9bk=',
+  'js/draftformat.js': 'sha256-i/I/g6vdHmc1gm9xL5eZOtssnzrRmpyaENaqmc3sIok=',
   'js/exif.js': 'sha256-OXNBFsciDtRdQXgUsu+AuDFFkmqOuHEXa7vlC2lsIvE=',
   'js/export/content.js': 'sha256-48/uBp3xk3JQNdJiFBU95RE3l6y8OsRlGsbXZdUB464=',
-  'js/export/elements.js': 'sha256-eeD/YFHD2NIGYE3pNooxNjWeE0Hc2Kc0Rh2v3Nqexp0=',
+  'js/export/elements.js': 'sha256-h7ypHUp/3TRDgZWR+MTtT3QoKiorCPeIPNMNTtoX1f4=',
   'js/export/font.js': 'sha256-0LP0A0zrdxMTiP7DIpiyx+XlgCurlTbLXm72UNxhUe8=',
   'js/export/forms.js': 'sha256-6TNzRQ2MNnFlHHvj9VMBiU8ijxnE8ZMCAso3tztjXts=',
   'js/export/images.js': 'sha256-EbdgSsfmKVUWNxajHMHoQ45nuRVb6DBLUyYrbD/Gy6A=',
-  'js/export/index.js': 'sha256-YxbxS1bDbxEsBgztMCSguXBJDstjqqgWM7sVEvrohSk=',
+  'js/export/index.js': 'sha256-LWMeTmLnQ72rfRdnCt25KUajKE2vxD+FLUthOIwl/ls=',
   'js/export/isolate.js': 'sha256-bnnDqzbC7gWjbHx5DGa77YS9deH37GWvace6eFmUwg4=',
+  'js/export/measure.js': 'sha256-jl/zC8BkLts6y2LkvXxckSC8dKG1rW2OTxcEyvrqnXE=',
   'js/export/pages.js': 'sha256-Wz8UnR+LH1NhMPd9VgC9Owl4Zz+ZC1ce8fYDmhCKTmk=',
   'js/export/pdfops.js': 'sha256-ZCvGHeBWFWsz5NIHodvSJcP/LyX4cRzxiFqU2/1q6Uo=',
   'js/export/prune.js': 'sha256-MIkcEj1H2bioymM7Z9BDKECpRQzfSVLDidHJ5uzfaK4=',
-  'js/export/roundtrip.js': 'sha256-8qX1AhsOZdDJzg1KPCtdCV6aqDdm7ZbsC/WLgwGb0oc=',
+  'js/export/roundtrip.js': 'sha256-rrY7OwsDkE4rUlNwUUFXca6xtGoIZUW4+NeKuEnSP2Q=',
   'js/forms.js': 'sha256-t6Tle+egQM+Ke4QymDCVpXBy8EO1Y+wIWsVi8DtJImM=',
   'js/geometry.js': 'sha256-CIZgV55HSSMmpSabvztGOAG4LafxnTvbDUZ8ovk3xNo=',
   'js/history.js': 'sha256-Gup0/l2l5832v2ea2VDnlgPVeM9Wr1Tyn7TAWK4ovzk=',
@@ -37,7 +38,7 @@ const PRECACHE = {
   'js/images.js': 'sha256-SLxXOgsthK3BbgaZB6mUqw0XaxwVLlxdpd2eks0+c/c=',
   'js/ink.js': 'sha256-aNRcIsmyzR/Z0aXyXf1xFipOulesr1DJ76mRyLr4BeQ=',
   'js/loupe.js': 'sha256-hGTTrge1GkIh8bGPSEwTpB24cFcBknYTGkDJDCjbDAk=',
-  'js/main.js': 'sha256-LMac9KG+p65j2+ZIMvCbBaIqrMA1CKxVEq0AlCOoCQU=',
+  'js/main.js': 'sha256-zCJ2Sf45pcZZiO2Kzt3vG6NqJ1V/SLW2YX4LB48DbB4=',
   'js/measure.js': 'sha256-inDcHlJP6/GSM66LZTlEM2GyQ2I71UTnH3dykq7xIXo=',
   'js/messages.js': 'sha256-ZPqMLSwuG6Myl1kOsrDq/zHtcFvql80QIWjXpaqXx7I=',
   'js/model.js': 'sha256-7tUOD850giZBpwx41BuX1v7uX5HHPU3kevicXbDuw58=',
