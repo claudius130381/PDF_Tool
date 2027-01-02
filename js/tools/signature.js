@@ -31,6 +31,10 @@ const inkPaths = (ink, { left, top, width, height }) => ink.strokes.map((stroke)
 }));
 
 const boxOf = ([x0, y0, x1, y1]) => ({ left: x0, top: y0, width: x1 - x0, height: y1 - y0 });
+// Viele Formulare haben statt eines Unterschriftsfelds ein Textfeld dieses Namens.
+const SIGN_NAME = /(^|[^a-z])sign|signatur|unterschrift|visum/i;
+const signable = (field) => field.kind === 'signature'
+  || (field.kind === 'text' && SIGN_NAME.test(`${field.name} ${field.tooltip}`));
 
 // Die Zeichenfläche: sammelt Striche in CSS-Pixeln. onChange nach jeder Änderung.
 function createPad(root, { signal, onChange }) {
@@ -174,12 +178,15 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
     });
   }
 
+  // Ein Textfeld als Unterschriftsfeld: die Unterschrift steht auf seiner
+  // Grundlinie und darf nach oben so hoch hinausragen, wie das Feld hoch ist.
   function intoField(record, field) {
     const page = store.get().pages.find((p) => p.docId === 'd1' && p.srcIndex === field.pageIndex);
     const transform = page && viewer.transformFor(page.id);
     if (!transform) return;
     const { left, top, width, height } = transform.rectToScreen(field.rect);
-    add(record, page.id, transform, boxOf(fitRect(record.width, record.height, [left, top, left + width, top + height])));
+    const above = field.kind === 'text' ? Math.min(height, top) : 0;
+    add(record, page.id, transform, boxOf(fitRect(record.width, record.height, [left, top - above, left + width, top + height])));
   }
 
   function fieldAt([x, y], pageId) {
@@ -187,7 +194,7 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
     if (page?.docId !== 'd1') return null;
     return fields.find((field) => {
       const [x0, y0, x1, y1] = field.rect;
-      return field.kind === 'signature' && !field.readOnly && field.pageIndex === page.srcIndex
+      return signable(field) && !field.readOnly && field.pageIndex === page.srcIndex
         && x >= Math.min(x0, x1) && x <= Math.max(x0, x1) && y >= Math.min(y0, y1) && y <= Math.max(y0, y1);
     }) ?? null;
   }

@@ -12,6 +12,8 @@ const MARGIN = 4; // px zum Seitenrand
 const DATE_LENGTH = 10; // TT.MM.JJJJ
 const FOCUS_WIDTH = 160; // px, so breit wird ein schmales Feld im Fokus höchstens
 const KINDS = { Tx: 'text', Ch: 'choice', Sig: 'signature' };
+const MIN_FRAME = 36; // pt, kleiner ist eine Schaltfläche kein Fotorahmen
+const PHOTO_NAME = /photo|foto|bild|image|picture/i;
 
 // --- Lesen ---
 
@@ -65,15 +67,25 @@ function readStates(doc) {
 
 const first = (value) => (Array.isArray(value) ? value[0] : value) ?? '';
 
+// Fotorahmen: eine Schaltfläche, über die Acrobat ein Bild lädt.
+function isPhotoFrame(data) {
+  if (!data.pushButton) return false;
+  const [x0, y0, x1, y1] = data.rect;
+  if (Math.abs(x1 - x0) < MIN_FRAME || Math.abs(y1 - y0) < MIN_FRAME) return false;
+  const script = Object.values(data.actions ?? {}).flat().join(' ');
+  return script.includes('buttonImportIcon') || PHOTO_NAME.test(`${data.fieldName} ${data.alternativeText ?? ''}`);
+}
+
 function describe(data, pageIndex) {
-  const kind = data.checkBox ? 'checkbox' : data.radioButton ? 'radio' : KINDS[data.fieldType];
+  const photo = isPhotoFrame(data);
+  const kind = photo ? 'photo' : data.checkBox ? 'checkbox' : data.radioButton ? 'radio' : KINDS[data.fieldType];
   const field = {
     name: data.fieldName,
     kind,
     pageIndex,
     rect: [...data.rect],
     value: '',
-    readOnly: Boolean(data.readOnly),
+    readOnly: !photo && Boolean(data.readOnly),
     multiline: Boolean(data.multiLine),
     // Zeichnet pdf.js den Inhalt selbst auf die Seite? Siehe viewer.js.
     painted: Boolean(data.hasOwnCanvas),
@@ -96,6 +108,7 @@ function describe(data, pageIndex) {
 }
 
 // Ein Eintrag je Widget: { name, kind, pageIndex, rect, value, readOnly,
+// (kind 'photo': ein Fotorahmen, ohne Wert)
 // multiline, options?, exportValue? } sowie painted, rotation, fontSize, tooltip
 // und je nach Art maxLength, labels oder exclusive (Ankreuzfeld, dessen value
 // der exportValue des angekreuzten Widgets oder '' ist). pdf ist das Dokument aus
@@ -107,7 +120,7 @@ export async function readFields(pdf, source = null) {
     const page = await pdf.getPage(pageIndex + 1);
     const annotations = await page.getAnnotations({ intent: 'display' });
     return annotations
-      .filter((data) => data.subtype === 'Widget' && !data.hidden && !data.pushButton)
+      .filter((data) => data.subtype === 'Widget' && !data.hidden && (!data.pushButton || isPhotoFrame(data)))
       .map((data) => ({ data, field: describe(data, pageIndex) }))
       .filter(({ field }) => field.kind);
   }));
@@ -125,7 +138,7 @@ export async function readFields(pdf, source = null) {
   return widgets.map(({ data, field }) => {
     if (field.exclusive) field.value = checked.get(field.name) ?? '';
     // Ein Widget ohne Eintrag im Formular liesse sich nicht speichern.
-    if (!Object.hasOwn(known, field.name)) field.readOnly = true;
+    if (!Object.hasOwn(known, field.name) && field.kind !== 'photo') field.readOnly = true;
     if (field.kind === 'radio') {
       const option = (state) => states.radios.get(field.name)?.get(state) ?? state;
       field.exportValue = option(data.buttonValue);
@@ -215,7 +228,7 @@ function placeInput(el, field, transform, focused) {
 // sie mit dem Speicher gleich. fieldsOfPage: Einträge von readFields,
 // transform: wie viewer.transformFor. Liefert { update(transform), destroy() };
 // update nach Zoom oder Drehung verschiebt nur, der Fokus bleibt.
-export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSignatureField } = {}) {
+export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSignatureField, onPhotoField } = {}) {
   const layer = pageEl.querySelector('.formLayer');
   const doc = layer.ownerDocument;
   let current = transform;
@@ -258,6 +271,14 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
     el.type = 'button';
     el.setAttribute('aria-label', `Unterschriftsfeld ${title(field)}`);
     el.addEventListener('click', () => onSignatureField?.(field));
+    return { field, el };
+  }
+
+  function photo(field) {
+    const el = create('button', 'form-photo', field);
+    el.type = 'button';
+    el.setAttribute('aria-label', `Foto einfügen: ${title(field)}`);
+    el.addEventListener('click', () => onPhotoField?.(field));
     return { field, el };
   }
 
@@ -319,7 +340,9 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
     el.setAttribute('aria-label', title(field));
     const entry = { field, el };
     if (tag === 'select') {
-      const options = [['', ''], ...field.options.map((value, i) => [value, field.labels[i]])];
+      // Der leere Eintrag, wenn die Liste nicht schon einen hat.
+      const blank = field.options.includes('') ? [] : [['', '']];
+      const options = [...blank, ...field.options.map((value, i) => [value, field.labels[i]])];
       // Ein Wert aus der Datei, der nicht zur Liste gehört, bleibt sichtbar.
       if (field.value && !field.options.includes(field.value)) options.push([field.value, field.value]);
       for (const [value, text] of options) el.add(new doc.defaultView.Option(text, value));
@@ -351,6 +374,23 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
       el.scrollLeft = 0;
     });
     el.addEventListener(tag === 'select' ? 'change' : 'input', () => dispatch(field, el.value, key));
+    // Das vergrösserte Feld liegt über seinen Nachbarn: ein Tipp auf deren Platz gilt ihnen.
+    if (tag === 'input') {
+      el.addEventListener('click', (event) => {
+        if (doc.activeElement !== el) return;
+        const box = layer.getBoundingClientRect();
+        const [x, y] = [event.clientX - box.left, event.clientY - box.top];
+        const holds = (other) => {
+          const { left, top, width, height } = current.rectToScreen(other.rect);
+          return x >= left && x <= left + width && y >= top && y <= top + height;
+        };
+        if (holds(field)) return;
+        const other = entries.find((one) => one !== entry && !one.field.readOnly && holds(one.field));
+        if (!other) return;
+        if (isTyped(other.field)) other.el.focus();
+        else other.el.click();
+      });
+    }
     el.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' && !(event.key === 'Enter' && tag === 'input' && !event.isComposing)) return;
       event.stopPropagation();
@@ -360,6 +400,7 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
   }
 
   const entries = fieldsOfPage.map((field) => {
+    if (field.kind === 'photo') return photo(field);
     if (field.readOnly) return readOnly(field);
     if (field.kind === 'signature') return signature(field);
     return isButton(field) ? toggle(field) : typed(field);
@@ -390,7 +431,9 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
       const { field, el, hit } = entry;
       if (hit) continue;
       const rect = current.rectToScreen(field.rect);
-      if (field.readOnly) {
+      if (field.kind === 'photo') {
+        setBox(el, rect);
+      } else if (field.readOnly) {
         setBox(el, rect);
         el.style.fontSize = px(Math.min(DEFAULT_SIZE * current.scale, rect.height * 0.75));
       } else if (field.kind === 'signature') {
@@ -418,7 +461,7 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
 }
 
 // Die Eingaben für alle Seiten von „d1“; folgt Zoom und Änderungen der Seiten.
-export function createForms({ viewer, store, fields, onSignatureField }) {
+export function createForms({ viewer, store, fields, onSignatureField, onPhotoField }) {
   const byPage = new Map(); // pageIndex -> Felder
   for (const field of fields) {
     if (!byPage.has(field.pageIndex)) byPage.set(field.pageIndex, []);
@@ -444,7 +487,7 @@ export function createForms({ viewer, store, fields, onSignatureField }) {
         continue;
       }
       const element = viewer.pageElement(page.id);
-      mounted.set(page.id, { element, layer: mountFormLayer(element, ofPage, transform, store, { onSignatureField }) });
+      mounted.set(page.id, { element, layer: mountFormLayer(element, ofPage, transform, store, { onSignatureField, onPhotoField }) });
     }
   }
 

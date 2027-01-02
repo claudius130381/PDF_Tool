@@ -16,6 +16,7 @@ export const TESTS = [
   'forms',
   'forms-export',
   'forms-ui',
+  'frames-ui',
   'storage',
   'ink',
   'export-image',

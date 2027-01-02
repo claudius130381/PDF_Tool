@@ -3,6 +3,7 @@ import { newId } from '../model.js';
 import { svg } from '../svg.js';
 import { openPdf } from '../viewer.js';
 import { boundsOf } from '../export/pdfops.js';
+import { fitRect } from '../coords.js';
 import { turnOf, turnBox, turnAttribute } from '../turn.js';
 import { prepareImages, previewImage } from '../images.js';
 import { buildPhotoPagesPdf, captionElement, gridCells } from '../photopages.js';
@@ -18,8 +19,9 @@ const SCREEN_SIDE = { 1: 2000, 2: 2000, 4: 1000, 6: 1000 };
 // aus index.html. addDocument(docId, opened) meldet, womit Seiten eines neuen
 // Dokuments angezeigt werden (wie openPdf), vor der Aktion appendDoc.
 // onDone(text): fertig oder abgebrochen; text nennt unlesbare Dateien.
-// Liefert { options, open(), setOption(key), destroy() }.
-export function createPhotoTool({ viewer, store, overlay, root, dialog, library, camera, addDocument, onDone }) {
+// fields: wie readFields; die mit kind 'photo' sind Fotorahmen des Formulars.
+// Liefert { options, open(), setOption(key), intoFrame(field), destroy() }.
+export function createPhotoTool({ viewer, store, overlay, root, dialog, library, camera, fields = [], addDocument, onDone }) {
   const previews = createPreviews(root, (imageId) => store.get().images[imageId]);
   const nodes = new Map(); // id des Elements -> sein <image>; so flackert beim Ziehen nichts
 
@@ -113,6 +115,34 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
   }
 
   let placed = null; // eben auf die Seite gesetztes Foto
+  let frame = null; // angetippter Fotorahmen: die Auswahl füllt ihn und die folgenden
+  let leftover = 0; // Fotos, für die kein Rahmen mehr frei war
+
+  // Der Rahmen und die danach, soweit ihre Seite noch da ist.
+  function framesFrom(field) {
+    const all = fields.filter((one) => one.kind === 'photo');
+    const { pages } = store.get();
+    return all.slice(all.indexOf(field)).map(({ rect, pageIndex }) => (
+      { rect, pageId: pages.find((page) => page.docId === 'd1' && page.srcIndex === pageIndex)?.id }
+    )).filter(({ pageId }) => pageId);
+  }
+
+  // Je Rahmen ein Foto, ganz sichtbar und in der Mitte. Ein Rückgängig-Schritt.
+  function placeInFrames(images, frames) {
+    const coalesceKey = newId('photo');
+    return images.map((image, i) => {
+      const { pageId, rect: box } = frames[i];
+      const transform = viewer.transformFor(pageId);
+      const { left, top, width, height } = transform.rectToScreen(box);
+      const [x0, y0, x1, y1] = fitRect(image.width, image.height, [left, top, left + width, top + height]);
+      const rect = boundsOf([transform.toPdf([x0, y0]), transform.toPdf([x1, y1])]);
+      const imageId = newId('img');
+      const element = { id: newId('el'), pageId, type: 'image', rect, imageId, rotation: transform.rotation };
+      store.dispatch({ type: 'addImage', id: imageId, image, coalesceKey });
+      store.dispatch({ type: 'addElement', element, coalesceKey });
+      return element.id;
+    });
+  }
 
   async function insert({ files, captions, quality, target, perPage }, job) {
     const progress = (done, total) => job.step(MSG.PHOTO_STEP(Math.min(done + 1, total), total), done, total);
@@ -120,7 +150,12 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
     job.signal.throwIfAborted();
     const skipped = new Set(failed.map(({ index }) => index));
     if (images.length > 0) {
-      if (target === 'page') placed = placeOnPage(images[0]);
+      if (target === 'frames') {
+        const frames = framesFrom(frame);
+        leftover = Math.max(0, images.length - frames.length);
+        const ids = placeInFrames(images.slice(0, frames.length), frames);
+        if (ids.length === 1) [placed] = ids;
+      } else if (target === 'page') placed = placeOnPage(images[0]);
       else await addPages(images, captions.filter((_, i) => !skipped.has(i)), perPage, job);
     }
     return failed.map(({ name }) => name);
@@ -129,9 +164,12 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
   const sheet = createPhotoSheet(dialog, {
     insert,
     onClose(text) {
-      onDone(text); // mit der Hand lässt sich das Foto gleich verschieben
+      // mit der Hand lässt sich das Foto gleich verschieben
+      onDone([text, leftover > 0 && MSG.PHOTO_NO_FRAME(leftover)].filter(Boolean).join(' '));
       if (placed) overlay.select(placed);
       placed = null;
+      frame = null;
+      leftover = 0;
     },
   });
 
@@ -141,7 +179,7 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
     input.addEventListener('change', () => {
       const files = [...input.files];
       input.value = ''; // dasselbe Foto soll erneut wählbar sein
-      sheet.add(files);
+      sheet.add(files, { framed: Boolean(frame) });
     }, { signal });
   }
   dialog.querySelector('#photo-add').addEventListener('click', () => library.click(), { signal });
@@ -149,8 +187,19 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
 
   return {
     options: {},
-    open: () => library.click(), // braucht einen frischen Klick
-    setOption(key) { (key === 'capture' ? camera : library).click(); },
+    open() { // braucht einen frischen Klick
+      frame = null;
+      library.click();
+    },
+    setOption(key) {
+      frame = null;
+      (key === 'capture' ? camera : library).click();
+    },
+    // Fotos wählen, die diesen Rahmen und die folgenden füllen.
+    intoFrame(field) {
+      frame = field;
+      library.click();
+    },
     destroy() {
       listening.abort();
       sheet.destroy();

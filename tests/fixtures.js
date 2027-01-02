@@ -81,6 +81,37 @@ export async function makeFormPdf() {
   return doc.save({ updateFieldAppearances: false });
 }
 
+// Wie Formulare aus der Praxis: enge Felder nebeneinander, eine Auswahl mit
+// eigenem leerem Eintrag, ein Textfeld für die Unterschrift und Fotorahmen
+// (Schaltflächen, über die Acrobat ein Bild lädt): zwei auf Seite 1, einer auf
+// Seite 2. „ok“ ist eine gewöhnliche kleine Schaltfläche.
+export async function makeFramesPdf() {
+  const { doc } = await newDoc();
+  const first = doc.addPage(A4);
+  const second = doc.addPage(A4);
+  const form = doc.getForm();
+  const { context } = doc;
+  form.createTextField('nummer').addToPage(first, { x: 50, y: 780, width: 140, height: 14 });
+  form.createTextField('datum').addToPage(first, { x: 200, y: 780, width: 110, height: 14 });
+  const result = form.createDropdown('ergebnis');
+  result.addOptions(['', 'Ja', 'Nein']);
+  result.addToPage(first, { x: 330, y: 780, width: 100, height: 14 });
+  form.createTextField('signature').addToPage(first, { x: 300, y: 600, width: 250, height: 20 });
+  const script = context.register(context.obj({ S: 'JavaScript', JS: PDFString.of('event.target.buttonImportIcon();') }));
+  const button = (name, page, rect) => {
+    const ref = context.register(context.obj({
+      Type: 'Annot', Subtype: 'Widget', FT: 'Btn', Ff: 65536, T: PDFString.of(name), Rect: rect, F: 4, P: page.ref, A: script,
+    }));
+    page.node.addAnnot(ref);
+    form.acroForm.addField(ref);
+  };
+  button('photo_01', first, [40, 300, 290, 490]);
+  button('photo_02', first, [305, 300, 555, 490]);
+  button('photo_03', second, [40, 500, 290, 690]);
+  button('ok', first, [40, 250, 100, 270]);
+  return doc.save({ updateFieldAppearances: false });
+}
+
 // Unterschriftsfelder mit deckendem (rotem) Erscheinungsbild, wie fremde
 // Programme sie anlegen. Alle Widgets teilen sich dasselbe /AP. „Signiert“ hat
 // schon einen Wert (/V).

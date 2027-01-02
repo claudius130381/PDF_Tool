@@ -29,6 +29,8 @@ export const MSG = {
   PHOTO_READING: (n, total) => `Fotos werden gelesen … ${n} von ${total}`,
   PHOTO_STEP: (n, total) => `Foto ${n} von ${total} …`,
   PHOTO_HEAVY: 'So viele grosse Fotos brauchen viel Speicher, auf dem iPhone kann die App beim Speichern abstürzen. „Mittel“ ist hier sicherer.',
+  PHOTO_FRAMES: 'Die Fotos füllen die Rahmen der Reihe nach, beginnend beim angetippten.',
+  PHOTO_NO_FRAME: (n) => `Für ${n} Foto(s) war kein Rahmen mehr frei.`,
   PHOTO_PAGES: 'Seiten werden erstellt …',
   PHOTO_NOT_INSERTED: 'Die Fotos liessen sich nicht einfügen. Mit weniger Fotos oder kleinerer Qualität nochmals versuchen.',
   DRAFT_FOUND: (when) => `Letzten Arbeitsstand von ${when} wiederherstellen?`,

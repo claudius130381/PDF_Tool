@@ -19,7 +19,8 @@ const megabytes = (bytes) => `ca. ${Math.max(0.1, bytes / 1e6).toFixed(1)} MB`;
 // dialog: das <dialog> aus index.html.
 // insert(choice, { signal, step(text, done, total) }) fügt ein und liefert die
 //   Namen der Dateien, die doch unlesbar waren. choice: { files, captions,
-//   quality, target: 'page'|'pages', perPage }.
+//   quality, target: 'page'|'pages'|'frames', perPage }.
+//   'frames': das Blatt wurde für Fotorahmen geöffnet, siehe add.
 // onClose(text): Blatt zu; text nennt unlesbare Dateien, sonst ''.
 export function createPhotoSheet(dialog, { insert, onClose }) {
   const part = (selector) => dialog.querySelector(selector);
@@ -60,8 +61,8 @@ export function createPhotoSheet(dialog, { insert, onClose }) {
     part('#photo-progress').hidden = !job;
     part('#photo-insert').disabled = !ready || Boolean(job);
     part('#photo-capture').hidden = !isTouch();
-    part('#photo-target').hidden = count !== 1;
-    part('#photo-grid').hidden = count < 2;
+    part('#photo-target').hidden = count !== 1 || session.framed;
+    part('#photo-grid').hidden = count < 2 || session.framed;
     press('#photo-quality', 'quality', choice.quality);
     press('#photo-target', 'target', choice.target);
     press('#photo-grid', 'grid', choice.perPage);
@@ -71,9 +72,10 @@ export function createPhotoSheet(dialog, { insert, onClose }) {
     part('#photo-total').textContent = ready ? `${megabytes(estimate(choice.quality))} insgesamt` : '';
     if (reading > 0) part('#photo-total').textContent = MSG.PHOTO_READING(count - reading + 1, count);
     const heavy = ready && choice.quality === 'original' && estimate('original') > HEAVY;
-    part('#photo-hint').textContent = heavy ? MSG.PHOTO_HEAVY : '';
-    part('#photo-hint').hidden = !heavy;
-    for (const { caption } of items) caption.hidden = onPage();
+    const hint = heavy ? MSG.PHOTO_HEAVY : session.framed && count > 1 ? MSG.PHOTO_FRAMES : '';
+    part('#photo-hint').textContent = hint;
+    part('#photo-hint').hidden = !hint;
+    for (const { caption } of items) caption.hidden = onPage() || session.framed;
     const text = failures();
     part('#photo-status').textContent = text;
     part('#photo-status').hidden = !text;
@@ -254,7 +256,7 @@ export function createPhotoSheet(dialog, { insert, onClose }) {
         files: mine.items.map(({ file }) => file),
         captions: mine.items.map(({ caption }) => caption.value.trim()),
         quality: choice.quality,
-        target: onPage() ? 'page' : 'pages',
+        target: mine.framed ? 'frames' : onPage() ? 'page' : 'pages',
         perPage: mine.items.length === 1 ? 1 : choice.perPage,
       }, { signal: job.signal, step });
       if (session !== mine) return;
@@ -293,9 +295,10 @@ export function createPhotoSheet(dialog, { insert, onClose }) {
 
   return {
     // Öffnet das Blatt mit diesen Dateien oder hängt sie an die Liste an.
-    add(files) {
+    // framed: die Fotos kommen in die Fotorahmen des Formulars.
+    add(files, { framed = false } = {}) {
       if (files.length === 0 || session?.job) return;
-      session ??= { items: [], failed: [], reading: false, job: null };
+      session ??= { items: [], failed: [], reading: false, job: null, framed };
       session.items.push(...files.map(addRow));
       render();
       if (!dialog.open) {

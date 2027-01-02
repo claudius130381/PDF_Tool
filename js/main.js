@@ -188,6 +188,7 @@ function build(state, pdfs, fields) {
     dialog: $('#photo-sheet'),
     library: $('#photo-files'),
     camera: $('#photo-camera'),
+    fields,
     addDocument: (docId, doc) => pdfs.set(docId, doc),
     onDone: (text) => {
       backToHand();
@@ -195,7 +196,11 @@ function build(state, pdfs, fields) {
     },
   });
   current.forms = createForms({
-    viewer, store, fields, onSignatureField: (field) => tools.signature.sign(field),
+    viewer,
+    store,
+    fields,
+    onSignatureField: (field) => tools.signature.sign(field),
+    onPhotoField: (field) => tools.photo.intoFrame(field),
   });
   current.panel = createPagesPanel($('#pages-panel'), store, viewer, {
     button: $('#pages'),

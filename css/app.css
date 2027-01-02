@@ -1050,6 +1050,17 @@ button.sig-pick svg {
   background: var(--field);
 }
 
+/* Fotorahmen: unsichtbare Tippfläche über dem Rahmen des Formulars. */
+.formLayer .form-photo.form-photo {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
 /* Auch unter dem Zeiger deckend. */
 .formLayer .form-today.form-today:hover,
 .formLayer .form-today.form-today:active {
