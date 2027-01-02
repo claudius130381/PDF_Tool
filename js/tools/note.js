@@ -1,6 +1,7 @@
 // Bemerkung: Tippen setzt ein Symbol; der Text steht in einer Sprechblase.
 import { newId } from '../model.js';
 import { svg, cssColor } from '../svg.js';
+import { planFactor } from '../cloudpath.js';
 import { NOTE_SIZE, NOTE_FILL, NOTE_BORDER, NOTE_FRAME, NOTE_LINES } from '../export/elements.js';
 
 const BUBBLE_WIDTH = 260; // px
@@ -8,7 +9,7 @@ const MARGIN = 4; // px Abstand zum Seitenrand und zum Symbol
 
 // Aufrecht am Bildschirm, x, y ist die linke obere Ecke.
 export function drawNote(el, transform) {
-  const { scale } = transform;
+  const scale = transform.scale * ((el.size ?? NOTE_SIZE) / NOTE_SIZE); // el.size: auf grossen Plänen grösser
   const [x, y] = transform.toScreen([el.x, el.y]);
   const size = NOTE_SIZE * scale;
   const points = (list) => list.map(([u, v]) => `${x + u * scale},${y + v * scale}`).join(' ');
@@ -38,7 +39,7 @@ export function createNoteTool({ viewer, store, overlay }) {
       viewer.pageElement(el.pageId).querySelector('svg.overlay').append(preview);
     }
     const [x, y] = transform.toScreen([el.x, el.y]);
-    const size = NOTE_SIZE * transform.scale;
+    const size = (el.size ?? NOTE_SIZE) * transform.scale;
     const clamp = (value, room) => Math.max(MARGIN, Math.min(value, room - MARGIN));
     bubble.style.width = `${Math.min(BUBBLE_WIDTH, transform.width - 2 * MARGIN)}px`;
     const { offsetWidth: width, offsetHeight: height } = bubble;
@@ -104,12 +105,13 @@ export function createNoteTool({ viewer, store, overlay }) {
 
   function create(pt, pageId) {
     const transform = viewer.transformFor(pageId);
-    const size = NOTE_SIZE * transform.scale;
+    const side = Math.round(NOTE_SIZE * planFactor(transform.scale));
+    const size = side * transform.scale;
     // Der Tipp ist die Mitte; das Symbol bleibt auf der Seite.
     const clamp = (value, room) => Math.max(0, Math.min(value - size / 2, room - size));
     const [sx, sy] = transform.toScreen(pt);
     const [x, y] = transform.toPdf([clamp(sx, transform.width), clamp(sy, transform.height)]);
-    open({ id: newId('el'), pageId, type: 'note', x, y, text: '' }, true);
+    open({ id: newId('el'), pageId, type: 'note', x, y, text: '', ...(side !== NOTE_SIZE && { size: side }) }, true);
   }
 
   overlay.registerDrawer('note', drawNote, { resizable: false, onTap: (el) => open(el, false) });

@@ -18,6 +18,11 @@ const EDGES = [
 
 const between = (value, min, max) => Math.max(min, Math.min(value, max));
 
+// Um so viel wächst Neues (Text, Häkchen, Bemerkung, Strich), wenn die Seite
+// beim Massstab scale (CSS-Pixel je Punkt) klein zu sehen ist: auf einem grossen
+// Plan bleibt es lesbar, auf einer A4-Seite in üblicher Ansicht ist es 1.
+export const planFactor = (scale) => between(0.6 / scale, 1, 8);
+
 // Grössen einer neuen Wolke beim Massstab scale (CSS-Pixel je Punkt): herausgezoomt
 // (grosse Pläne) wachsen sie, damit Bogen, Strich und Schrift zu sehen bleiben.
 export const cloudSizes = (scale) => ({

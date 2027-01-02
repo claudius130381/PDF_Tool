@@ -3,6 +3,7 @@ import { newId } from '../model.js';
 import { svg, cssColor } from '../svg.js';
 import { layoutText, LINE_HEIGHT, BASELINE } from '../export/pdfops.js';
 import { markStrokes, markWidth } from '../export/elements.js';
+import { planFactor } from '../cloudpath.js';
 import { turnOf, turnBox, turnAttribute, placeField } from '../turn.js';
 
 const TEXT_WIDTH = 200; // pt, neuer Text
@@ -11,6 +12,7 @@ const MIN_FONT_PX = 16; // darunter zoomt Safari beim Tippen in die Seite
 const FIELD_MARGIN = 4; // px, damit der Rand des Eingabefelds auf der Seite sichtbar bleibt
 const FIELD_BASELINE = 0.87; // Grundlinie im Eingabefeld, wie BASELINE, vom Browser gegeben
 const MARK_SIZE = 14; // pt
+const NEAR = 10; // px, so weit neben vorhandenem Text öffnet ein Tipp ihn noch
 
 // Im Format TT.MM.JJJJ.
 export function todayString(date = new Date()) {
@@ -154,25 +156,29 @@ export function createTextTool({ viewer, store, overlay, onEditing }) {
   function create([x, y], pageId) {
     const transform = viewer.transformFor(pageId);
     const { scale } = transform;
-    const line = options.size * LINE_HEIGHT * scale;
+    const grow = planFactor(scale); // auf grossen Plänen grösser
+    const size = Math.round(options.size * grow);
+    const line = size * LINE_HEIGHT * scale;
     const [sx, sy] = transform.toScreen([x, y]);
     // Der Tipp trifft die Mitte der ersten Zeile; das Feld bleibt auf der Seite.
-    const left = Math.max(0, Math.min(sx, transform.width - MIN_TEXT_WIDTH * scale));
+    const left = Math.max(0, Math.min(sx, transform.width - Math.min(MIN_TEXT_WIDTH * grow * scale, transform.width)));
     const top = Math.max(0, Math.min(sy - line / 2, transform.height - line));
     const [ax, ay] = transform.toPdf([left, top]);
-    const w = Math.min(TEXT_WIDTH, transform.width / scale - left / scale);
+    const w = Math.min(TEXT_WIDTH * grow, transform.width / scale - left / scale);
     const { rotation } = transform;
-    open({ id: newId('el'), pageId, type: 'text', x: ax, y: ay, w, text: '', rotation, ...options }, true);
+    open({ id: newId('el'), pageId, type: 'text', x: ax, y: ay, w, text: '', rotation, ...options, size }, true);
   }
 
   overlay.registerDrawer('text', drawText, { onDoubleTap: (el) => open(el, false) });
   overlay.registerTool('text', {
     cursor: 'text',
-    onDown(pt, pageId, event, id) { pressed = { pt, pageId, id }; },
+    onDown(pt, pageId, event, id, near) { pressed = { pt, pageId, id, near }; },
     onUp() {
-      const { pt, pageId, id } = pressed;
-      const el = store.get().elements.find((other) => other.id === id);
-      if (el?.type === 'text') open(el, false);
+      const { pt, pageId, id, near } = pressed;
+      const find = (wanted) => store.get().elements.find((other) => other.id === wanted && other.type === 'text');
+      // Knapp daneben getippt gilt noch dem vorhandenen Text.
+      const el = find(id) ?? (near && near.away <= NEAR ? find(near.id) : null);
+      if (el) open(el, false);
       else create(pt, pageId);
     },
   });
@@ -198,7 +204,10 @@ export function createTextTool({ viewer, store, overlay, onEditing }) {
       }
       options[key] = value;
       if (!editor) return;
-      editor.el = { ...editor.el, [key]: value };
+      // Die gewählte Grösse gilt wie beim Setzen: auf grossen Plänen grösser.
+      const scale = viewer.transformFor(editor.el.pageId)?.scale ?? 1;
+      const applied = key === 'size' ? Math.round(value * planFactor(scale)) : value;
+      editor.el = { ...editor.el, [key]: applied };
       place();
     },
 
@@ -222,12 +231,13 @@ export function createMarkTool({ viewer, store, overlay }) {
     onUp() {
       const { pt, pageId } = pressed;
       const transform = viewer.transformFor(pageId);
-      const half = (MARK_SIZE / 2) * transform.scale;
+      const size = MARK_SIZE * planFactor(transform.scale);
+      const half = (size / 2) * transform.scale;
       const [x, y] = transform.toPdf(transform.toScreen(pt).map((value) => value - half)); // der Tipp ist die Mitte
       store.dispatch({
         type: 'addElement',
         element: {
-          id: newId('el'), pageId, type: 'mark', x, y, size: MARK_SIZE, kind: options.kind, color: [0, 0, 0],
+          id: newId('el'), pageId, type: 'mark', x, y, size, kind: options.kind, color: [0, 0, 0],
           rotation: transform.rotation,
         },
       });

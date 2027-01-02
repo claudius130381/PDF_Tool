@@ -37,7 +37,8 @@ function frames(halo, core) {
 // Ohne exact weicht zudem eine grosse Fläche (Leuchtstift, Unterschrift), die
 // unter dem Rand einer darüber gezeichneten Form liegt, dieser Form – ausser die
 // Form umrahmt sie.
-// Liefert { id, halo: nur der breite Rand einer Form ist getroffen } oder null.
+// Liefert { id, halo: nur der breite Rand einer Form ist getroffen, away: Abstand
+// zur sichtbaren Fläche in CSS-Pixeln } oder null.
 export function hitElement(layer, point, [clientX, clientY], { cores, exact, large }) {
   const found = new Map(); // g.element -> Treffer, oberstes zuerst
   for (const node of document.elementsFromPoint(clientX, clientY)) {
@@ -65,5 +66,5 @@ export function hitElement(layer, point, [clientX, clientY], { cores, exact, lar
   for (const hit of hits) {
     if ((exact || !yields(hit)) && (!best || hit.away < best.away)) best = hit;
   }
-  return best && { id: best.id, halo: best.soft };
+  return best && { id: best.id, halo: best.soft, away: best.away };
 }

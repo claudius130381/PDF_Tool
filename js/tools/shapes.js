@@ -1,4 +1,5 @@
 // Linie, Pfeil, Rechteck, Oval und Freihand: vom Start zum Ende ziehen.
+import { planFactor } from '../cloudpath.js';
 import { newId } from '../model.js';
 import { svg, cssColor } from '../svg.js';
 import { svgPath } from '../ink.js';
@@ -190,7 +191,8 @@ export function createShapeTools({ viewer, store, overlay }) {
           from: pt,
           to: pt,
           points: [pt],
-          style: { ...options },
+          // Die Strichstärke wächst auf grossen Plänen mit.
+          style: { ...options, width: options.width * planFactor(viewer.transformFor(pageId).scale) },
           moved: MOVED[event.pointerType] ?? MOVED.mouse,
           dragged: false,
         };

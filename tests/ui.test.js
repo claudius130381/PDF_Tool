@@ -231,7 +231,7 @@ test('Werkzeugleiste: Standard Hand, Klick wählt, setOptions vorhanden', () => 
   const chosen = [];
   const toolbar = createToolbar(root, { onTool: (name) => chosen.push(name), onOption: () => {} });
   const active = () => [...root.querySelectorAll('[aria-pressed="true"]')].map((b) => b.dataset.tool);
-  assertEqual(TOOLS.map((tool) => tool.name).join(), 'hand,text,mark,highlight,underline,strike,note,cloud,signature,photo,line,arrow,rect,ellipse,ink');
+  assertEqual(TOOLS.map((tool) => tool.name).join(), 'hand,text,mark,signature,photo,highlight,note,cloud,line,arrow,rect,ellipse,ink,underline,strike');
   assertEqual(active(), ['hand']);
   root.querySelector('[data-tool="cloud"]').click();
   assertEqual([active(), chosen], [['cloud'], ['cloud']]);

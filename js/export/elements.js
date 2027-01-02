@@ -158,14 +158,16 @@ export const NOTE_LINES = [[[4, 6], [16, 6]], [[4, 10], [16, 10]], [[4, 14], [12
 // Programme immer aufrecht, festgehalten an der Ecke oben links ihres /Rect (wie
 // NoZoom und NoRotate). Darum liegt /Rect auch auf gedrehten Seiten ungedreht
 // unter diesem Anker. pdf.js ohne Anmerkungsebene dreht es mit der Seite mit.
+// el.size: Seitenlänge des Symbols, sonst NOTE_SIZE.
 registerRenderer('note', (el) => {
   const { point } = upright([el.x, el.y]);
-  const path = (points) => polylineOps(points.map(([u, v]) => point(u, v)));
+  const k = (el.size ?? NOTE_SIZE) / NOTE_SIZE;
+  const path = (points) => polylineOps(points.map(([u, v]) => point(u * k, v * k)));
   return {
     subtype: 'Text',
-    rect: boundsOf([point(0, 0), point(NOTE_SIZE, NOTE_SIZE)]),
+    rect: boundsOf([point(0, 0), point(NOTE_SIZE * k, NOTE_SIZE * k)]),
     ops: [
-      fillColor(NOTE_FILL), strokeColor(NOTE_BORDER), '1 w 1 J 1 j',
+      fillColor(NOTE_FILL), strokeColor(NOTE_BORDER), `${nums(k)} w 1 J 1 j`,
       `${path(NOTE_FRAME)}\nh\nB`,
       ...NOTE_LINES.map((line) => `${path(line)}\nS`),
     ].join('\n'),

@@ -7,6 +7,7 @@ import { MSG } from '../js/messages.js';
 import { formatNumber, formatFromTooltip } from '../js/forms.js';
 import { fieldValue } from './pdf-fields.js';
 import { todayString } from '../js/tools/text.js';
+import { planFactor } from '../js/cloudpath.js';
 
 const PHONE = { width: 390, height: 844 };
 const TALL = { width: 1000, height: 3000 }; // beide Seiten sichtbar
@@ -262,4 +263,54 @@ test('Foto im Rahmen sitzt fest: nicht ausgewählt, nicht verschiebbar; Tipp bie
     a.$('#undo').click();
     assert(a.elements().length === 1 && a.field('photo_01_zeit').value !== '', 'Foto und Zeit zurück');
   }, TALL);
+});
+
+test('planFactor: übliche Ansicht unverändert, klein gesehene Pläne wachsen, mit Obergrenze', () => {
+  assertEqual([planFactor(1.5), planFactor(0.63), planFactor(0.6)], [1, 1, 1]);
+  assertClose([planFactor(0.3), planFactor(0.15), planFactor(0.01)], [2, 4, 8], 1e-9);
+});
+
+test('Text: knapp daneben getippt öffnet den vorhandenen; klein gesehen wird neuer Text grösser', async () => {
+  const written = async (size) => {
+    let result = null;
+    await inApp(async (a) => {
+      const type = (text) => {
+        const field = a.$('textarea.text-editor');
+        field.value = text;
+        field.dispatchEvent(new a.win.Event('input', { bubbles: true }));
+      };
+      const page = a.$('#viewer .page').getBoundingClientRect();
+      const at = (u, v) => [page.left + u * page.width, page.top + v * page.height];
+      a.$('[data-tool="text"]').click();
+      a.hand.tap(at(0.3, 0.5));
+      type('Messingzug');
+      a.$('[data-tool="hand"]').click();
+      await until(() => a.elements()[0]?.querySelector('text')?.getBoundingClientRect().width > 0, 'Text gezeichnet');
+      a.$('[data-tool="text"]').click(); // die Optionen des Werkzeugs verschieben die Seite
+      const spot = () => {
+        const box = a.elements()[0].querySelector('text').getBoundingClientRect();
+        return [box.left + box.width / 2, box.bottom];
+      };
+      const [x, bottom] = spot();
+      // 6 px unter dem Text: noch derselbe.
+      a.hand.tap([x, bottom + 6]);
+      assertEqual(a.$('textarea.text-editor')?.value, 'Messingzug');
+      a.$('[data-tool="hand"]').click();
+      assertEqual(a.elements().length, 1);
+      // Weit darunter: ein neuer.
+      a.$('[data-tool="text"]').click();
+      a.hand.tap([spot()[0], spot()[1] + 40]);
+      type('zwei');
+      a.$('[data-tool="hand"]').click();
+      assertEqual(a.elements().length, 2);
+      result = { font: Number(a.elements()[0].querySelector('text').getAttribute('font-size')), width: page.width };
+    }, size);
+    return result;
+  };
+  const normal = await written({ width: 1000, height: 1400 });
+  const small = await written({ width: 240, height: 1400 });
+  // Gleich gross zu sehen, obwohl die Seite viermal kleiner ist: mindestens 0,6 × 12 px.
+  assert(normal.width > 3 * small.width, 'Seite nicht kleiner');
+  assertClose(small.font, 7.2, 0.8);
+  assert(normal.font > 12, `normal ${normal.font}`);
 });

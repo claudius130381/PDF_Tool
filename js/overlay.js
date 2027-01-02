@@ -222,7 +222,10 @@ export function createOverlay(viewer, store, { getTool }) {
       end: (ev) => handlers.onUp?.(pt(ev), ev),
       cancel: () => handlers.onCancel?.(),
     };
-    handlers.onDown?.(pt(event), pageId, event, elementAt(layerOf(pageId), pageId, event, true)?.id ?? null);
+    // Dazu der grosszügige Treffer { id, away }: samt Rand kleiner Elemente.
+    const layer = layerOf(pageId);
+    handlers.onDown?.(pt(event), pageId, event, elementAt(layer, pageId, event, true)?.id ?? null,
+      elementAt(layer, pageId, event, false));
   }
 
   // Ziehen am Element (corner null) oder an einem Anfasser. Mit scrolls gehört
