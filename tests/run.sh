@@ -44,7 +44,9 @@ URL="http://127.0.0.1:$PORT/tests/index.html"
 python3 - "$URL" "$TMP/profile" <<'PY'
 import fcntl, json, os, select, subprocess, sys, time, urllib.request
 
-CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+# Anderer Browser-Ort über CHROME_BIN, zusätzliche Schalter über CHROME_FLAGS (z. B. --no-sandbox).
+CHROME = os.environ.get('CHROME_BIN') or '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+CHROME_FLAGS = os.environ.get('CHROME_FLAGS', '').split()
 url, profile = sys.argv[1], sys.argv[2]
 deadline = time.time() + float(os.environ.get('TEST_TIMEOUT', '300'))
 
@@ -70,7 +72,7 @@ chrome = subprocess.Popen(
     [CHROME, '--headless=new', '--remote-debugging-pipe', '--user-data-dir=' + profile,
      '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
      '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
-     'about:blank'],
+     *CHROME_FLAGS, 'about:blank'],
     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     preexec_fn=wire_pipes, close_fds=False)
 os.close(to_chrome_r)
