@@ -340,9 +340,9 @@ async function whyNoPhoto(a, node) {
       observer.disconnect();
       resolve(entry.isIntersecting ? 'ja' : 'nein');
     }, { root: a.$('#viewer'), rootMargin: '100% 0px' });
-    observer.observe(node);
+    observer.observe(node.closest('.page'));
   })).catch(told);
-  parts.push(`Fläche ${Math.round(box.width)}×${Math.round(box.height)}, in der Nähe: ${seen}`);
+  parts.push(`Fläche ${Math.round(box.width)}×${Math.round(box.height)}, Seite in der Nähe: ${seen}`);
   for (const image of a.drafted ?? []) {
     const { width, height, orientation = 1, mime, bytes } = image;
     if (orientation === 1 && Math.max(width, height) <= 1600) continue; // wird unverändert gezeigt

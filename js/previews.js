@@ -1,13 +1,17 @@
 // Bildschirmfassungen der Fotos auf den Seiten: verkleinert, erst erzeugt, wenn
-// das Foto in die Nähe des sichtbaren Ausschnitts kommt, und wieder freigegeben,
-// wenn es weit weg ist. Immer nur eines zur Zeit.
+// die Seite des Fotos in die Nähe des sichtbaren Ausschnitts kommt, und wieder
+// freigegeben, wenn sie weit weg ist. Immer nur eines zur Zeit.
+// Beobachtet wird die Seite, nicht das Foto: Safari meldet ein gedrehtes
+// SVG-<image> nie als sichtbar.
 import { previewImage } from './images.js';
 
 const MAX_SIDE = 1600; // px
 
 // root: der scrollende Bereich; getImage(imageId) -> Foto oder undefined.
 export function createPreviews(root, getImage) {
-  const wanted = new WeakMap(); // <image> -> imageId
+  const wanted = new Map(); // <image> -> { imageId, page }
+  const onPage = new Map(); // Seite -> ihre <image>
+  const near = new Set(); // Seiten in der Nähe des Sichtbaren
   const shown = new Map(); // imageId -> { nodes, url }, was gerade in der Nähe ist
   let queue = Promise.resolve();
 
@@ -21,7 +25,7 @@ export function createPreviews(root, getImage) {
   }
 
   function enter(node) {
-    const imageId = wanted.get(node);
+    const { imageId } = wanted.get(node);
     let entry = shown.get(imageId);
     if (!entry) {
       entry = { nodes: new Set(), url: null };
@@ -34,7 +38,7 @@ export function createPreviews(root, getImage) {
   }
 
   function leave(node) {
-    const imageId = wanted.get(node);
+    const { imageId } = wanted.get(node);
     const entry = shown.get(imageId);
     node.removeAttribute('href');
     if (!entry?.nodes.delete(node) || entry.nodes.size > 0) return;
@@ -43,14 +47,43 @@ export function createPreviews(root, getImage) {
   }
 
   const observer = new IntersectionObserver((entries) => {
-    for (const { target, isIntersecting } of entries) (isIntersecting ? enter : leave)(target);
+    for (const { target, isIntersecting } of entries) {
+      if (!onPage.has(target)) continue;
+      if (isIntersecting) near.add(target);
+      else near.delete(target);
+      for (const node of onPage.get(target)) (isIntersecting ? enter : leave)(node);
+    }
   }, { root, rootMargin: '100% 0px' });
 
+  function forget(node) {
+    const { page } = wanted.get(node);
+    leave(node);
+    wanted.delete(node);
+    onPage.get(page).delete(node);
+    if (onPage.get(page).size > 0) return;
+    onPage.delete(page);
+    near.delete(page);
+    observer.unobserve(page);
+  }
+
   return {
-    // Hält href des SVG-<image> aktuell; einmal je Knoten.
-    watch(node, imageId) {
-      wanted.set(node, imageId);
-      observer.observe(node);
+    // Hält href des SVG-<image> aktuell, solange page (das Element seiner Seite)
+    // in der Nähe ist. Bei jedem Zeichnen aufrufen: die Seite kann wechseln.
+    watch(node, imageId, page) {
+      if (wanted.get(node)?.page === page) return;
+      if (wanted.has(node)) forget(node);
+      wanted.set(node, { imageId, page });
+      if (!onPage.has(page)) {
+        onPage.set(page, new Set());
+        observer.observe(page);
+      }
+      onPage.get(page).add(node);
+      if (near.has(page)) enter(node);
+    },
+
+    // Das Foto gibt es nicht mehr.
+    unwatch(node) {
+      if (wanted.has(node)) forget(node);
     },
 
     destroy() {

@@ -1,6 +1,6 @@
 // Fotos in der echten App (Rahmen).
 import { test, assert, assertEqual, assertClose } from './runner.js';
-import { openInApp, pointer, until } from './app-driver.js';
+import { openInApp, loadApp, chooseFile, pointer, until } from './app-driver.js';
 import { makeTextPdf, makeRotatedPdf, makePhoto, withExif, withPngExif } from './fixtures.js';
 import { annotsOf, textItemsOf } from './pdf-reader.js';
 import { imagesIn, colorsOn } from './photo-reader.js';
@@ -478,6 +478,47 @@ test('Vorschauen nur in der Nähe des Sichtbaren, danach freigegeben', async () 
     a.$('#viewer').scrollTop = 0;
     await until(() => image.hasAttribute('href'), 'wieder da');
   }, { bytes: await makeTextPdf(8) });
+});
+
+// Safari meldet ein gedrehtes SVG-<image> nie als sichtbar: beobachtet werden
+// darum nur Seiten, und das Foto erscheint auch nach dem Drehen der Seite.
+test('Foto, dann Seite gedreht: die Vorschau bleibt; beobachtet wird die Seite, nie das SVG-Bild', async () => {
+  const before = 'const Real = window.IntersectionObserver; window.observed = []; window.IntersectionObserver = class extends Real { observe(target) { window.observed.push(target); super.observe(target); } };';
+  const app = await loadApp({ ...MAC, before });
+  try {
+    await chooseFile(app, new File([await makeTextPdf(2)], 'a.pdf', { type: 'application/pdf' }));
+    await until(() => app.doc.querySelector('canvas.base')?.width > 0, 'gezeichnet');
+    const a = driver(app);
+    await a.choose([jpeg(withExif(await makePhoto(1600, 1200), 6))]);
+    a.$('[data-quality="original"]').click();
+    await a.insert();
+    await until(() => a.$('.element image').hasAttribute('href'), 'Vorschau');
+    a.$('#pages').click();
+    a.all('#pages-panel li')[0].querySelector('[data-act="right"]').click();
+    await until(() => /rotate\(90 /.test(a.$('.element image').getAttribute('transform')), 'gedreht');
+    await until(() => a.$('.element image').hasAttribute('href'), 'Vorschau nach dem Drehen');
+    const box = a.$('.element .bounds').getBoundingClientRect();
+    assertClose(box.width / box.height, 4 / 3, 0.01);
+    assert(a.win.observed.length > 0, 'nichts beobachtet');
+    assertEqual(a.win.observed.filter((target) => target.namespaceURI !== 'http://www.w3.org/1999/xhtml').length, 0);
+  } finally {
+    app.remove();
+  }
+});
+
+test('Ein gelöschtes Foto gibt seine Vorschau frei; Rückgängig zeigt es wieder', async () => {
+  await inApp(async (a) => {
+    await a.choose([jpeg(await makePhoto(800, 600))]);
+    await a.insert();
+    await until(() => a.$('.element image')?.hasAttribute('href'), 'Vorschau');
+    const url = a.$('.element image').getAttribute('href');
+    a.$('.delete-element').click();
+    assertEqual(a.elements().length, 0);
+    const gone = await a.win.fetch(url).then(() => false, () => true);
+    assert(gone, 'Objekt-URL lebt noch');
+    a.$('#undo').click();
+    await until(() => a.$('.element image')?.hasAttribute('href'), 'wieder da');
+  });
 });
 
 test('Am Telefon: Blatt passt, alles gross genug für den Finger', async () => {

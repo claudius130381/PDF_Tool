@@ -27,13 +27,22 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
   const nodes = new Map(); // id des Elements -> sein <image>; so flackert beim Ziehen nichts
 
   function picture(el) {
-    if (!nodes.has(el.id)) {
-      const node = svg('image');
-      nodes.set(el.id, node);
-      previews.watch(node, el.imageId);
-    }
-    return nodes.get(el.id);
+    if (!nodes.has(el.id)) nodes.set(el.id, svg('image'));
+    const node = nodes.get(el.id);
+    previews.watch(node, el.imageId, viewer.pageElement(el.pageId));
+    return node;
   }
+
+  // Gelöschte Fotos geben ihre Bildschirmfassung frei.
+  const stopWatching = store.subscribe(({ elements }) => {
+    if (nodes.size === 0) return;
+    const alive = new Set(elements.map((el) => el.id));
+    for (const [id, node] of nodes) {
+      if (alive.has(id)) continue;
+      previews.unwatch(node);
+      nodes.delete(id);
+    }
+  });
 
   // Das Foto ist aufrecht und wird wie im Export eingepasst (Vorgabe von SVG).
   overlay.registerDrawer('image', (el, transform) => {
@@ -237,6 +246,7 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
     },
     destroy() {
       listening.abort();
+      stopWatching();
       if (frameSheet.open) frameSheet.close();
       sheet.destroy();
       previews.destroy();
