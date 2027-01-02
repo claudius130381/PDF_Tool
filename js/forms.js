@@ -69,14 +69,16 @@ const first = (value) => (Array.isArray(value) ? value[0] : value) ?? '';
 
 // Skripte führt die App nicht aus. Die üblichen Formatangaben von Acrobat liest
 // sie aber und handelt selbst danach:
-//   { type: 'time' } | { type: 'date' } | { type: 'number', decimals, comma, unit, prepend }
+//   { type: 'time' } | { type: 'date', pattern } | { type: 'number', decimals, comma, unit, prepend }
 // comma: Dezimalkomma statt Punkt; unit: angehängt (oder vorangestellt), samt Abstand.
 const scriptOf = (data, ...keys) => keys.flatMap((key) => data.actions?.[key] ?? []).join(' ');
 
 function formatOf(data) {
   const script = scriptOf(data, 'Format', 'Keystroke');
   if (/AFTime_(Format|Keystroke)(Ex)?\s*\(/.test(script)) return { type: 'time' };
-  if (/AFDate_(Format|Keystroke)(Ex)?\s*\(/.test(script)) return { type: 'date' };
+  const date = /AFDate_(?:Format|Keystroke)(?:Ex)?\s*\(\s*(?:"([^"]*)")?/.exec(script);
+  // Ohne Muster (AFDate_Format mit Nummer) gilt die Schreibweise als unbekannt.
+  if (date) return { type: 'date', pattern: (date[1] ?? '').toLowerCase() };
   const number = /AFNumber_(?:Format|Keystroke)\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*\d+\s*,\s*\d+\s*,\s*("(?:[^"\\]|\\.)*")\s*,\s*(true|false)/.exec(script);
   if (!number) return null;
   let unit = '';
@@ -88,10 +90,16 @@ function formatOf(data) {
   return { type: 'number', decimals: Math.min(Number(number[1]), 10), comma: Number(number[2]) >= 2, unit, prepend: number[4] === 'true' };
 }
 
+// Nur in dieser Schreibweise lässt sich die Datumsauswahl des Geräts nutzen.
+const DAY_PATTERN = 'dd.mm.yyyy';
+const DAY = /^(\d\d)\.(\d\d)\.(\d{4})$/;
+const toIso = (text) => text.replace(DAY, '$3-$2-$1');
+const fromIso = (text) => text.replace(/^(\d{4})-(\d\d)-(\d\d)$/, '$3.$2.$1');
+
 // Ohne Formatangabe hilft der Hinweistext des Felds.
 function formatFromTooltip(text) {
   if (/hh:mm/i.test(text)) return { type: 'time' };
-  if (/(tt|dd)\.mm\.(jj|yy)/i.test(text)) return { type: 'date' };
+  if (/(tt|dd)\.mm\.(jjjj|yyyy)/i.test(text)) return { type: 'date', pattern: DAY_PATTERN };
   return null;
 }
 
@@ -388,8 +396,9 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
     button.addEventListener('click', () => {
       const { el } = entry;
       if (time) el.value = timeString();
+      else if (el.type === 'date') el.value = toIso(todayString());
       else el.setRangeText(todayString(), el.selectionStart, el.selectionEnd, 'end');
-      if (entry.field.maxLength > 0) el.value = el.value.slice(0, entry.field.maxLength);
+      if (el.type === 'text' && entry.field.maxLength > 0) el.value = el.value.slice(0, entry.field.maxLength);
       el.dispatchEvent(new doc.defaultView.Event('input'));
     });
     // Mit der Tabulatortaste vom Knopf weiter.
@@ -405,7 +414,13 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
     const tag = field.kind === 'choice' ? 'select' : field.multiline ? 'textarea' : 'input';
     const el = create(tag, `form-${field.kind}`, field);
     el.setAttribute('aria-label', title(field));
-    const entry = { field, el };
+    // Was das Feld zeigt und was gespeichert wird, unterscheidet sich nur bei der Datumsauswahl.
+    const entry = {
+      field,
+      el,
+      read: () => (el.type === 'date' ? fromIso(el.value) : el.value),
+      show: (value) => (el.type === 'date' ? toIso(value) : value),
+    };
     if (tag === 'select') {
       // Der leere Eintrag, wenn die Liste nicht schon einen hat.
       const blank = field.options.includes('') ? [] : [['', '']];
@@ -418,8 +433,13 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
         const kind = field.format?.type;
         // Die Uhrzeitauswahl des Geräts; ein Wert aus der Datei in anderer Form bliebe darin leer.
         el.type = kind === 'time' && /^(\d\d:\d\d)?$/.test(field.value) ? 'time' : 'text';
-        if (kind === 'number') el.inputMode = 'decimal';
-        else if (kind === 'time') el.inputMode = 'numeric';
+        // Ebenso die Datumsauswahl; sie rechnet mit JJJJ-MM-TT, gespeichert wird TT.MM.JJJJ.
+        if (kind === 'date' && field.format.pattern === DAY_PATTERN && (field.value === '' || DAY.test(field.value))) el.type = 'date';
+        if (kind === 'number') {
+          el.inputMode = 'decimal';
+          el.placeholder = field.format.unit.trim(); // die Einheit ist schon im leeren Feld zu sehen
+        }
+        if (kind === 'time') el.inputMode = 'numeric';
       }
       el.autocomplete = 'off';
       if (field.maxLength > 0) el.maxLength = field.maxLength;
@@ -442,15 +462,18 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
         placeInput(el, field, current, true);
       }
     });
+    // Stellen und Einheit ergänzen, sobald die Zahl fertig getippt ist.
+    const finishNumber = () => {
+      if (field.format?.type !== 'number') return;
+      const formatted = formatNumber(el.value, field.format);
+      if (formatted === el.value) return;
+      el.value = formatted;
+      dispatch(field, formatted, key);
+    };
+    el.addEventListener('change', finishNumber); // «Fertig» auf der Tastatur, auch ohne Verlassen
     el.addEventListener('blur', (event) => {
       if (active?.button && event.relatedTarget === active.button) return;
-      if (field.format?.type === 'number') {
-        const formatted = formatNumber(el.value, field.format);
-        if (formatted !== el.value) {
-          el.value = formatted;
-          dispatch(field, formatted, key);
-        }
-      }
+      finishNumber();
       if (field.kind === 'text' && el.value !== '') {
         const stamp = stampFor(field, allFields, store.get().formValues);
         if (stamp) store.dispatch({ type: 'setFormValue', ...stamp, coalesceKey: key });
@@ -460,7 +483,7 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
       el.scrollTop = 0; // unverändert zu sehen ist der Anfang
       el.scrollLeft = 0;
     });
-    el.addEventListener(tag === 'select' ? 'change' : 'input', () => dispatch(field, el.value, key));
+    el.addEventListener(tag === 'select' ? 'change' : 'input', () => dispatch(field, entry.read(), key));
     // Das vergrösserte Feld liegt über seinen Nachbarn: ein Tipp auf deren Platz gilt ihnen.
     if (tag === 'input') {
       el.addEventListener('click', (event) => {
@@ -494,12 +517,16 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
   });
 
   function sync() {
-    for (const { field, el } of entries) {
+    for (const entry of entries) {
+      const { field, el } = entry;
       if (field.readOnly || (!isTyped(field) && !isButton(field))) continue;
       const value = valueOf(field);
       if (isPick(field)) el.checked = isPicked(field, value);
       else if (field.kind === 'checkbox') el.checked = Boolean(value);
-      else if (el.value !== String(value)) el.value = String(value); // sonst spränge die Schreibmarke
+      else {
+        const shown = entry.show?.(String(value)) ?? String(value);
+        if (el.value !== shown) el.value = shown; // sonst spränge die Schreibmarke
+      }
     }
   }
 

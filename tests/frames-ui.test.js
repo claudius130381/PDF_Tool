@@ -6,6 +6,7 @@ import { makeFramesPdf, makePhoto } from './fixtures.js';
 import { MSG } from '../js/messages.js';
 import { formatNumber } from '../js/forms.js';
 import { fieldValue } from './pdf-fields.js';
+import { todayString } from '../js/tools/text.js';
 
 const PHONE = { width: 390, height: 844 };
 const TALL = { width: 1000, height: 3000 }; // beide Seiten sichtbar
@@ -31,6 +32,16 @@ function driver(app) {
       $('#photo-files').files = transfer.files;
       $('#photo-files').dispatchEvent(new win.Event('change'));
       await until(() => !$('#photo-insert').disabled, 'Fotos gelesen');
+    },
+    // Speichert und liest den Wert eines Felds aus der Datei.
+    async saved(name) {
+      let saved = null;
+      win.showSaveFilePicker = async () => ({ createWritable: async () => ({ write: async (data) => { saved = data; }, close: async () => {} }) });
+      $('#save').click();
+      await until(() => !$('#save-confirm').disabled, 'vorbereitet');
+      $('#save-confirm').click();
+      await until(() => !$('#save-sheet').open, 'Blatt zu');
+      return fieldValue(new Uint8Array(saved), name);
     },
     async insert() {
       $('#photo-insert').click();
@@ -149,13 +160,19 @@ test('formatNumber: Stellen, Einheit, Komma; anderes bleibt stehen', () => {
 test('Uhrzeitfeld: Uhrzeitauswahl und „Jetzt“; Datumsfeld: „Heute“; Zahlenfeld: Zahlentastatur ohne Knopf', async () => {
   await inApp(async (a) => {
     const [time, day, volt] = [a.field('zeit'), a.field('tag'), a.field('spannung')];
-    assertEqual([time.type, day.type, volt.type, volt.inputMode], ['time', 'text', 'text', 'decimal']);
+    assertEqual([time.type, day.type, volt.type, volt.inputMode, volt.placeholder], ['time', 'date', 'text', 'decimal', 'V']);
     time.focus();
     assertEqual(a.$('.form-today').textContent, 'Jetzt');
     a.hand.tap(center(a.$('.form-today').getBoundingClientRect()));
     assert(CLOCK.test(time.value), `keine Uhrzeit: ${time.value}`);
     day.focus();
     assertEqual(a.$('.form-today').textContent, 'Heute');
+    a.hand.tap(center(a.$('.form-today').getBoundingClientRect()));
+    // Die Auswahl rechnet mit JJJJ-MM-TT, gespeichert wird TT.MM.JJJJ.
+    assertEqual(day.value.split('-').reverse().join('.'), todayString());
+    day.value = '2027-03-09';
+    day.dispatchEvent(new a.win.Event('input', { bubbles: true }));
+    assertEqual(await a.saved('tag'), '09.03.2027');
     volt.focus();
     assertEqual(a.$('.form-today'), null);
   });
