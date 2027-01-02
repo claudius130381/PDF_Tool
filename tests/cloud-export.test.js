@@ -90,8 +90,8 @@ test('Polygon: Ecken, Wolkenrand-Eintrag, Rect, Namen', async () => {
   const doc = await PDFDocument.load(bytes);
   const [polygon, label] = doc.getPage(0).node.Annots().asArray().map((ref) => doc.context.lookup(ref, PDFDict));
   const get = (dict, key) => String(dict.lookup(PDFName.of(key)));
-  assertEqual(get(polygon, 'Vertices'), '[ 100 570 240 570 240 500 100 500 ]');
-  assertEqual([get(polygon, 'IT'), get(polygon, 'Rect')], ['/PolygonCloud', '[ 92 492 248 578 ]']);
+  // Rechteck mit Wolkenrand: RD ist der Abstand des Rechtecks [100 500 240 570] zu Rect.
+  assertEqual([get(polygon, 'Subtype'), get(polygon, 'RD'), get(polygon, 'Rect')], ['/Square', '[ 8 8 8 8 ]', '[ 92 492 248 578 ]']);
   const effect = polygon.lookup(PDFName.of('BE'), PDFDict);
   assertEqual([get(effect, 'S'), get(effect, 'I')], ['/C', '1']);
   assertEqual([polygon, label].map((d) => d.lookup(PDFName.of('NM')).decodeText()), ['el-1', 'el-1-label']);

@@ -229,7 +229,7 @@ async function play(a) {
   await a.show(p2);
   a.tool('cloud');
   await a.show(p2); // der Streifen mit den Farben hat die Seite verschoben
-  await put('cloud', p2, 'Polygon', () => {
+  await put('cloud', p2, 'Square', () => {
     a.hand.drag(a.at(p2, 80, 700), a.at(p2, 240, 630));
     a.write($('.cloud-editor'), 'Tür verschoben');
     a.tool('hand');
@@ -288,7 +288,7 @@ async function play(a) {
   await put('turnedMark', p2, 'Ink', () => { a.hand.tap(a.at(p2, 120, 100)); });
   a.tool('cloud');
   await a.show(p2);
-  await put('turnedCloud', p2, 'Polygon', () => {
+  await put('turnedCloud', p2, 'Square', () => {
     a.hand.drag(a.at(p2, 470, 60), a.at(p2, 530, 130));
     a.write($('.cloud-editor'), 'Öffnung');
     a.tool('highlight');

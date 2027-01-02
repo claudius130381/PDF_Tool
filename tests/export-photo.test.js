@@ -29,14 +29,20 @@ async function withPhotoPages(items, perPage, { bytes, pages = 2, afterPageId = 
   return store;
 }
 
-test('Foto auf der Seite: im Inhalt, nie Anmerkung, aufrecht, auch auf gedrehter Seite', async () => {
+test('Foto auf der Seite: fixiert im Inhalt, sonst Stempel-Anmerkung (eingebettet im Inhalt); aufrecht, auch gedreht', async () => {
   const image = await prepareImage(jpegFile(await makePhoto(400, 300)), 'original');
   for (const flatten of [false, true]) {
     for (const [bytes, rect] of [[await makeTextPdf(1), [100, 100, 300, 250]], [await makeRotatedPdf(), [100, 100, 250, 300]]]) {
       const before = (await annotsOf(bytes, 0)).length;
-      const out = (await exportPdf(await stateWith(image, { bytes, rect }), { flatten })).bytes;
-      assertEqual((await annotsOf(out, 0)).length, before);
-      assertEqual((await colorsOn(out, 0)).corners(rect), ['rot', 'grün', 'blau', 'gelb']);
+      for (const locked of [false, true]) {
+        const state = await stateWith(image, { bytes, rect });
+        state.elements = state.elements.map((el) => ({ ...el, locked }));
+        const out = (await exportPdf(state, { flatten })).bytes;
+        const annots = await annotsOf(out, 0);
+        assertEqual(annots.length, before + (locked || flatten ? 0 : 1), `fixiert ${locked}, eingebettet ${flatten}`);
+        if (!locked && !flatten) assertEqual(annots.at(-1).subtype, 'Stamp');
+        assertEqual((await colorsOn(out, 0)).corners(rect), ['rot', 'grün', 'blau', 'gelb']);
+      }
     }
   }
 });

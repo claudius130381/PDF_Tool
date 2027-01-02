@@ -259,19 +259,20 @@ export function labelElement({ label, color, rotation }) {
   return { type: 'text', ...label, size, w, color, rotation };
 }
 
-// Polygon mit Wolkenrand; die Beschriftung ist eine eigene FreeText-Anmerkung.
+// Rechteck mit Wolkenrand (so lässt es sich auch in PDFgear anfassen); die
+// Beschriftung ist eine eigene FreeText-Anmerkung. RD: Abstand des Rechtecks zu Rect.
 registerRenderer('cloud', (el, ctx) => {
   const [x0, y0, x1, y1] = el.rect;
   const { bump = BUMP, width = STROKE } = el;
+  const outer = cloudBounds(el.rect, bump, width);
   const polygon = {
-    subtype: 'Polygon',
-    rect: cloudBounds(el.rect, bump, width),
+    subtype: 'Square',
+    rect: outer,
     ops: [strokeColor(el.color), `${nums(width)} w 1 J 1 j`, cloudOps(el.rect, bump), 'S'].join('\n'),
     resources: {},
     extra: {
-      Vertices: [x0, y1, x1, y1, x1, y0, x0, y0],
+      RD: [x0 - outer[0], y0 - outer[1], outer[2] - x1, outer[3] - y1],
       BE: { S: 'C', I: 1 },
-      IT: 'PolygonCloud',
       C: el.color,
       BS: { W: width },
     },
@@ -310,7 +311,11 @@ function picture(el, { state, images, rotation }) {
   const frame = frameOf(el.rect, rotation);
   const [left, top, right, bottom] = fitRect(source.width, source.height, [0, 0, frame.width, frame.height]);
   const at = (u, v) => frame.point(left + u * (right - left), top + v * (bottom - top));
-  const result = { rect: el.rect, content: true };
+  // Ein Foto mit offenem Schloss wird eine Stempel-Anmerkung: Es liegt über den
+  // Formularfeldern und lässt sich in anderen Programmen verschieben. Fixiert,
+  // im Fotorahmen und als Unterschrift steht es fest im Seiteninhalt.
+  const free = el.type === 'image' && !el.locked && !el.frame;
+  const result = free ? { rect: el.rect, subtype: 'Stamp', extra: { Name: 'Foto' } } : { rect: el.rect, content: true };
   if (source.strokes) {
     const ops = [
       strokeColor(source.color),

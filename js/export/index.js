@@ -72,7 +72,7 @@ async function embedImages(doc, state) {
 }
 
 // Mit flatten werden die Elemente Teil des Seiteninhalts, sonst Anmerkungen.
-// Unterschriften und Fotos (content) stehen immer im Seiteninhalt, Bemerkungen
+// Unterschriften und fixierte Fotos (content) stehen immer im Seiteninhalt, Bemerkungen
 // (whenFlat) bleiben immer Anmerkungen.
 async function writeElements(doc, state, output, { flatten, getFont, warn }) {
   const kept = []; // Elemente, die ganz Anmerkung bleiben, siehe roundtrip.js
@@ -103,7 +103,8 @@ async function writeElements(doc, state, output, { flatten, getFont, warn }) {
     }
     for (const el of elements) {
       const own = rendered.filter((item) => item.element === el.id);
-      if (own.length === 0 || own.some((item) => fixed.includes(item))) continue;
+      // Fotos bleiben Anmerkung: ihr Bild steht nur dort, nicht bei den Elementen.
+      if (own.length === 0 || el.imageId || own.some((item) => fixed.includes(item))) continue;
       kept.push({ el, page: state.pages.indexOf(pageState), ids: own.map((item) => item.id) });
     }
   }

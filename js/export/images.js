@@ -69,10 +69,19 @@ export async function shareImages(doc, pages) {
     return kept;
   };
 
-  for (const page of pages) {
-    const images = page.node.Resources()?.lookup(PDFName.of('XObject'));
-    if (!(images instanceof PDFDict)) continue;
+  const share = (resources) => {
+    const images = resources?.lookup?.(PDFName.of('XObject'));
+    if (!(images instanceof PDFDict)) return;
     for (const [name, ref] of images.entries()) images.set(name, keep(ref));
+  };
+  for (const page of pages) {
+    share(page.node.Resources());
+    // Fotos als Anmerkung (siehe elements.js) tragen ihr Bild im Erscheinungsbild.
+    const annots = page.node.Annots();
+    for (let i = 0; i < (annots?.size() ?? 0); i += 1) {
+      const look = annots.lookup(i)?.lookup?.(PDFName.of('AP'))?.lookup?.(PDFName.of('N'));
+      if (look instanceof PDFStream) share(look.dict.lookup(PDFName.of('Resources')));
+    }
   }
   if (surplus.size === 0) return;
   dropUsed(context, surplus);

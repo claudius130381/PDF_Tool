@@ -156,7 +156,8 @@ test('Foto verschieben, vergrössern mit festem Verhältnis, löschen, speichern
       (now.right - page.left) / scale, (page.bottom - now.top) / scale];
     for (const flatten of [false, true]) {
       const saved = await a.save({ flatten });
-      assertEqual([(await colorsOn(saved, 0)).corners(rect), (await annotsOf(saved, 0)).length], [UPRIGHT, 0]);
+      // Mit offenem Schloss eine Anmerkung, eingebettet Teil der Seite.
+      assertEqual([(await colorsOn(saved, 0)).corners(rect), (await annotsOf(saved, 0)).length], [UPRIGHT, flatten ? 0 : 1]);
     }
     a.$('.delete-element').click();
     assertEqual(a.elements().length, 0);
