@@ -388,7 +388,7 @@ test('Optionen: Rot, Blau, Grün, Schwarz und dünn/dick, gemerkt für die näch
   await inApp(async (a) => {
     a.tool('cloud');
     const labels = a.all('.tool-options button').map((b) => b.getAttribute('aria-label'));
-    assertEqual(labels, ['Rot', 'Blau', 'Grün', 'Schwarz', 'dünn', 'dick', 'Wolke mit Beschriftung', 'Wolke ohne Beschriftung']);
+    assertEqual(labels, ['Rot', 'Blau', 'Grün', 'Schwarz', 'dünn', 'dick', 'Wolke mit Beschriftung', 'Wolke mit Pfeil und Textfeld', 'Wolke ohne Beschriftung']);
     const pressed = a.all('.tool-options [aria-pressed="true"]').map((b) => b.getAttribute('aria-label'));
     assertEqual(pressed, ['Rot', 'dünn', 'Wolke mit Beschriftung']);
     a.option('Blau');
@@ -514,5 +514,51 @@ test('Gewähltes ändern: mit der Hand antippen zeigt Farbe und Stärke, ein Kli
     // Abwählen: die Optionen verschwinden wieder.
     a.hand.tap(a.at(450, 200));
     assertEqual([a.selected(), a.$('.tool-options').hidden], [false, true]);
+  });
+});
+
+test('Mit Pfeil: Textfeld mit Rahmen, abgesetzt; der Pfeil zeigt auf die Wolke und folgt dem Verschieben', async () => {
+  await inApp(async (a) => {
+    a.tool('cloud');
+    a.option('Wolke mit Pfeil und Textfeld');
+    a.draw([100, 700], [300, 600]);
+    type(a, 'Rev. B');
+    const leader = () => [...a.elements()[0].querySelectorAll('.cloud-leader')];
+    assertEqual(leader().map((node) => node.localName), ['rect', 'path']);
+    // Gespeichert: Wolke, Textfeld, Pfeil; die Spitze (zweites Ende) liegt an der Wolke.
+    const [polygon, label, arrow] = await a.annots();
+    assertEqual([polygon.Subtype, label.Subtype, label.Contents, arrow.Subtype], ['Polygon', 'FreeText', 'Rev. B', 'Line']);
+    assertEqual(arrow.LE, ['None', 'OpenArrow']);
+    const [x1, y1, x2, y2] = arrow.L;
+    assert(x2 >= 300 && x2 <= 300 + 9 && y2 <= 700 && y2 >= 600, `Spitze nicht an der Wolke: ${arrow.L}`);
+    assert(x1 > x2 + 20 && Math.abs(x1 - label.Rect[0]) < 1.5, `Anfang nicht am Textfeld: ${arrow.L} ${label.Rect}`);
+    assertClose(y1, y2, 0.01);
+    // Das Textfeld für sich unter die Wolke ziehen: der Pfeil zeigt nun nach oben.
+    a.tool('hand');
+    const from = middle(labelBox(a));
+    const to = a.at(200, 480);
+    a.hand.drag(from, to);
+    const again = await a.annots();
+    assertEqual([again.length, a.canUndo()], [3, true]);
+    const [, moved, up] = again;
+    assertClose(polygon.Rect, again[0].Rect, 0.01);
+    assert(moved.Rect[3] < 600, `Textfeld nicht unter der Wolke: ${moved.Rect}`);
+    const [ux1, uy1, ux2, uy2] = up.L;
+    assertClose(ux1, ux2, 0.01);
+    assert(uy2 > uy1 && uy2 <= 600 && uy2 >= 600 - 9 && ux2 > 100 && ux2 < 300, `Pfeil zeigt nicht auf die Wolke: ${up.L}`);
+  });
+});
+
+test('Mit Pfeil, Textfeld auf der Wolke: nur der Rahmen, kein Pfeil; mit Einbetten nichts als Anmerkung', async () => {
+  await inApp(async (a) => {
+    a.tool('cloud');
+    a.option('Wolke mit Pfeil und Textfeld');
+    a.draw([100, 700], [300, 600]);
+    type(a, 'Rev. B');
+    a.tool('hand');
+    a.hand.drag(middle(labelBox(a)), a.at(200, 650));
+    assertEqual((await a.annots()).map((x) => x.Subtype), ['Polygon', 'FreeText']);
+    assertEqual([...a.elements()[0].querySelectorAll('.cloud-leader')].map((node) => node.localName), ['rect']);
+    assertEqual((await savedAnnots(await a.save({ flatten: true }))).length, 0);
   });
 });

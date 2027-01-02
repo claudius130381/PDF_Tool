@@ -55,6 +55,7 @@ const CLOUD_STYLE = [
 const CLOUD_OPTIONS = [
   ...CLOUD_STYLE,
   { key: 'label', value: true, label: 'Wolke mit Beschriftung', html: 'mit Text' },
+  { key: 'label', value: 'arrow', label: 'Wolke mit Pfeil und Textfeld', html: 'mit Pfeil' },
   { key: 'label', value: false, label: 'Wolke ohne Beschriftung', html: 'ohne Text' },
 ];
 

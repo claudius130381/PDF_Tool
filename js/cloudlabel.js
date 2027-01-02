@@ -6,6 +6,9 @@ import { layoutText, LINE_HEIGHT } from './export/pdfops.js';
 
 const WRAP_EMS = 20; // mal Schriftgrösse: so breit darf eine Beschriftung mindestens werden
 
+// Mit Pfeil (label.arrow) steht das Textfeld um so viel weiter von der Wolke weg.
+export const arrowGap = (label, size = label.size ?? LABEL_SIZE) => (label?.arrow ? 3 * size : 0);
+
 const clamp = (value, max) => Math.max(0, Math.min(value, max));
 const longest = (lines) => Math.max(...lines.map((line) => line.width));
 
@@ -37,9 +40,10 @@ function wrap(transform, rect, size, text) {
 // Neben der Wolke, frei von den Bögen: rechts oben, sonst links oben, rechts
 // unten, links unten; bei sehr breiter Wolke darüber oder darunter. Passt nichts,
 // steht der Text in der Wolke.
-export function labelSpot(transform, rect, bump, size, text) {
+// away: zusätzlicher Abstand in Punkten, siehe arrowGap.
+export function labelSpot(transform, rect, bump, size, text, away = 0) {
   const box = transform.rectToScreen(rect);
-  const off = labelOffset(rect, bump, size) * transform.scale;
+  const off = (labelOffset(rect, bump, size) + away) * transform.scale;
   const { lines, w } = wrap(transform, rect, size, text);
   const area = areaOf(transform, lines, size);
   const [right, left] = [box.left + box.width + off, box.left - off - area.width];
@@ -58,7 +62,7 @@ export function labelSpot(transform, rect, bump, size, text) {
 
 const automatic = (transform, el, rect, text) => {
   const size = el.label.size ?? LABEL_SIZE;
-  return { ...el.label, ...labelSpot(transform, rect, el.bump ?? BUMP, size, text), text };
+  return { ...el.label, ...labelSpot(transform, rect, el.bump ?? BUMP, size, text, arrowGap(el.label, size)), text };
 };
 
 // Die Beschriftung label, wenn die Wolke von el nun rect ist: bleibt, solange sie
@@ -85,7 +89,7 @@ export function relabel(transform, el, rect, text, shifted = el.label) {
   const { label } = el;
   if (!label.text) return automatic(transform, el, rect, text);
   const size = label.size ?? LABEL_SIZE;
-  const spot = labelSpot(transform, el.rect, el.bump ?? BUMP, size, label.text);
+  const spot = labelSpot(transform, el.rect, el.bump ?? BUMP, size, label.text, arrowGap(label, size));
   if (Math.hypot(spot.x - label.x, spot.y - label.y) < 0.5) return automatic(transform, el, rect, text);
   const { lines, w } = wrap(transform, rect, size, text);
   const at = transform.toScreen([shifted.x, shifted.y]);

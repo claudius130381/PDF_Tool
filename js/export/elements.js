@@ -43,6 +43,14 @@ const contentsOf = (text) => PDFHexString.fromText(text.normalize('NFC'));
 
 // --- Freier Text ---
 
+// Fläche eines freien Texts im Benutzerraum: [x0, y0, x1, y1].
+export function textRect(el, rotation) {
+  const lines = layoutText(toWinAnsi(el.text).text, el.size, el.w);
+  const width = Math.max(el.w, ...lines.map((line) => line.width));
+  const { point } = upright([el.x, el.y], rotation);
+  return boundsOf([point(0, 0), point(width, lines.length * el.size * LINE_HEIGHT)]);
+}
+
 registerRenderer('text', (el, { fonts, rotation, warn }) => {
   // Ersetzt wird nur im Gezeichneten; /Contents behält den Text.
   const { text, replaced } = toWinAnsi(el.text);
@@ -259,6 +267,34 @@ export function labelElement({ label, color, rotation }) {
   return { type: 'text', ...label, size, w, color, rotation };
 }
 
+// Wolke mit Pfeil (label.arrow): das Textfeld bekommt einen Rahmen, und ein Pfeil
+// zeigt von ihm auf die Wolke. Alles im Benutzerraum, rotation wie beim Text.
+// Liefert { frame: [x0, y0, x1, y1], line: { x1, y1, x2, y2 } oder null } oder null.
+export function leaderOf(el, rotation) {
+  if (!el.label?.arrow || !el.label.text) return null;
+  const text = labelElement({ ...el, rotation });
+  const pad = text.size * 0.35;
+  const [a0, b0, a1, b1] = textRect(text, rotation);
+  const frame = [a0 - pad, b0 - pad, a1 + pad, b1 + pad];
+  const [x0, y0, x1, y1] = el.rect;
+  // Je Achse: Überlappen sich Rahmen und Wolke, die Mitte davon; sonst die
+  // einander zugewandten Kanten.
+  const axis = (f0, f1, c0, c1) => {
+    const [low, high] = [Math.max(f0, c0), Math.min(f1, c1)];
+    if (low <= high) return [(low + high) / 2, (low + high) / 2, true];
+    return f1 < c0 ? [f1, c0, false] : [f0, c1, false];
+  };
+  const [fx, cx, overX] = axis(frame[0], frame[2], x0, x1);
+  const [fy, cy, overY] = axis(frame[1], frame[3], y0, y1);
+  const length = Math.hypot(fx - cx, fy - cy);
+  // So weit reichen die Bögen über das Rechteck hinaus: dort steht die Spitze.
+  const reach = x0 - cloudBounds(el.rect, el.bump ?? BUMP, el.width ?? STROKE)[0];
+  // Liegt das Textfeld auf oder dicht an der Wolke, bleibt nur der Rahmen.
+  if ((overX && overY) || length < 3 * reach) return { frame, line: null };
+  const back = reach / length;
+  return { frame, line: { x1: fx, y1: fy, x2: cx + (fx - cx) * back, y2: cy + (fy - cy) * back } };
+}
+
 // Polygon mit Wolkenrand; die Beschriftung ist eine eigene FreeText-Anmerkung.
 // Als Rechteck mit Wolkenrand wäre sie in PDFgear anfassbar, würde dort aber
 // beim Bearbeiten zum blossen Rechteck (ausprobiert).
@@ -282,7 +318,17 @@ registerRenderer('cloud', (el, ctx) => {
   // Eine Gruppe (/IRT, /RT /Group). Darin gilt für andere Programme der Text
   // der Hauptanmerkung, darum steht er auch beim Polygon.
   polygon.extra.Contents = contentsOf(el.label.text);
-  return [polygon, { ...renderElement(labelElement(el), ctx), suffix: 'label', grouped: true }];
+  const label = { ...renderElement(labelElement(el), ctx), suffix: 'label', grouped: true };
+  const leader = leaderOf(el, ctx.rotation);
+  if (!leader) return [polygon, label];
+  // Der Rahmen gehört zum Erscheinungsbild des Textfelds, der Pfeil ist eine Linie.
+  const [f0, g0, f1, g1] = leader.frame;
+  const half = width / 2;
+  label.rect = [f0 - half, g0 - half, f1 + half, g1 + half];
+  label.ops = [`q ${strokeColor(el.color)} ${nums(width)} w ${nums(f0, g0, f1 - f0, g1 - g0)} re S Q`, label.ops].join('\n');
+  if (!leader.line) return [polygon, label];
+  const arrow = renderElement({ type: 'line', ...leader.line, arrow: true, color: el.color, width }, ctx);
+  return [polygon, label, { ...arrow, suffix: 'arrow', grouped: true }];
 });
 
 // --- Unterschriften und Fotos ---

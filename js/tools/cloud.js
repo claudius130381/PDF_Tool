@@ -5,9 +5,9 @@ import { svg, cssColor } from '../svg.js';
 import {
   cloudSvgPath, cloudBounds, cloudDistance, cloudSizes, BUMP, STROKE,
 } from '../cloudpath.js';
-import { movedLabel, heldOnPage, labelSpot, relabel } from '../cloudlabel.js';
+import { movedLabel, heldOnPage, labelSpot, relabel, arrowGap } from '../cloudlabel.js';
 import { LINE_HEIGHT, BASELINE } from '../export/pdfops.js';
-import { labelElement } from '../export/elements.js';
+import { labelElement, leaderOf, arrowHead } from '../export/elements.js';
 import { drawText } from './text.js';
 import { placeField } from '../turn.js';
 
@@ -40,6 +40,22 @@ function drawLabel(el, transform) {
     .map((key) => Number(node.querySelector('.hit').getAttribute(key)));
   const [w, h] = [Math.max(width, FINGER), Math.max(height, FINGER)];
   node.prepend(svg('rect', { class: 'pad', x: x - (w - width) / 2, y: y - (h - height) / 2, width: w, height: h }));
+  // Mit Pfeil: Rahmen um das Textfeld und ein Pfeil auf die Wolke, wie im Export.
+  const leader = leaderOf(el, el.rotation ?? transform.rotation);
+  if (leader) {
+    const look = {
+      class: 'cloud-leader', fill: 'none', stroke: cssColor(el.color), 'stroke-width': (el.width ?? STROKE) * transform.scale,
+      'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'pointer-events': 'none',
+    };
+    const box = transform.rectToScreen(leader.frame);
+    node.append(svg('rect', { ...look, x: box.left, y: box.top, width: box.width, height: box.height }));
+    if (leader.line) {
+      const { x1, y1, x2, y2 } = leader.line;
+      const path = (points) => points.map((point, i) => `${i ? 'L' : 'M'}${transform.toScreen(point).join(' ')}`).join(' ');
+      const head = arrowHead({ ...leader.line, width: el.width ?? STROKE });
+      node.append(svg('path', { ...look, d: `${path([[x1, y1], [x2, y2]])} ${path(head)}` }));
+    }
+  }
   return node;
 }
 
@@ -50,9 +66,11 @@ function drawCloud(el, transform) {
   let [left, top] = [cloud.left, cloud.top];
   let [right, bottom] = [left + cloud.width, top + cloud.height];
   if (label) {
-    const text = label.querySelector('.bounds');
-    const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((key) => Number(text.getAttribute(key)));
-    [left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x + width), Math.max(bottom, y + height)];
+    // Der Text und, mit Pfeil, sein Rahmen.
+    for (const part of label.querySelectorAll('.bounds, rect.cloud-leader')) {
+      const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((key) => Number(part.getAttribute(key)));
+      [left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x + width), Math.max(bottom, y + height)];
+    }
   }
   const halo = outline(el, transform);
   halo.setAttribute('class', 'halo frames'); // umrahmt wie Rechteck und Oval, siehe hit.js
@@ -105,7 +123,8 @@ const CORNERS = {
 
 // Liefert { options, setOption, commit, destroy }.
 export function createCloudTool({ viewer, store, overlay }) {
-  const options = { color: [0.85, 0, 0], width: 1, label: true }; // label: neue Wolken gleich beschriften
+  // label: neue Wolken gleich beschriften (true), nicht (false) oder mit Pfeil und Textfeld ('arrow')
+  const options = { color: [0.85, 0, 0], width: 1, label: true };
   let editor = null; // { id, pageId, key, field }
   // Nur verschoben: die Beschriftung darf dabei nicht von der Seite rutschen.
   // Gerechnet wird, wie die Wolke gelesen wird (turn.js).
@@ -250,7 +269,9 @@ export function createCloudTool({ viewer, store, overlay }) {
     const transform = viewer.transformFor(drag.pageId);
     if (!transform || rect[2] - rect[0] < MIN_SIZE || rect[3] - rect[1] < MIN_SIZE) return;
     const { size, style } = drag;
-    const label = { ...labelSpot(transform, rect, style.bump, size, ''), text: '', size };
+    // label.arrow: Textfeld mit Rahmen und Pfeil auf die Wolke, etwas abgesetzt.
+    const arrow = options.label === 'arrow' ? { arrow: true } : {};
+    const label = { ...labelSpot(transform, rect, style.bump, size, '', arrowGap(arrow, size)), text: '', size, ...arrow };
     const { rotation } = transform;
     const el = { id: newId('el'), pageId: drag.pageId, type: 'cloud', rect, ...style, label, rotation };
     const key = `cloud:${el.id}`;
