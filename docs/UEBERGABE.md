@@ -5,7 +5,7 @@ Stand: 2027-01-02. Diese Datei wird nach jedem abgeschlossenen Arbeitsschritt na
 ## Wo wir stehen
 
 - **Stufe 1** ist fertig, abgenommen und auf `main` und `stufe-1` (gleich). Die Website läuft von `stufe-1`.
-- **Stufe 2, erster Teil: Vermassung.** Entwurf und Bauplan sind freigegeben. Gebaut wird auf dem Zweig `stufe-2` (einmal auf GitHub hochgeladen mit Zustimmung vom 2027-01-02, für die Weiterarbeit in der Cloud; jedes weitere Hochladen braucht wieder ein Ja).
+- **Stufe 2, erster Teil: Vermassung.** Entwurf und Bauplan sind freigegeben. Gebaut wird auf dem Zweig `stufe-2` (Hochladen auf `stufe-2` nach jedem fertig geprüften Paket ist vom Auftraggeber erlaubt, Ja vom 2027-01-02; nur dorthin).
 - Bauweise: «mit Prüfern» (superpowers:subagent-driven-development). Je Paket ein Bearbeiter, danach ein unabhängiger Prüfer. Nach Paket 8 (Ende Schritt 1) anhalten.
 
 ## Dateien
@@ -19,14 +19,21 @@ Stand: 2027-01-02. Diese Datei wird nach jedem abgeschlossenen Arbeitsschritt na
 - Vorprüfung des Bauplans auf Widersprüche (Entscheide unten).
 - **Paket 1 (Rechnen, `js/measure.js`, `tests/measure.test.js`)**: gebaut, geprüft, eine Korrekturrunde, vom Prüfer freigegeben. Commits `44c1840`, `f87bb1f`, `381dcf2`, `1437c67`. Gemeldet: alle Tests 678 bestanden, `tests/offline.py` 19 bestanden.
 
+- **Paket 2 (Massstab der Seite im Modell, `userUnit` in der Ansicht)**: gebaut, geprüft, ohne Nacharbeit freigegeben. Commits `2b22513`, `065d815`. Das alte `makePlanPdf` (A1, 2000 Linien) heisst neu `makeLargePlanPdf`; das neue `makePlanPdf` liefert `{ bytes, ends, crossings }`.
+- Tests laufen auch ausserhalb des Mac: `CHROME_BIN=<Browser> CHROME_FLAGS=--no-sandbox bash tests/run.sh` (ebenso `python3 tests/offline.py`). Commits `8e0d4b0`, und der für `tools/chrome.py`.
+
+## Bekannt in der Cloud-Umgebung (Linux)
+
+Vier Tests schlagen dort schon auf dem Stand vor Paket 2 fehl, vermutlich wegen anderer Schriften: `export-text` «Akzent auf Ü» und «Akzent auf É», `shapes-ui` «Häkchen und Bemerkung neben einer Linie», `e2e` «Gesamtdurchlauf Telefon». Stand nach Paket 2 dort: 685 von 689. Auf dem Mac nachprüfen (erwartet: alle 689 bestanden).
+
 ## Offen
 
-- Pakete 2–8, dann Halt für den Auftraggeber; danach Pakete 9–12.
+- Pakete 3–8, dann Halt für den Auftraggeber; danach Pakete 9–12.
 - Gesamtprüfung über den ganzen Zweig am Schluss.
 
 ## Nächster Schritt
 
-Paket 2 (Massstab der Seite im Modell, `userUnit` in der Ansicht) nach Bauplan beginnen. Ausgangs-Commit: der Stand von `stufe-2`.
+Paket 3 (Linien des Plans und Einrasten) nach Bauplan beginnen. Ausgangs-Commit: der Stand von `stufe-2`.
 
 ## Entscheide des Bauleiters (gelten für die folgenden Pakete)
 
@@ -38,6 +45,7 @@ Paket 2 (Massstab der Seite im Modell, `userUnit` in der Ansicht) nach Bauplan b
 - Die Schrift der Datei kann «≈» nicht schreiben: Im Mass steht bei abweichendem kalibriertem Massstab `(~1:98.7)`; `scaleLabel` (Leiste) behält «≈».
 - Abweichender Massstab steht hinter jeder Zahl eines Masses (jeder Kettenabschnitt, Umfang). Das Gesamtmass der Kette liegt auf einer zweiten Masslinie weiter aussen.
 - `measureGeometry` liefert bei zu wenigen Punkten leere Striche und `bounds` `[0, 0, 0, 0]`: Wer Grenzen zusammenfasst, überspringt leere Ergebnisse. Ohne gültigen Massstab, ohne Richtung (erste zwei Kettenpunkte gleich) gibt es keine Zahl.
+- Paket 6: `isPage` in `js/draftformat.js` prüft `scale` als wahlweise `{ ratio: Zahl > 0, calibrated: boolean }`; ein kaputter Massstab im Entwurf wird weggelassen. Das Blatt prüft die Eingabe, bevor es `setPageScale` aufruft.
 - Zeitgrenzen in Tests (Paket 3) können je nach Rechner schwanken: auf Wackeln achten.
 
 ## Bauweise
