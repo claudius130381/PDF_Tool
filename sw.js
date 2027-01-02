@@ -3,9 +3,9 @@
 // hier nie vorbei, und fremde Adressen werden nie angefragt.
 //
 // VERSION und PRECACHE schreibt tools/release.py. Nicht von Hand ändern.
-const VERSION = 18;
+const VERSION = 19;
 const PRECACHE = {
-  'css/app.css': 'sha256-q5Hs84yh229Nj0shMaxiQG7EIKPD1DbPLXKEQ5wy3TQ=',
+  'css/app.css': 'sha256-ta6ewz2lnxPoYMD6RULgmwVlGI+NXxWrpPd6VpZCL4Q=',
   'icons/apple-touch-icon.png': 'sha256-IWXx5b786Ir80Gcc5tKubs9omaIkTvVOBYIsANGH3tE=',
   'icons/icon-192.png': 'sha256-kxy0/gM3vKFJ7Fh3WmxAVaGZNJA3M2zsf7gFw4yWpY8=',
   'icons/icon-512.png': 'sha256-4YHuWdv8BHZAJBY4QIl0JvswGG+0zoeOEKy+hTMEBzM=',
