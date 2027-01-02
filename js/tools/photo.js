@@ -128,8 +128,20 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
     )).filter(({ pageId }) => pageId);
   }
 
+  // Leert den Rahmen: das Foto darin und der Zeitstempel dazu.
+  function clearFrame(field, coalesceKey) {
+    const state = store.get();
+    const inside = state.elements.filter((el) => el.frame === field.name);
+    for (const { id } of inside) store.dispatch({ type: 'removeElement', id, coalesceKey });
+    const stamped = inside.length > 0 && fields.some((one) => one.name === field.stamp && one.kind === 'text' && !one.readOnly);
+    if (stamped && (state.formValues[field.stamp] ?? '') !== '') {
+      store.dispatch({ type: 'setFormValue', name: field.stamp, value: '', coalesceKey });
+    }
+  }
+
   // Je Rahmen ein Foto, ganz sichtbar und in der Mitte, samt Zeitstempel im
-  // Feld dazu, wenn das Formular eines hat. Ein Rückgängig-Schritt.
+  // Feld dazu, wenn das Formular eines hat. Das Foto ist an den Rahmen gebunden
+  // (frame) und ersetzt, was darin lag. Ein Rückgängig-Schritt.
   function placeInFrames(images, frames) {
     const coalesceKey = newId('photo');
     return images.map((image, i) => {
@@ -139,7 +151,8 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
       const [x0, y0, x1, y1] = fitRect(image.width, image.height, [left, top, left + width, top + height]);
       const rect = boundsOf([transform.toPdf([x0, y0]), transform.toPdf([x1, y1])]);
       const imageId = newId('img');
-      const element = { id: newId('el'), pageId, type: 'image', rect, imageId, rotation: transform.rotation };
+      const element = { id: newId('el'), pageId, type: 'image', rect, imageId, rotation: transform.rotation, frame: field.name };
+      clearFrame(field, coalesceKey);
       store.dispatch({ type: 'addImage', id: imageId, image, coalesceKey });
       store.dispatch({ type: 'addElement', element, coalesceKey });
       const stamp = stampFor(field, fields, store.get().formValues);
@@ -157,8 +170,7 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
       if (target === 'frames') {
         const frames = framesFrom(frame);
         leftover = Math.max(0, images.length - frames.length);
-        const ids = placeInFrames(images.slice(0, frames.length), frames);
-        if (ids.length === 1) [placed] = ids;
+        placeInFrames(images.slice(0, frames.length), frames);
       } else if (target === 'page') placed = placeOnPage(images[0]);
       else await addPages(images, captions.filter((_, i) => !skipped.has(i)), perPage, job);
     }
@@ -168,7 +180,7 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
   const sheet = createPhotoSheet(dialog, {
     insert,
     onClose(text) {
-      // mit der Hand lässt sich das Foto gleich verschieben
+      // mit der Hand lässt sich ein frei gesetztes Foto gleich verschieben
       onDone([text, leftover > 0 && MSG.PHOTO_NO_FRAME(leftover)].filter(Boolean).join(' '));
       if (placed) overlay.select(placed);
       placed = null;
@@ -186,6 +198,19 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
       sheet.add(files, { framed: Boolean(frame) });
     }, { signal });
   }
+  // Gefüllter Rahmen: ersetzen oder entfernen.
+  const frameSheet = dialog.ownerDocument.querySelector('#frame-sheet');
+  let filled = null;
+  frameSheet.querySelector('#frame-cancel').addEventListener('click', () => frameSheet.close(), { signal });
+  frameSheet.querySelector('#frame-remove').addEventListener('click', () => {
+    clearFrame(filled, newId('photo'));
+    frameSheet.close();
+  }, { signal });
+  frameSheet.querySelector('#frame-replace').addEventListener('click', () => {
+    frameSheet.close();
+    frame = filled;
+    library.click();
+  }, { signal });
   dialog.querySelector('#photo-add').addEventListener('click', () => library.click(), { signal });
   dialog.querySelector('#photo-capture').addEventListener('click', () => camera.click(), { signal });
 
@@ -200,12 +225,19 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
       (key === 'capture' ? camera : library).click();
     },
     // Fotos wählen, die diesen Rahmen und die folgenden füllen.
+    // Ist er schon gefüllt: fragen, ob ersetzen oder entfernen.
     intoFrame(field) {
+      if (store.get().elements.some((el) => el.frame === field.name)) {
+        filled = field;
+        frameSheet.showModal();
+        return;
+      }
       frame = field;
       library.click();
     },
     destroy() {
       listening.abort();
+      if (frameSheet.open) frameSheet.close();
       sheet.destroy();
       previews.destroy();
     },

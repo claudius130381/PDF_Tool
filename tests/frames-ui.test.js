@@ -231,3 +231,35 @@ test('Hinweistext statt Formatangabe: Zahl mit Einheit, Datum, Uhrzeit, deutsch 
   assertEqual([formatFromTooltip('Date dd.mm.yyyy').type, formatFromTooltip('Datum tt.mm.jjjj').pattern], ['date', 'dd.mm.yyyy']);
   assertEqual([formatFromTooltip('Uhrzeit hh:mm'), formatFromTooltip('Time hh:mm'), formatFromTooltip('Foto einfügen')], [{ type: 'time' }, { type: 'time' }, null]);
 });
+
+test('Foto im Rahmen sitzt fest: nicht ausgewählt, nicht verschiebbar; Tipp bietet Ersetzen und Entfernen', async () => {
+  await inApp(async (a) => {
+    const frame = () => center(a.field('photo_01').getBoundingClientRect());
+    a.hand.tap(frame());
+    await a.choose([jpeg(await makePhoto(400, 400), 'a.jpg')]);
+    await a.insert();
+    assertEqual(a.$('.overlay .selection'), null);
+    const before = center(a.boxOf(a.elements()[0]));
+    const [x, y] = frame();
+    a.hand.drag([x, y], [x + 60, y + 40]);
+    assertClose(center(a.boxOf(a.elements()[0])), before, 0.5);
+    assertEqual(a.$('.overlay .selection'), null);
+    // Tippen: das Blatt fragt.
+    a.field('photo_01').click();
+    assert(a.$('#frame-sheet').open, 'Blatt offen');
+    assertEqual(a.opened, 1);
+    a.$('#frame-replace').click();
+    assertEqual([a.$('#frame-sheet').open, a.opened], [false, 2]);
+    await a.choose([jpeg(await makePhoto(800, 400), 'b.jpg')]);
+    await a.insert();
+    assertEqual(a.elements().length, 1);
+    const box = a.boxOf(a.elements()[0]);
+    assertClose(box.width / box.height, 2, 0.05);
+    // Entfernen leert Rahmen und Zeitstempel in einem Schritt.
+    a.field('photo_01').click();
+    a.$('#frame-remove').click();
+    assertEqual([a.elements().length, a.field('photo_01_zeit').value, a.$('#frame-sheet').open], [0, '', false]);
+    a.$('#undo').click();
+    assert(a.elements().length === 1 && a.field('photo_01_zeit').value !== '', 'Foto und Zeit zurück');
+  }, TALL);
+});

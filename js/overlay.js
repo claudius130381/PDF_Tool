@@ -97,6 +97,8 @@ export function createOverlay(viewer, store, { getTool }) {
     for (const group of old.values()) if (!groups.includes(group)) group.remove();
     elements.forEach((el, i) => {
       const group = groups[i];
+      // Ein Foto im Fotorahmen sitzt fest: Tippen gilt dem Feld darunter (forms.js).
+      group.classList.toggle('fixed', Boolean(el.frame));
       if (layer.children[i] !== group) layer.insertBefore(group, layer.children[i] ?? null);
       const source = sources.get(group);
       if (!force && source?.el === el && source.key === key) return;
@@ -344,6 +346,7 @@ export function createOverlay(viewer, store, { getTool }) {
       const id = elementAt(layer, pageId, event, false)?.id;
       if (!id) return;
       const el = elementById(id);
+      if (el.frame) return; // sitzt fest im Fotorahmen
       // Ein Finger auf Unverschiebbarem scrollt die Seite.
       const scrolls = event.pointerType !== 'mouse' && !drawers.get(el.type).movable;
       if (id !== selected && !scrolls) select(id);
