@@ -1181,7 +1181,14 @@ button.sig-pick svg {
   cursor: move;
 }
 
-.page > .delete-element {
+.page > .lock-element[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.page > .delete-element,
+.page > .lock-element {
   inset: auto;
   width: 44px;
   height: 44px;

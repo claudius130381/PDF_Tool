@@ -15,6 +15,8 @@ const GRIP_OVERLAP = 6; // so weit ragt die Tippfläche der Anfasser in den Rahm
 const KNOB = 10;
 const DOUBLE_TAP_MS = 400;
 const CORNERS = ['left top', 'right top', 'left bottom', 'right bottom'];
+const LOCK = (open) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" '
+  + `stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="${open ? 'M8 11V7a4 4 0 0 1 7.500-2' : 'M8 11V7a4 4 0 0 1 8 0v4'}"/></svg>`;
 const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" '
   + 'stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9.500 7V4.500h5V7M6.500 7l1 13h9l1-13M10.500 11v5.500M13.500 11v5.500"/></svg>';
 
@@ -57,9 +59,9 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
   // --- Zeichnen ---
 
   function fill(group, el, transform) {
-    const { draw, movable } = drawers.get(el.type);
+    const { draw } = drawers.get(el.type);
     const shape = draw(el, transform);
-    group.classList.toggle('fixed', !movable);
+    group.classList.toggle('fixed', !movableNow(el));
     group.replaceChildren(shape);
     group.removeAttribute('transform'); // Rest eines Ziehens
     const box = toBox((group.querySelector('.bounds') ?? group).getBBox());
@@ -121,9 +123,13 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
 
   // --- Auswahl ---
 
+  // Fixiert (Schloss zu) lässt sich ein Element weder ziehen noch löschen.
+  const movableNow = (el) => drawers.get(el.type).movable && !el.locked;
+
   function clearSelection() {
     selection?.group.remove();
     selection?.button.remove();
+    selection?.lock?.remove();
     selection = null;
   }
 
@@ -138,9 +144,11 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
     if (!el || (!group && el.id !== hidden)) selected = null;
     if (!group) return;
     const frame = svg('rect', { class: 'frame' });
-    const { resizable, movable, hollow, handles } = drawers.get(el.type);
+    const { resizable, hollow, handles, lockable } = drawers.get(el.type);
+    const movable = movableNow(el);
+    const locked = Boolean(el.locked);
     const ends = handles ? handles.of(el).map((_, i) => `end${i}`) : CORNERS;
-    const corners = resizable ? ends : [];
+    const corners = resizable && !locked ? ends : [];
     const grips = corners.map((corner) => svg('g', { 'data-corner': corner },
       svg('rect', { class: 'grip', width: TOUCH, height: TOUCH }),
       svg('rect', { class: 'knob', width: KNOB, height: KNOB, rx: KNOB / 2 })));
@@ -151,13 +159,26 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
     button.setAttribute('aria-label', 'Löschen');
     button.innerHTML = TRASH;
     button.addEventListener('click', removeSelected);
+    button.hidden = locked;
+    let lock = null;
+    if (lockable) {
+      lock = document.createElement('button');
+      lock.type = 'button';
+      lock.className = 'lock-element';
+      lock.title = locked ? 'Fixierung lösen' : 'Fixieren';
+      lock.setAttribute('aria-label', lock.title);
+      lock.setAttribute('aria-pressed', String(locked));
+      lock.innerHTML = LOCK(!locked);
+      lock.addEventListener('click', () => store.dispatch({ type: 'updateElement', id: el.id, patch: { locked: !locked } }));
+    }
     const kind = ['selection', !movable && 'fixed', hollow && 'hollow'].filter(Boolean).join(' ');
     // Griffe an Punkten reichen weiter aus dem Rahmen als solche an Ecken.
     const clear = handles ? TOUCH - GRIP_OVERLAP : 0;
-    selection = { group: svg('g', { class: kind }, frame, ...grips), frame, grips, button, clear };
+    selection = { group: svg('g', { class: kind }, frame, ...grips), frame, grips, button, lock, clear };
     const layer = layerOf(el.pageId);
     layer.append(selection.group);
     layer.after(button);
+    if (lock) button.after(lock);
     placeSelection(bounds.get(group), viewer.transformFor(el.pageId), el);
   }
 
@@ -194,8 +215,16 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
     const above = frame.top - TOUCH - FRAME_GAP - selection.clear;
     const top = above >= 0 ? above : frame.top + frame.height + FRAME_GAP + selection.clear;
     const clamp = (value, size) => Math.max(0, Math.min(value, size - TOUCH));
-    selection.button.style.left = `${clamp(frame.left + (frame.width - TOUCH) / 2, page.width)}px`;
+    // Das Schloss daneben; ist das Element fixiert, steht es allein da.
+    const alone = !selection.lock || selection.button.hidden;
+    const width = alone ? TOUCH : 2 * TOUCH + FRAME_GAP;
+    const left = Math.max(0, Math.min(frame.left + (frame.width - width) / 2, page.width - width));
+    selection.button.style.left = `${left}px`;
     selection.button.style.top = `${clamp(top, page.height)}px`;
+    if (selection.lock) {
+      selection.lock.style.left = `${alone ? left : left + TOUCH + FRAME_GAP}px`;
+      selection.lock.style.top = selection.button.style.top;
+    }
   }
 
   function tellSelection() {
@@ -247,7 +276,7 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
     const start = pointOn(el.pageId, event);
     const from = bounds.get(group);
     const threshold = event.pointerType === 'mouse' ? 3 : 8;
-    const { movable } = drawers.get(el.type);
+    const movable = movableNow(el);
     // Nur ein Teil des Elements (Beschriftung einer Wolke) unter dem Zeiger?
     const part = corner ? null : drawers.get(el.type).part?.(el, group, event);
     let active = false;
@@ -295,6 +324,7 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
       // nur, solange das berührte SVG-Element im Dokument bleibt.
       for (const node of part ? [part.node] : [group, selection.group]) node.setAttribute('transform', `translate(${x} ${y})`);
       selection.button.hidden = true;
+      if (selection.lock) selection.lock.hidden = true;
     }
 
     gesture = {
@@ -362,7 +392,7 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
       const el = elementById(id);
       if (el.frame) return; // sitzt fest im Fotorahmen
       // Ein Finger auf Unverschiebbarem scrollt die Seite.
-      const scrolls = event.pointerType !== 'mouse' && !drawers.get(el.type).movable;
+      const scrolls = event.pointerType !== 'mouse' && !movableNow(el);
       if (id !== selected && !scrolls) select(id);
       startDrag(el, null, event, scrolls);
     }
@@ -399,7 +429,7 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
 
   // Ein Klick neben die Elemente hebt die Auswahl auf (Scrollen löst keinen aus).
   on(container, 'click', (event) => {
-    if (selected && !handled && !event.target.closest('.delete-element')) select(null);
+    if (selected && !handled && !event.target.closest('.delete-element, .lock-element')) select(null);
     const field = passTo;
     passTo = null; // zuerst: click() kommt hier wieder vorbei
     if (!field) return;
@@ -445,6 +475,7 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
     // Klasse „bounds“, gilt dieses als Rahmen, sonst der Umriss des Ganzen; eines
     // der Klasse „hit“ ist die Fläche zum Antippen, falls sie kleiner ist.
     // movable false: lässt sich wählen und löschen, aber nicht ziehen.
+    // lockable: bekommt ein Schloss; fixiert (el.locked) sitzt es fest.
     // hollow: getroffen wird nur, was draw zeichnet, auch im Auswahlrahmen.
     // onTap(el): nach jedem Antippen des Elements (nicht nach einem Ziehen).
     // handles: { of(el) -> zwei PDF-Punkte, move(el, i, punkt) -> patch } gibt
@@ -454,8 +485,9 @@ export function createOverlay(viewer, store, { getTool, onSelect }) {
     // moved(el, patch) -> patch: letztes Wort nach dem Verschieben des Ganzen.
     registerDrawer(type, draw, {
       resizable = true, movable = true, hollow = false, handles = null, part = null, moved = null, onTap = null, onDoubleTap = null,
+      lockable = false,
     } = {}) {
-      drawers.set(type, { draw, resizable, movable, hollow, handles, part, moved, onTap, onDoubleTap });
+      drawers.set(type, { draw, resizable, movable, hollow, handles, part, moved, onTap, onDoubleTap, lockable });
       redraw();
     },
 

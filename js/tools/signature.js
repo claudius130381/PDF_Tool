@@ -379,7 +379,7 @@ export function createSignatureTool({ viewer, store, overlay, dialog, fields, on
       svg('rect', { class: 'bounds', x, y, width, height }),
       svg('rect', { class: 'hit', x, y, width, height }),
       svg('g', { transform: turnAttribute(turn, centre) }, ...paths));
-  });
+  }, { lockable: true });
 
   overlay.registerTool('signature', {
     cursor: 'crosshair',

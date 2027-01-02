@@ -105,7 +105,7 @@ Ein Dokument mit allen Werkzeugen bearbeiten und zweimal speichern: einmal ohne 
 - [ ] Unterschrift und Fotos sind in beiden Dateien fest.
 - [ ] Der Text der Bemerkung lässt sich in beiden Dateien lesen.
 - [ ] Liste der Kommentare: Steht die Beschriftung der Wolke einmal oder zweimal da? Bitte notieren, beides ist möglich.
-- [ ] **Safari:** <https://claudius130381.github.io/PDF_Tool/tests/> öffnen und im Vordergrund lassen, bis oben ein Ergebnis steht (rund drei Minuten). → „ALLE BESTANDEN: 641“. Sonst bitte den angezeigten Text schicken. Ausserdem ein eigenes PDF in Safari ausfüllen und speichern. → Die Datei liegt im Ordner „Downloads“ (oder dort, wo Safari nachfragt). In Chrome und Edge öffnet „Speichern“ den Dialog zum Wählen des Orts.
+- [ ] **Safari:** <https://claudius130381.github.io/PDF_Tool/tests/> öffnen und im Vordergrund lassen, bis oben ein Ergebnis steht (rund drei Minuten). → „ALLE BESTANDEN: 642“. Sonst bitte den angezeigten Text schicken. Ausserdem ein eigenes PDF in Safari ausfüllen und speichern. → Die Datei liegt im Ordner „Downloads“ (oder dort, wo Safari nachfragt). In Chrome und Edge öffnet „Speichern“ den Dialog zum Wählen des Orts.
 
 Hilfreich wären auch einige echte Formulare und Pläne. Bisher wurde nur mit selbst erzeugten PDFs geprüft.
 

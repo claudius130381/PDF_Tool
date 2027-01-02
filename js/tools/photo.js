@@ -51,7 +51,7 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
       svg('rect', { class: 'hit', x, y, width, height }),
       node,
       svg('rect', { class: 'photo-blank', x, y, width, height }));
-  });
+  }, { lockable: true });
 
   // 240 pt breit um die Mitte des Sichtbaren, aber ganz auf der Seite.
   function placeOnPage(image) {

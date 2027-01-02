@@ -512,3 +512,36 @@ test('Ein anderes PDF während der Verarbeitung: nichts landet im neuen', async 
     assertEqual([a.pages().length, a.$('#undo').disabled], [1, true]);
   });
 });
+
+test('Schloss: fixiert lässt sich das Foto weder ziehen noch vergrössern noch löschen; gelöst wieder', async () => {
+  await inApp(async (a) => {
+    await a.choose([jpeg(await makePhoto(1200, 900))]);
+    await a.insert();
+    const bounds = () => a.$('.element .bounds').getBoundingClientRect();
+    const centre = () => [bounds().left + bounds().width / 2, bounds().top + bounds().height / 2];
+    const lock = () => a.$('.lock-element');
+    assertEqual([lock().getAttribute('aria-pressed'), lock().title, a.$('.delete-element').hidden], ['false', 'Fixieren', false]);
+    for (const el of [lock(), a.$('.delete-element')]) {
+      const box = el.getBoundingClientRect();
+      assert(box.width >= 44 && box.height >= 44, `${el.className}: ${box.width}×${box.height}`);
+    }
+    assert(lock().getBoundingClientRect().left >= a.$('.delete-element').getBoundingClientRect().right, 'Schloss liegt auf dem Papierkorb');
+    lock().click();
+    assertEqual([lock().getAttribute('aria-pressed'), lock().title, a.$('.delete-element').hidden, a.all('[data-corner]').length],
+      ['true', 'Fixierung lösen', true, 0]);
+    const before = bounds();
+    for (const hand of [a.mouse, a.finger]) {
+      hand.drag(centre(), [centre()[0] + 40, centre()[1] + 60]);
+      assertClose([bounds().left, bounds().top], [before.left, before.top], 0.5);
+    }
+    // Antippen wählt es weiterhin, damit das Schloss erreichbar bleibt.
+    a.mouse.tap([before.left - 60, before.top - 60]);
+    a.finger.tap(centre());
+    assertEqual(lock()?.getAttribute('aria-pressed'), 'true');
+    // Das Schloss nochmals antippen löst es.
+    lock().click();
+    assertEqual([lock().getAttribute('aria-pressed'), a.all('[data-corner]').length], ['false', 4]);
+    a.finger.drag(centre(), [centre()[0] + 40, centre()[1] + 60]);
+    assertClose([bounds().left - before.left, bounds().top - before.top], [40, 60], 1);
+  });
+});
