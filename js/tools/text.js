@@ -18,6 +18,12 @@ export function todayString(date = new Date()) {
   return `${two(date.getDate())}.${two(date.getMonth() + 1)}.${date.getFullYear()}`;
 }
 
+// Im Format HH:MM, 24 Stunden.
+export function timeString(date = new Date()) {
+  const two = (value) => String(value).padStart(2, '0');
+  return `${two(date.getHours())}:${two(date.getMinutes())}`;
+}
+
 // --- Zeichner ---
 
 // Umbruch und Grundlinie wie im Export, siehe Renderer „text“.

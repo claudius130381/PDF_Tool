@@ -969,6 +969,23 @@ button.sig-pick svg {
   line-height: 1.2;
 }
 
+/* Uhrzeitfeld: wie ein Textfeld, ohne eigenen Rahmen und ohne Uhrsymbol. */
+.formLayer input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  text-align: left;
+}
+
+.formLayer input[type="time"]::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+.formLayer input[type="time"]::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: left;
+}
+
 .formLayer textarea {
   overflow: hidden;
   resize: none;
@@ -980,6 +997,7 @@ button.sig-pick svg {
 }
 
 .formLayer input[type="text"]:focus,
+.formLayer input[type="time"]:focus,
 .formLayer textarea:focus,
 .formLayer select:focus {
   z-index: 1;

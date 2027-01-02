@@ -3,7 +3,7 @@
 // fehlt, kommt aus der Datei. Nur das Hauptdokument „d1“ hat Eingaben.
 import { PDFDocument, PDFName, PDFRadioGroup } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { repairForm, isExclusive } from './export/forms.js';
-import { todayString } from './tools/text.js';
+import { todayString, timeString } from './tools/text.js';
 
 const TOUCH = 44; // kleinste Tippfläche in CSS-Pixeln
 const MIN_FONT_PX = 16; // darunter zoomt Safari beim Antippen in die Seite
@@ -67,6 +67,55 @@ function readStates(doc) {
 
 const first = (value) => (Array.isArray(value) ? value[0] : value) ?? '';
 
+// Skripte führt die App nicht aus. Die üblichen Formatangaben von Acrobat liest
+// sie aber und handelt selbst danach:
+//   { type: 'time' } | { type: 'date' } | { type: 'number', decimals, comma, unit, prepend }
+// comma: Dezimalkomma statt Punkt; unit: angehängt (oder vorangestellt), samt Abstand.
+const scriptOf = (data, ...keys) => keys.flatMap((key) => data.actions?.[key] ?? []).join(' ');
+
+function formatOf(data) {
+  const script = scriptOf(data, 'Format', 'Keystroke');
+  if (/AFTime_(Format|Keystroke)(Ex)?\s*\(/.test(script)) return { type: 'time' };
+  if (/AFDate_(Format|Keystroke)(Ex)?\s*\(/.test(script)) return { type: 'date' };
+  const number = /AFNumber_(?:Format|Keystroke)\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*\d+\s*,\s*\d+\s*,\s*("(?:[^"\\]|\\.)*")\s*,\s*(true|false)/.exec(script);
+  if (!number) return null;
+  let unit = '';
+  try {
+    unit = JSON.parse(number[3]);
+  } catch {
+    // ohne Einheit
+  }
+  return { type: 'number', decimals: Math.min(Number(number[1]), 10), comma: Number(number[2]) >= 2, unit, prepend: number[4] === 'true' };
+}
+
+// Ohne Formatangabe hilft der Hinweistext des Felds.
+function formatFromTooltip(text) {
+  if (/hh:mm/i.test(text)) return { type: 'time' };
+  if (/(tt|dd)\.mm\.(jj|yy)/i.test(text)) return { type: 'date' };
+  return null;
+}
+
+// Zahl mit den verlangten Stellen und der Einheit; was keine Zahl ist, bleibt stehen.
+export function formatNumber(text, { decimals, comma, unit, prepend }) {
+  const bare = unit.trim() ? text.split(unit.trim()).join('') : text;
+  const raw = bare.replace(/[\s'’]/g, '').replace(',', '.');
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(raw)) return text;
+  const fixed = Number(raw).toFixed(decimals);
+  const body = comma ? fixed.replace('.', ',') : fixed;
+  return prepend ? `${unit}${body}` : `${body}${unit}`;
+}
+
+// Der Zeitstempel, den das Ausfüllen von field auslöst: { name, value } für das
+// Feld field.stamp, solange es leer ist; sonst null. fields: wie readFields.
+export function stampFor(field, fields, formValues, now = new Date()) {
+  const target = field.stamp && fields.find((one) => one.name === field.stamp && one.kind === 'text' && !one.readOnly);
+  if (!target) return null;
+  const current = Object.hasOwn(formValues, target.name) ? formValues[target.name] : target.value;
+  if (current !== '') return null;
+  const value = target.format?.type === 'time' ? timeString(now) : `${todayString(now)} ${timeString(now)}`;
+  return { name: target.name, value };
+}
+
 // Fotorahmen: eine Schaltfläche, über die Acrobat ein Bild lädt.
 function isPhotoFrame(data) {
   if (!data.pushButton) return false;
@@ -93,6 +142,11 @@ function describe(data, pageIndex) {
     fontSize: data.defaultAppearanceData?.fontSize ?? 0,
     tooltip: data.alternativeText ?? '', // /TU
   };
+  // Feldnamen, die das Skript des Felds nennt: dort trägt Acrobat die Zeit ein.
+  if (kind === 'text' || photo) {
+    field.named = [...scriptOf(data, 'Validate', 'Action').matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  }
+  if (kind === 'text') field.format = formatOf(data);
   if (kind === 'text') {
     field.value = String(first(data.fieldValue)).replace(/\r\n?/g, '\n');
     field.maxLength = data.maxLen ?? 0;
@@ -108,7 +162,9 @@ function describe(data, pageIndex) {
 }
 
 // Ein Eintrag je Widget: { name, kind, pageIndex, rect, value, readOnly,
-// (kind 'photo': ein Fotorahmen, ohne Wert)
+// (kind 'photo': ein Fotorahmen, ohne Wert). Textfelder tragen format (siehe
+// formatOf, sonst null); Text- und Fotofelder stamp: Name des Felds, das beim
+// Ausfüllen die Zeit bekommt, oder ''.
 // multiline, options?, exportValue? } sowie painted, rotation, fontSize, tooltip
 // und je nach Art maxLength, labels oder exclusive (Ankreuzfeld, dessen value
 // der exportValue des angekreuzten Widgets oder '' ist). pdf ist das Dokument aus
@@ -135,10 +191,18 @@ export async function readFields(pdf, source = null) {
     field.exportValue = ids.get(data.id) ?? data.exportValue;
     if (field.value) checked.set(field.name, field.exportValue);
   }
+  const names = new Set(widgets.map(({ field }) => field.name));
   return widgets.map(({ data, field }) => {
+    if (field.kind === 'text') field.format ??= formatFromTooltip(field.tooltip);
+    if (field.named) {
+      const own = `${field.name}_zeit`;
+      field.stamp = field.named.find((name) => name !== field.name && names.has(name)) ?? (names.has(own) ? own : '');
+      delete field.named;
+    }
     if (field.exclusive) field.value = checked.get(field.name) ?? '';
     // Ein Widget ohne Eintrag im Formular liesse sich nicht speichern.
-    if (!Object.hasOwn(known, field.name) && field.kind !== 'photo') field.readOnly = true;
+    // Unterschrift und Foto liegen als Bild auf der Seite, nicht im Feld.
+    if (!Object.hasOwn(known, field.name) && field.kind !== 'photo' && field.kind !== 'signature') field.readOnly = true;
     if (field.kind === 'radio') {
       const option = (state) => states.radios.get(field.name)?.get(state) ?? state;
       field.exportValue = option(data.buttonValue);
@@ -228,7 +292,8 @@ function placeInput(el, field, transform, focused) {
 // sie mit dem Speicher gleich. fieldsOfPage: Einträge von readFields,
 // transform: wie viewer.transformFor. Liefert { update(transform), destroy() };
 // update nach Zoom oder Drehung verschiebt nur, der Fokus bleibt.
-export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSignatureField, onPhotoField } = {}) {
+// allFields: die Felder aller Seiten, für Zeitstempel.
+export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSignatureField, onPhotoField, allFields = fieldsOfPage } = {}) {
   const layer = pageEl.querySelector('.formLayer');
   const doc = layer.ownerDocument;
   let current = transform;
@@ -315,13 +380,15 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
   function today(entry) {
     const button = create('button', 'form-today', null);
     button.type = 'button';
-    button.textContent = 'Heute';
-    button.setAttribute('aria-label', 'Heutiges Datum einfügen');
+    const time = entry.field.format?.type === 'time';
+    button.textContent = time ? 'Jetzt' : 'Heute';
+    button.setAttribute('aria-label', time ? 'Jetzige Uhrzeit einfügen' : 'Heutiges Datum einfügen');
     // Der Fokus bleibt im Feld.
     for (const type of ['pointerdown', 'mousedown']) button.addEventListener(type, (event) => event.preventDefault());
     button.addEventListener('click', () => {
       const { el } = entry;
-      el.setRangeText(todayString(), el.selectionStart, el.selectionEnd, 'end');
+      if (time) el.value = timeString();
+      else el.setRangeText(todayString(), el.selectionStart, el.selectionEnd, 'end');
       if (entry.field.maxLength > 0) el.value = el.value.slice(0, entry.field.maxLength);
       el.dispatchEvent(new doc.defaultView.Event('input'));
     });
@@ -347,7 +414,13 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
       if (field.value && !field.options.includes(field.value)) options.push([field.value, field.value]);
       for (const [value, text] of options) el.add(new doc.defaultView.Option(text, value));
     } else {
-      if (tag === 'input') el.type = 'text';
+      if (tag === 'input') {
+        const kind = field.format?.type;
+        // Die Uhrzeitauswahl des Geräts; ein Wert aus der Datei in anderer Form bliebe darin leer.
+        el.type = kind === 'time' && /^(\d\d:\d\d)?$/.test(field.value) ? 'time' : 'text';
+        if (kind === 'number') el.inputMode = 'decimal';
+        else if (kind === 'time') el.inputMode = 'numeric';
+      }
       el.autocomplete = 'off';
       if (field.maxLength > 0) el.maxLength = field.maxLength;
     }
@@ -358,8 +431,11 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
       key = `form:${field.name}:${sessions}`;
       if (active?.entry === entry) return;
       dropToday();
+      const kind = field.format?.type;
+      if (kind === 'number') el.select(); // die neue Zahl ersetzt die alte samt Einheit
       // In ein zu kurzes Feld passte das Datum nur abgeschnitten.
-      if (field.kind === 'text' && !(field.maxLength > 0 && field.maxLength < DATE_LENGTH)) {
+      const fits = kind === 'time' || !(field.maxLength > 0 && field.maxLength < DATE_LENGTH);
+      if (field.kind === 'text' && kind !== 'number' && fits) {
         active = { entry, button: today(entry) };
         placeToday();
       } else {
@@ -368,6 +444,17 @@ export function mountFormLayer(pageEl, fieldsOfPage, transform, store, { onSigna
     });
     el.addEventListener('blur', (event) => {
       if (active?.button && event.relatedTarget === active.button) return;
+      if (field.format?.type === 'number') {
+        const formatted = formatNumber(el.value, field.format);
+        if (formatted !== el.value) {
+          el.value = formatted;
+          dispatch(field, formatted, key);
+        }
+      }
+      if (field.kind === 'text' && el.value !== '') {
+        const stamp = stampFor(field, allFields, store.get().formValues);
+        if (stamp) store.dispatch({ type: 'setFormValue', ...stamp, coalesceKey: key });
+      }
       dropToday();
       placeInput(el, field, current, false);
       el.scrollTop = 0; // unverändert zu sehen ist der Anfang
@@ -487,7 +574,7 @@ export function createForms({ viewer, store, fields, onSignatureField, onPhotoFi
         continue;
       }
       const element = viewer.pageElement(page.id);
-      mounted.set(page.id, { element, layer: mountFormLayer(element, ofPage, transform, store, { onSignatureField, onPhotoField }) });
+      mounted.set(page.id, { element, layer: mountFormLayer(element, ofPage, transform, store, { onSignatureField, onPhotoField, allFields: fields }) });
     }
   }
 

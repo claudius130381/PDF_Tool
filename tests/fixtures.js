@@ -84,7 +84,9 @@ export async function makeFormPdf() {
 // Wie Formulare aus der Praxis: enge Felder nebeneinander, eine Auswahl mit
 // eigenem leerem Eintrag, ein Textfeld für die Unterschrift und Fotorahmen
 // (Schaltflächen, über die Acrobat ein Bild lädt): zwei auf Seite 1, einer auf
-// Seite 2. „ok“ ist eine gewöhnliche kleine Schaltfläche.
+// Seite 2. „ok“ ist eine gewöhnliche kleine Schaltfläche. Dazu Felder mit den
+// Formatangaben von Acrobat: „zeit“ (Uhrzeit), „tag“ (Datum), „spannung“ (Zahl in
+// Volt, deren Skript „spannung_zeit“ nennt) und „photo_01_zeit“ zum ersten Rahmen.
 export async function makeFramesPdf() {
   const { doc } = await newDoc();
   const first = doc.addPage(A4);
@@ -109,6 +111,21 @@ export async function makeFramesPdf() {
   button('photo_02', first, [305, 300, 555, 490]);
   button('photo_03', second, [40, 500, 290, 690]);
   button('ok', first, [40, 250, 100, 270]);
+  const js = (code) => context.obj({ S: 'JavaScript', JS: PDFString.of(code) });
+  const formatted = (name, x, actions) => {
+    const field = form.createTextField(name);
+    field.addToPage(first, { x, y: 740, width: 110, height: 14 });
+    field.acroField.dict.set(PDFName.of('AA'), context.obj(Object.fromEntries(
+      Object.entries(actions).map(([key, code]) => [key, js(code)]))));
+  };
+  formatted('zeit', 50, { F: 'AFTime_Format(0);', K: 'AFTime_Keystroke(0);' });
+  formatted('tag', 170, { F: 'AFDate_FormatEx("dd.mm.yyyy");', K: 'AFDate_KeystrokeEx("dd.mm.yyyy");' });
+  formatted('spannung', 290, {
+    F: 'AFNumber_Format(2, 1, 0, 0, " V", false);', K: 'AFNumber_Keystroke(2, 1, 0, 0, " V", false);',
+    V: 'zeitEin(event.value, "spannung_zeit");',
+  });
+  formatted('spannung_zeit', 410, { F: 'AFTime_Format(0);' });
+  form.createTextField('photo_01_zeit').addToPage(first, { x: 40, y: 280, width: 120, height: 14 });
   return doc.save({ updateFieldAppearances: false });
 }
 

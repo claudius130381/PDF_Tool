@@ -4,6 +4,8 @@ import { test, assert, assertEqual, assertClose } from './runner.js';
 import { openInApp, pointer, until } from './app-driver.js';
 import { makeFramesPdf, makePhoto } from './fixtures.js';
 import { MSG } from '../js/messages.js';
+import { formatNumber } from '../js/forms.js';
+import { fieldValue } from './pdf-fields.js';
 
 const PHONE = { width: 390, height: 844 };
 const TALL = { width: 1000, height: 3000 }; // beide Seiten sichtbar
@@ -129,5 +131,76 @@ test('Nach abgebrochener Auswahl am Rahmen fügt das Werkzeug Foto wie gewohnt e
     await a.choose([jpeg(await makePhoto(400, 400), 'a.jpg')]);
     assertEqual(a.$('#photo-target').hidden, false);
     a.$('#photo-cancel').click();
+  }, TALL);
+});
+
+const CLOCK = /^\d\d:\d\d$/;
+
+test('formatNumber: Stellen, Einheit, Komma; anderes bleibt stehen', () => {
+  const volt = { decimals: 2, comma: false, unit: ' V', prepend: false };
+  assertEqual(
+    ['12,5', '12.50 V', ' 7 ', 'abc', '', '-0.456'].map((text) => formatNumber(text, volt)),
+    ['12.50 V', '12.50 V', '7.00 V', 'abc', '', '-0.46 V'],
+  );
+  assertEqual(formatNumber('21.4', { decimals: 1, comma: true, unit: ' °C', prepend: false }), '21,4 °C');
+  assertEqual(formatNumber('5', { decimals: 0, comma: false, unit: 'CHF ', prepend: true }), 'CHF 5');
+});
+
+test('Uhrzeitfeld: Uhrzeitauswahl und „Jetzt“; Datumsfeld: „Heute“; Zahlenfeld: Zahlentastatur ohne Knopf', async () => {
+  await inApp(async (a) => {
+    const [time, day, volt] = [a.field('zeit'), a.field('tag'), a.field('spannung')];
+    assertEqual([time.type, day.type, volt.type, volt.inputMode], ['time', 'text', 'text', 'decimal']);
+    time.focus();
+    assertEqual(a.$('.form-today').textContent, 'Jetzt');
+    a.hand.tap(center(a.$('.form-today').getBoundingClientRect()));
+    assert(CLOCK.test(time.value), `keine Uhrzeit: ${time.value}`);
+    day.focus();
+    assertEqual(a.$('.form-today').textContent, 'Heute');
+    volt.focus();
+    assertEqual(a.$('.form-today'), null);
+  });
+});
+
+test('Zahl mit Einheit: beim Verlassen ergänzt, Uhrzeit dazu gesetzt, ein Rückgängig-Schritt, in der Datei', async () => {
+  await inApp(async (a) => {
+    const [volt, at] = [a.field('spannung'), a.field('spannung_zeit')];
+    const type = (value) => {
+      volt.focus();
+      volt.value = value;
+      volt.dispatchEvent(new a.win.Event('input', { bubbles: true }));
+      volt.blur();
+    };
+    type('12,5');
+    assertEqual(volt.value, '12.50 V');
+    assert(CLOCK.test(at.value), `keine Uhrzeit: ${at.value}`);
+    a.$('#undo').click();
+    assertEqual([volt.value, at.value], ['', '']);
+    // Eine schon eingetragene Uhrzeit bleibt.
+    at.focus();
+    at.value = '08:15';
+    at.dispatchEvent(new a.win.Event('input', { bubbles: true }));
+    at.blur();
+    type('13');
+    assertEqual([volt.value, at.value], ['13.00 V', '08:15']);
+    let saved = null;
+    a.win.showSaveFilePicker = async () => ({ createWritable: async () => ({ write: async (data) => { saved = data; }, close: async () => {} }) });
+    a.$('#save').click();
+    await until(() => !a.$('#save-confirm').disabled, 'vorbereitet');
+    a.$('#save-confirm').click();
+    await until(() => !a.$('#save-sheet').open, 'Blatt zu');
+    const bytes = new Uint8Array(saved);
+    assertEqual([await fieldValue(bytes, 'spannung'), await fieldValue(bytes, 'spannung_zeit')], ['13.00 V', '08:15']);
+  });
+});
+
+test('Foto im Rahmen trägt Datum und Uhrzeit ins Feld dazu ein', async () => {
+  await inApp(async (a) => {
+    a.hand.tap(center(a.field('photo_01').getBoundingClientRect()));
+    await a.choose([jpeg(await makePhoto(400, 400), 'a.jpg')]);
+    await a.insert();
+    const stamp = a.field('photo_01_zeit').value;
+    assert(/^\d\d\.\d\d\.\d{4} \d\d:\d\d$/.test(stamp), `kein Zeitstempel: ${stamp}`);
+    a.$('#undo').click();
+    assertEqual([a.elements().length, a.field('photo_01_zeit').value], [0, '']);
   }, TALL);
 });

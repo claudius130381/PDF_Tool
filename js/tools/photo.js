@@ -10,6 +10,7 @@ import { buildPhotoPagesPdf, captionElement, gridCells } from '../photopages.js'
 import { createPreviews } from '../previews.js';
 import { createPhotoSheet } from '../photosheet.js';
 import { MSG } from '../messages.js';
+import { stampFor } from '../forms.js';
 
 const PLACE_WIDTH = 240; // pt
 // Längste Seite der Fotos in der Bildschirmfassung der Fotoseiten, je Raster.
@@ -122,16 +123,17 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
   function framesFrom(field) {
     const all = fields.filter((one) => one.kind === 'photo');
     const { pages } = store.get();
-    return all.slice(all.indexOf(field)).map(({ rect, pageIndex }) => (
-      { rect, pageId: pages.find((page) => page.docId === 'd1' && page.srcIndex === pageIndex)?.id }
+    return all.slice(all.indexOf(field)).map((one) => (
+      { field: one, rect: one.rect, pageId: pages.find((page) => page.docId === 'd1' && page.srcIndex === one.pageIndex)?.id }
     )).filter(({ pageId }) => pageId);
   }
 
-  // Je Rahmen ein Foto, ganz sichtbar und in der Mitte. Ein Rückgängig-Schritt.
+  // Je Rahmen ein Foto, ganz sichtbar und in der Mitte, samt Zeitstempel im
+  // Feld dazu, wenn das Formular eines hat. Ein Rückgängig-Schritt.
   function placeInFrames(images, frames) {
     const coalesceKey = newId('photo');
     return images.map((image, i) => {
-      const { pageId, rect: box } = frames[i];
+      const { pageId, rect: box, field } = frames[i];
       const transform = viewer.transformFor(pageId);
       const { left, top, width, height } = transform.rectToScreen(box);
       const [x0, y0, x1, y1] = fitRect(image.width, image.height, [left, top, left + width, top + height]);
@@ -140,6 +142,8 @@ export function createPhotoTool({ viewer, store, overlay, root, dialog, library,
       const element = { id: newId('el'), pageId, type: 'image', rect, imageId, rotation: transform.rotation };
       store.dispatch({ type: 'addImage', id: imageId, image, coalesceKey });
       store.dispatch({ type: 'addElement', element, coalesceKey });
+      const stamp = stampFor(field, fields, store.get().formValues);
+      if (stamp) store.dispatch({ type: 'setFormValue', ...stamp, coalesceKey });
       return element.id;
     });
   }
