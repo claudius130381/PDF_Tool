@@ -10,7 +10,7 @@ Alles in diesem Abschnitt lief in Google Chrome auf dem Mac.
 
 | Prüfung | Ergebnis |
 |---|---|
-| Alle Tests | 647 bestanden |
+| Alle Tests | 655 bestanden |
 | Offline starten, ausfüllen, speichern, neue Version erhalten | 19 von 19 Punkten bestanden |
 | Ein Dokument durch alle Werkzeuge, Fenster 1000 × 1700, mit der Maus | bestanden |
 | Dasselbe in Telefongrösse 390 × 844, mit nachgestelltem Finger | bestanden |
@@ -30,11 +30,16 @@ Zwei Fehler der App aus der ersten Prüfung sind behoben: Die erste Seite ist au
 - Die Fotos stehen aufrecht und haben die erwartete Grösse. Aufnahmeort und andere Kameradaten sind nicht in der Datei.
 - Beide Dateien lassen sich in der App wieder öffnen, ändern und nochmals speichern.
 
+### Gefunden und behoben
+
+- **Euro-Zeichen in freiem Text:** Die App zeigte eine Zeile mit „€“ etwas enger als die gespeicherte Datei. Jetzt steht jedes Zeichen am Bildschirm, wo es die Datei hat.
+- **Mehrzeilige Formularfelder:** Der Text stand in der App etwas höher im Feld als in der Datei. Jetzt stehen die Zeilen gleich.
+- **Sonderzeichen wie č, ł, ő:** Sie wurden in Text und Formularfeldern durch „?“ ersetzt. Jetzt lassen sich die Buchstaben Mittel- und Osteuropas sowie ≤, ≥, ≠, − und Δ schreiben.
+- **Foto auf einer nachträglich gedrehten Seite:** Safari zeigte es nicht an. In der Datei war es immer vorhanden.
+
 ### Gefunden und noch offen
 
-1. **Euro-Zeichen in freiem Text:** Die App zeigt eine Zeile mit „€“ etwas enger als die gespeicherte Datei (im Test rund 2 Punkt, knapp 1 mm). Die Datei ist richtig.
-2. **Mehrzeilige Formularfelder:** Der Text steht in der App etwas höher im Feld als in der Datei.
-3. **Leuchtstift:** In der App ist er blasser als in der Datei. Siehe „Offene Entscheidungen“, Punkt 4.
+1. **Leuchtstift:** In der App ist er blasser als in der Datei. Siehe „Offene Entscheidungen“, Punkt 4.
 
 ## 2. Bitte am iPhone prüfen
 
@@ -107,7 +112,7 @@ Ein Dokument mit allen Werkzeugen bearbeiten und zweimal speichern: einmal ohne 
 - [ ] Unterschrift und Fotos sind in beiden Dateien fest.
 - [ ] Der Text der Bemerkung lässt sich in beiden Dateien lesen.
 - [ ] Liste der Kommentare: Steht die Beschriftung der Wolke einmal oder zweimal da? Bitte notieren, beides ist möglich.
-- [ ] **Safari:** <https://claudius130381.github.io/PDF_Tool/tests/> öffnen und im Vordergrund lassen, bis oben ein Ergebnis steht (rund drei Minuten). → „ALLE BESTANDEN: 647“, am Mac mit dem Zusatz „davon … hier nicht ausführbar“ (Finger-Tests und eine Prüfung, die nur auf dem eigenen Rechner läuft). Sonst bitte den angezeigten Text schicken. Ausserdem ein eigenes PDF in Safari ausfüllen und speichern. → Die Datei liegt im Ordner „Downloads“ (oder dort, wo Safari nachfragt). In Chrome und Edge öffnet „Speichern“ den Dialog zum Wählen des Orts.
+- [ ] **Safari:** <https://claudius130381.github.io/PDF_Tool/tests/> öffnen und im Vordergrund lassen, bis oben ein Ergebnis steht (rund drei Minuten). → „ALLE BESTANDEN: 655“, am Mac mit dem Zusatz „davon … hier nicht ausführbar“ (Finger-Tests und eine Prüfung, die nur auf dem eigenen Rechner läuft). Sonst bitte den angezeigten Text schicken. Ausserdem ein eigenes PDF in Safari ausfüllen und speichern. → Die Datei liegt im Ordner „Downloads“ (oder dort, wo Safari nachfragt). In Chrome und Edge öffnet „Speichern“ den Dialog zum Wählen des Orts.
 
 Hilfreich wären auch einige echte Formulare und Pläne. Bisher wurde nur mit selbst erzeugten PDFs geprüft.
 
@@ -131,7 +136,7 @@ Hilfreich wären auch einige echte Formulare und Pläne. Bisher wurde nur mit se
 
 **Text und Markierungen**
 
-- Zeichen ausserhalb der westeuropäischen Schrift (Emoji, Kyrillisch) werden im gezeichneten Text durch „?“ ersetzt. Die App sagt das.
+- Schreiben lassen sich die Zeichen West-, Mittel- und Osteuropas in lateinischer Schrift. Andere (Emoji, Kyrillisch, Griechisch) werden im gezeichneten Text durch „?“ ersetzt. Die App sagt das. Dasselbe gilt, wenn in einem Dokument mehr als rund 30 verschiedene Sonderzeichen ausserhalb Westeuropas vorkommen.
 - Wolken sind immer rechteckig.
 - Unterschrift aus Foto: gut geht dunkler Stift auf hellem, unliniertem Papier. Linien, Stempel oder Text auf dem Foto bleiben mit stehen.
 - Leuchtstift, Unterstreichen und Durchstreichen lassen sich löschen, aber nicht verschieben.
