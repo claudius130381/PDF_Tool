@@ -1122,8 +1122,8 @@ button.sig-pick svg {
   pointer-events: auto;
 }
 
-.overlay .element.fixed,
-.overlay .element.fixed * {
+.overlay .element.framed,
+.overlay .element.framed * {
   pointer-events: none;
 }
 

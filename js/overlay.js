@@ -98,7 +98,7 @@ export function createOverlay(viewer, store, { getTool }) {
     elements.forEach((el, i) => {
       const group = groups[i];
       // Ein Foto im Fotorahmen sitzt fest: Tippen gilt dem Feld darunter (forms.js).
-      group.classList.toggle('fixed', Boolean(el.frame));
+      group.classList.toggle('framed', Boolean(el.frame));
       if (layer.children[i] !== group) layer.insertBefore(group, layer.children[i] ?? null);
       const source = sources.get(group);
       if (!force && source?.el === el && source.key === key) return;
