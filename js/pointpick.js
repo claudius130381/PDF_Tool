@@ -8,6 +8,7 @@ const KEPT = 3; // von so vielen Seiten bleiben die Linien im Speicher
 const STEP = Math.PI / 4; // Umschalt: Richtung in 45°-Schritten
 const EDGE = 0.1; // Rand ums Blatt fürs Suchraster, als Anteil der längeren Seite …
 const MIN_EDGE = 36; // … mindestens so viele pt
+const SLACK = 1e-6; // so viele pt darf ein Ziel über dem Blattrand liegen (Rundungsrest)
 
 // Der Teil des Abschnitts im Rechteck [x0, y0, x1, y1] oder null (Liang–Barsky).
 function clip([ax, ay, bx, by], [x0, y0, x1, y1]) {
@@ -49,7 +50,9 @@ function sheetOf(transform) {
 }
 
 const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
-const inside = ([x, y], [x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+// Das Blatt ist aus dem Bildschirm zurückgerechnet und je nach Zoom um einen
+// Rundungsrest zu klein; ein Ende genau auf dem Rand gehört trotzdem dazu.
+const inside = ([x, y], [x0, y0, x1, y1]) => x >= x0 - SLACK && x <= x1 + SLACK && y >= y0 - SLACK && y <= y1 + SLACK;
 
 // Von from aus in der nächsten 45°-Richtung, so weit wie bis to, höchstens bis zum Rand des Blatts.
 function held([fx, fy], [x, y], [x0, y0, x1, y1]) {

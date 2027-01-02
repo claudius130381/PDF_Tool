@@ -2,7 +2,8 @@
 // der Geste, Lupe und Einrasten verbindet.
 import { test, assert, assertEqual } from './runner.js';
 import { loadApp, until } from './app-driver.js';
-import { makePlanPdf, makeScanPdf, makeStrayLinesPdf } from './fixtures.js';
+import { makeDensePlanPdf, makeEdgeLinesPdf, makePlanPdf, makeScanPdf, makeStrayLinesPdf } from './fixtures.js';
+import { MAX_SEGMENTS } from '../js/planlines.js';
 
 const ROOT = new URL('../js/', import.meta.url).href;
 const SIZE = { width: 1280, height: 800 };
@@ -199,6 +200,35 @@ test('Punktwähler: Linien weit neben dem Blatt zählen nicht und stören nicht'
     for (const point of [[1, 300], [594, 300], [0, 301]]) {
       assertEqual(a.track(point), { point, snap: null });
     }
+  });
+});
+
+// Je nach Zoom ist der aus dem Bildschirm zurückgerechnete Blattrand um einen
+// Rundungsrest daneben (etwa bei 754/595 und 902/595). Das darf kein Ende kosten.
+test('Punktwähler: rastet in jeder Zoomstufe an Enden genau auf dem Blattrand ein', async () => {
+  const edge = await makeEdgeLinesPdf();
+  await withPicker(edge.bytes, async (a) => {
+    assertEqual(await a.picker.linesOf('p1'), { size: 4, tooMany: false });
+    const inward = [[3, -3], [3, 3], [3, 3], [-3, 3]]; // unten, links, oben, rechts
+    for (let n = 500; n <= 1500; n += 8) {
+      a.viewer.setScale(n / 595);
+      assertEqual(a.scale(), n / 595);
+      edge.ends.forEach((end, i) => {
+        assertEqual(a.track(a.beside(end, ...inward[i])), { point: end, snap: 'end' }, `Ende ${end} bei Zoom ${n}/595`);
+      });
+      // Auch ein eigener Messpunkt auf dem Rand.
+      assertEqual(a.track(a.beside([250, 0], 2, -2), { extra: [[250, 0]] }), { point: [250, 0], snap: 'end' }, `eigener Punkt bei Zoom ${n}/595`);
+    }
+  });
+});
+
+test('Punktwähler: zu viele Linien werden gemeldet, dann rastet nichts an Planlinien ein', async () => {
+  await withPicker(await makeDensePlanPdf(MAX_SEGMENTS + 1), async (a) => {
+    assertEqual(await a.picker.linesOf('p1'), { size: 0, tooMany: true });
+    const raw = a.beside([20, 20], 2, -2); // Anfang der ersten Linie
+    assertEqual(a.track(raw), { point: raw, snap: null });
+    // Eigene Messpunkte gelten weiterhin.
+    assertEqual(a.track(raw, { extra: [[20, 20]] }), { point: [20, 20], snap: 'end' });
   });
 });
 

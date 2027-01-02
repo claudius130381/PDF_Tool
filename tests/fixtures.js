@@ -447,6 +447,16 @@ export async function makeStrayLinesPdf() {
   return doc.save();
 }
 
+// A4 ohne /CropBox; vier Linien enden genau auf dem Blattrand. Liefert { bytes, ends }:
+// die Enden auf dem Rand, unten, links, oben, rechts.
+export async function makeEdgeLinesPdf() {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage(A4);
+  const content = ['100 0 m 100 300 l S', '0 400 m 200 400 l S', '300 842 m 300 600 l S', '595 500 m 400 500 l S'].join('\n');
+  page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.stream(content)));
+  return { bytes: await doc.save(), ends: [[100, 0], [0, 400], [300, 842], [595, 500]] };
+}
+
 // Hochformat mit /Rotate 90 und verschobenem Ursprung. Der Rahmen und die vier
 // Eckmarken zeigen, ob die Seite vollständig angezeigt wird.
 export async function makeRotatedPdf() {
