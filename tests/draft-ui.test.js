@@ -536,6 +536,8 @@ draftTest('Was ein anderer Tab inzwischen hinterliess: auf der Startseite angebo
       await until2(async () => (await draftInfo())?.name === 'neu.pdf', 'eigener Stand');
     }
     a.remove();
+    // Safari gibt die Sperre eines geschlossenen Tabs nicht sofort frei.
+    await until2(async () => !await held(), 'freigegeben', 10_000);
     await dropDatabase(DB);
   }
 });

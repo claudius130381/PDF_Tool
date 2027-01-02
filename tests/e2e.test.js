@@ -15,6 +15,8 @@ import { makeTransform, fitRect } from '../js/coords.js';
 import { gridCells } from '../js/photopages.js';
 import { todayString } from '../js/tools/text.js';
 import { useDatabase, loadDraft } from '../js/storage.js';
+import { previewImage } from '../js/images.js';
+import { readImageHeader } from '../js/exif.js';
 import {
   PDFArray, PDFDict, PDFDocument, PDFName, PDFRef, PDFStream,
 } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
@@ -46,8 +48,15 @@ function driver(app, pointerType) {
   const $ = (selector) => doc.querySelector(selector);
   const all = (selector) => [...doc.querySelectorAll(selector)];
   const center = (el) => { const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; };
+  // Was die App nur in die Konsole schreibt, etwa eine gescheiterte Vorschau.
+  const warnings = [];
+  const realWarn = win.console.warn;
+  win.console.warn = (...args) => {
+    warnings.push(args.map((arg) => [arg?.message ?? String(arg), arg?.cause?.message].filter(Boolean).join(' / ')).join(' '));
+    realWarn.apply(win.console, args);
+  };
   const a = {
-    ...app, $, all, center,
+    ...app, $, all, center, warnings,
     hand: pointer(app, { pointerType }),
     turned: {}, // pageId -> Drehung
     boxes: {}, // pageId -> MediaBox, sonst A4
@@ -318,16 +327,47 @@ const dataUrl = (blob) => new Promise((resolve, reject) => {
   reader.readAsDataURL(blob);
 });
 
+// Warum zeigt die App dieses Foto nicht? Für die Fehlermeldung: was sie in die
+// Konsole schrieb, ob der Browser das Foto in der Nähe des Sichtbaren sieht und ob
+// sich die Vorschau der gesicherten Fotos von Hand erzeugen lässt.
+async function whyNoPhoto(a, node) {
+  const within = (promise, ms = 5000) => Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve('hängt'), ms))]);
+  const told = (error) => `Fehler: ${[error?.message, error?.cause?.message].filter(Boolean).join(' / ')}`;
+  const parts = [`Konsole: ${a.warnings.join('; ') || 'nichts'}`];
+  const box = node.getBoundingClientRect();
+  const seen = await within(new Promise((resolve) => {
+    const observer = new a.win.IntersectionObserver(([entry]) => {
+      observer.disconnect();
+      resolve(entry.isIntersecting ? 'ja' : 'nein');
+    }, { root: a.$('#viewer'), rootMargin: '100% 0px' });
+    observer.observe(node);
+  })).catch(told);
+  parts.push(`Fläche ${Math.round(box.width)}×${Math.round(box.height)}, in der Nähe: ${seen}`);
+  for (const image of a.drafted ?? []) {
+    const { width, height, orientation = 1, mime, bytes } = image;
+    if (orientation === 1 && Math.max(width, height) <= 1600) continue; // wird unverändert gezeigt
+    const header = readImageHeader(bytes);
+    const what = `${mime} ${width}×${height} Ausrichtung ${orientation}, Datei ${header?.width}×${header?.height}/${header?.orientation}, ${bytes.length} Bytes`;
+    const made = (preview) => `gelingt ${preview.width}×${preview.height}`;
+    const here = await within(previewImage(image, 1600).then(made, told));
+    const there = await within(a.win.eval(`import(${JSON.stringify(new URL('../js/images.js', import.meta.url).href)})`)
+      .then((module) => module.previewImage(image, 1600)).then(made, told)).catch(told);
+    parts.push(`Vorschau ${what}: auf der Testseite ${here}, in der App ${there}`);
+  }
+  return parts.join(' | ');
+}
+
 // Was die App von dieser Seite zeigt: die Seite und darüber die Ebene mit den
 // Elementen (samt deren Regeln aus app.css), ohne Formularfelder und Auswahl.
 async function screenOf(a, id) {
   await a.show(id);
   const layer = a.page(id).querySelector('svg.overlay');
   const photos = () => [...layer.querySelectorAll('image')];
-  await until(() => photos().every((node) => node.hasAttribute('href')), 'Fotos auf der Seite').catch((error) => {
-    const missing = photos().filter((node) => !node.hasAttribute('href')).length;
+  await until(() => photos().every((node) => node.hasAttribute('href')), 'Fotos auf der Seite').catch(async (error) => {
+    const missing = photos().filter((node) => !node.hasAttribute('href'));
     const where = layer.ownerDocument.visibilityState === 'visible' ? 'sichtbar' : 'im Hintergrund';
-    throw new Error(`${error.message}: ${missing} von ${photos().length} ohne Bild, Seite ${id}, Fenster ${where}`);
+    throw new Error(`${error.message}: ${missing.length} von ${photos().length} ohne Bild, Seite ${id}, Fenster ${where}`
+      + ` | ${await whyNoPhoto(a, missing[0])}`);
   });
   const { width, height } = a.page(id).getBoundingClientRect();
   const copy = layer.cloneNode(true);
@@ -616,11 +656,12 @@ for (const [device, size, pointerType] of [
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
       a.remove();
+      const drafted = Object.values((await loadDraft()).state.images).filter((image) => image.bytes); // für whyNoPhoto
       a = driver(await loadApp({ ...size, database: DB }), pointerType);
       await until(() => !a.$('#draft').hidden, 'Angebot');
       a.$('#draft-restore').click();
       await until(() => a.$('canvas.base')?.width > 0, 'wiederhergestellt');
-      Object.assign(a, { turned, boxes });
+      Object.assign(a, { turned, boxes, drafted });
       assertEqual([a.order(), a.drawn(), a.$('#filename').textContent], [order, drawn, 'Formular.pdf'], 'nach dem Neustart');
       assertEqual(a.colours(), colours, 'Farben nach dem Neustart');
       assertClose(a.places(), places, 0.5);
