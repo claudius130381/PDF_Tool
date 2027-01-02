@@ -15,6 +15,7 @@ export const TESTS = [
   'measure',
   'snap',
   'planlines',
+  'loupe-ui',
   'overlay',
   'ui',
   'forms',

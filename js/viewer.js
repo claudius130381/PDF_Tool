@@ -280,6 +280,51 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
     return true;
   }
 
+  // --- Ausschnitt für die Lupe ---
+
+  const regionJobs = new Map(); // Canvas -> laufender Auftrag
+
+  // Zeichnet den Ausschnitt um centre (PDF-Punkt) scharf in die Mitte von canvas,
+  // in der aktuellen Drehung der Seite. pixelsPerPoint: Pixel des Canvas je Punkt.
+  // Der Canvas behält sein Bild, bis das neue fertig ist. Liefert true, wenn
+  // gezeichnet wurde; false, wenn ein neuerer Auftrag für denselben Canvas kam.
+  async function renderRegion(pageId, centre, canvas, pixelsPerPoint) {
+    const job = { task: null };
+    regionJobs.get(canvas)?.task?.cancel();
+    regionJobs.set(canvas, job);
+    const current = () => regionJobs.get(canvas) === job;
+    const work = document.createElement('canvas');
+    try {
+      const pageInState = pageState(pageId);
+      if (!pageInState) return false;
+      const page = await getPdfFor(pageInState.docId).pdf.getPage(pageInState.srcIndex + 1);
+      if (!current()) return false;
+      const shape = geometry(pageInState);
+      const [x, y] = makeTransform({ ...shape, scale: pixelsPerPoint }).toScreen(centre);
+      work.width = canvas.width;
+      work.height = canvas.height;
+      job.task = page.render({
+        canvasContext: work.getContext('2d'),
+        viewport: page.getViewport({ scale: pixelsPerPoint / page.userUnit, rotation: shape.rotation }),
+        transform: [1, 0, 0, 1, canvas.width / 2 - x, canvas.height / 2 - y],
+        annotationMode: hasInputs(pageInState.docId) ? AnnotationMode.ENABLE_FORMS : AnnotationMode.ENABLE,
+      });
+      await job.task.promise;
+      if (!current()) return false;
+      const context = canvas.getContext('2d');
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(work, 0, 0);
+      return true;
+    } catch (error) {
+      if (current() && error.name !== 'RenderingCancelledException') console.error(error);
+      return false;
+    } finally {
+      freeCanvas(work);
+      if (current()) regionJobs.delete(canvas);
+    }
+  }
+
   function visibleArea(view) {
     const outer = container.getBoundingClientRect();
     const inner = view.el.getBoundingClientRect();
@@ -626,6 +671,8 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
 
     pageElement: (pageId) => views.get(pageId)?.el ?? null,
 
+    renderRegion,
+
     // fn(pageId) nach jedem Zeichnen einer Seite; liefert die Abmeldung.
     onPageRendered(fn) {
       renderedListeners.add(fn);
@@ -655,6 +702,8 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
       observer.disconnect();
       resizeObserver.disconnect();
       unsubscribe();
+      for (const job of regionJobs.values()) job.task?.cancel();
+      regionJobs.clear();
       for (const view of views.values()) release(view);
       views.clear();
       pagesEl.remove();

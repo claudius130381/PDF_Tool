@@ -265,6 +265,51 @@ test('createViewer: transformFor liefert userUnit, die Ansicht bleibt in Punkten
   });
 });
 
+const pixel = (canvas, x, y) => [...canvas.getContext('2d').getImageData(Math.floor(x), Math.floor(y), 1, 1).data];
+const isRed = ([r, g, b, a]) => r > 240 && g < 40 && b < 40 && a === 255;
+const isWhite = ([r, g, b, a]) => r > 250 && g > 250 && b > 250 && a === 255;
+
+test('renderRegion: Ausschnitt um einen Punkt, gedreht, versetzt und mit UserUnit', async () => {
+  const { bytes } = await makePlanPdf({ cropOffset: [30, 40], userUnit: 2, rotate: 90, stroke: [1, 0, 0] });
+  await withViewer(bytes, async ({ viewer }) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 160;
+    // Ecke (300, 100) des Rechtecks: Linien nach -x und nach +y. Um 90° gedreht
+    // zeigt -x nach oben und +y nach rechts. 4 Pixel je Punkt.
+    assertEqual(await viewer.renderRegion('p1', [330, 140], canvas, 4), true);
+    assertEqual([canvas.width, canvas.height], [200, 160]);
+    assert(isRed(pixel(canvas, 100, 80)), 'Mitte auf der Ecke');
+    assert(isRed(pixel(canvas, 140, 80)), 'Linie nach rechts');
+    assert(isRed(pixel(canvas, 100, 40)), 'Linie nach oben');
+    assert(isWhite(pixel(canvas, 60, 80)), 'links frei');
+    assert(isWhite(pixel(canvas, 100, 120)), 'unten frei');
+    // Die Linie ist 1 Punkt breit: 4 Pixel.
+    assert(isRed(pixel(canvas, 140, 79)) && isRed(pixel(canvas, 140, 81)), 'Linie 4 Pixel breit');
+    assert(isWhite(pixel(canvas, 140, 76)) && isWhite(pixel(canvas, 140, 84)), 'neben der Linie frei');
+    // 5 Punkte daneben.
+    assertEqual(await viewer.renderRegion('p1', [335, 145], canvas, 4), true);
+    assert(isWhite(pixel(canvas, 100, 80)), 'daneben weiss');
+    assertEqual(await viewer.renderRegion('gibt-es-nicht', [0, 0], canvas, 4), false);
+  });
+});
+
+test('renderRegion: ein neuer Auftrag für denselben Canvas bricht den laufenden ab', async () => {
+  const { bytes } = await makePlanPdf({ stroke: [1, 0, 0] });
+  await withViewer(bytes, async ({ viewer }) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 100;
+    const other = document.createElement('canvas');
+    other.width = other.height = 100;
+    const first = viewer.renderRegion('p1', [200, 100], canvas, 4); // auf der Linie
+    const second = viewer.renderRegion('p1', [200, 95], canvas, 4); // daneben
+    const third = viewer.renderRegion('p1', [200, 100], other, 4); // anderer Canvas: läuft daneben
+    assertEqual(await Promise.all([first, second, third]), [false, true, true]);
+    assert(isWhite(pixel(canvas, 50, 50)), 'zeigt den zweiten Auftrag');
+    assert(isRed(pixel(other, 50, 50)), 'der andere Canvas ist unberührt');
+  });
+});
+
 test('createViewer: Detail-Ausschnitt bei 800 %', async () => {
   await withViewer(await makeLargePlanPdf(), async ({ viewer, container }) => {
     viewer.setScale(8);

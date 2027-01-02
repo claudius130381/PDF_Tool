@@ -1552,3 +1552,47 @@ button.sig-pick img {
     border: 0;
   }
 }
+
+/* --- Lupe, siehe loupe.js. Zeigt die weisse Seite, darum in beiden Darstellungen
+   gleich. Grösse wie SIZE dort. Sie fängt nichts ab: der Zeiger gehört der Seite. --- */
+
+.loupe {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 20;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 0 0 2px #16324f, 0 0 0 3px #fff, 0 4px 14px rgb(0 0 0 / 40%);
+  pointer-events: none;
+}
+
+.loupe > canvas,
+.loupe > svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.loupe-cross {
+  stroke: #16324f;
+  stroke-width: 1;
+}
+
+.loupe-end,
+.loupe-crossing {
+  display: none;
+  fill: none;
+  stroke: #c2410c;
+  stroke-width: 2;
+}
+
+.loupe[data-snap="end"] .loupe-end,
+.loupe[data-snap="cross"] .loupe-crossing {
+  display: inline;
+}

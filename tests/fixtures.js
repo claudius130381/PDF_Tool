@@ -395,7 +395,7 @@ export async function makeDensePlanPdf(lines) {
 // A3 quer mit bekannten Linien, zum Messen und Einrasten. Liefert
 // { bytes, ends, crossings }: Enden und Kreuzungen der Linien im Benutzerraum.
 // cropOffset versetzt das Blatt (/CropBox) samt Inhalt im Benutzerraum.
-export async function makePlanPdf({ userUnit = 1, cropOffset = [0, 0], rotate = 0 } = {}) {
+export async function makePlanPdf({ userUnit = 1, cropOffset = [0, 0], rotate = 0, stroke = null } = {}) {
   const doc = await PDFDocument.create();
   const [width, height] = A3_LANDSCAPE;
   const [dx, dy] = cropOffset;
@@ -410,6 +410,7 @@ export async function makePlanPdf({ userUnit = 1, cropOffset = [0, 0], rotate = 
   page.node.set(PDFName.of('Resources'), doc.context.obj({ XObject: { Fm1: form } }));
   const content = [
     `1 0 0 1 ${dx} ${dy} cm`,
+    ...(stroke ? [`${stroke.join(' ')} RG`] : []), // Farbe aller Linien, sonst schwarz
     '100 100 m 300 100 l 300 200 l 100 200 l h S', // Rechteck 200×100
     '100 100 m 300 200 l S', // Diagonale
     '350 250 m 450 350 l S 350 350 m 450 250 l S', // Kreuzung bei (400, 300)
