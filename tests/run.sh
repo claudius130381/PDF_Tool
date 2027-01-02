@@ -125,7 +125,7 @@ try:
     print(state['summary'])
     for failure in state['failures']:
         print('  - ' + failure)
-    status = 0 if state['summary'].startswith('ALLE BESTANDEN') else 1
+    status = 0 if state['summary'].startswith('ALLE BESTANDEN') and 'nicht ausführbar' not in state['summary'] else 1
 except TimeoutError:
     print('ZEITÜBERSCHREITUNG: Tests nicht fertig (Stand: "%s")' % state['summary'])
 except RuntimeError as error:

@@ -4,6 +4,14 @@ const pending = []; // Ergebnisse asynchroner assertThrows-Aufrufe
 let failedTests = 0;
 let otherFailures = 0; // Fehler ausserhalb eines Tests (Import, nicht abgefangen)
 let finished = false;
+const skipped = []; // Tests, die dieser Browser nicht ausführen kann
+
+class Skip extends Error {}
+
+// Bricht den Test ab, ohne dass er als Fehler zählt: dieser Browser kann ihn nicht ausführen.
+export function skip(reason) {
+  throw new Skip(reason);
+}
 
 // Auf Modulebene, damit auch Fehler beim Import der Testdateien zählen.
 window.addEventListener('error', (event) => fail('Nicht abgefangen', event.error ?? event.message));
@@ -89,9 +97,10 @@ function record(name, error) {
 function render() {
   const failed = failedTests + otherFailures;
   document.querySelector('#summary').textContent = failed === 0
-    ? `ALLE BESTANDEN: ${tests.length}`
+    ? `ALLE BESTANDEN: ${tests.length}${skipped.length > 0 ? `, davon ${skipped.length} hier nicht ausführbar` : ''}`
     : `FEHLER: ${failed} von ${tests.length + otherFailures}`;
-  document.querySelector('#failures').replaceChildren(...failures.map((text) => {
+  const lines = [...failures, ...skipped.map((text) => `Nicht ausführbar: ${text}`)];
+  document.querySelector('#failures').replaceChildren(...lines.map((text) => {
     const item = document.createElement('li');
     item.textContent = text;
     return item;
@@ -108,7 +117,8 @@ export async function run() {
     try {
       await fn();
     } catch (error) {
-      errors.push(error);
+      if (error instanceof Skip) skipped.push(`${name}: ${error.message}`);
+      else errors.push(error);
     }
     errors.push(...await drainPending());
     if (errors.length > 0) failedTests += 1;

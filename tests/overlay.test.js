@@ -1,5 +1,5 @@
 // Die Ebene für Elemente: in der echten App (Rahmen) und einzeln.
-import { test, assert, assertEqual, assertClose } from './runner.js';
+import { test, skip, assert, assertEqual, assertClose } from './runner.js';
 import { openPdf, createViewer } from '../js/viewer.js';
 import { createOverlay } from '../js/overlay.js';
 import { createState, createStore } from '../js/model.js';
@@ -344,6 +344,7 @@ test('Schliessen mit offener Eingabe warnt', async () => {
 // --- Touch ---
 
 const touchEvent = (a, type, target, count) => {
+  if (!a.win.Touch) skip('kein Touch-Ereignis in diesem Browser');
   const touches = Array.from({ length: count }, (_, i) => new a.win.Touch({ identifier: i, target, clientX: i * 50, clientY: 100 }));
   const event = new a.win.TouchEvent(type, { bubbles: true, cancelable: true, touches, changedTouches: touches });
   target.dispatchEvent(event);

@@ -1,5 +1,5 @@
 // Leuchtstift, Unterstreichen, Durchstreichen in der echten App (Rahmen).
-import { test, assert, assertEqual, assertClose } from './runner.js';
+import { test, skip, assert, assertEqual, assertClose } from './runner.js';
 import { openInApp, pointer, until } from './app-driver.js';
 import { makeTextPdf, makeScanPdf, makeRotatedPdf } from './fixtures.js';
 import { annotsOf } from './pdf-reader.js';
@@ -209,6 +209,7 @@ test('Finger: Ziehen markiert, die Seite scrollt nicht; zweiter Finger bricht ab
     a.tool('highlight');
     const layer = a.$('svg.overlay');
     assertEqual(win.getComputedStyle(layer).touchAction, 'none');
+    if (!win.Touch) skip('kein Touch-Ereignis in diesem Browser');
     const touch = (id, [x, y]) => new win.Touch({ identifier: id, target: layer, clientX: x, clientY: y });
     const touches = (type, list) => {
       const event = new win.TouchEvent(type, { bubbles: true, cancelable: true, touches: list, changedTouches: list });
@@ -265,6 +266,7 @@ test('Finger mit der Hand: auf einer Markierung scrollt die Seite; Antippen wäh
     a.tool('hand');
     const target = a.elements()[0];
     assertEqual(win.getComputedStyle(target).touchAction, 'pan-x pan-y');
+    if (!win.Touch) skip('kein Touch-Ereignis in diesem Browser');
     const touch = (type, at) => {
       const list = [new win.Touch({ identifier: 1, target, clientX: at[0], clientY: at[1] })];
       const event = new win.TouchEvent(type, { bubbles: true, cancelable: true, touches: list, changedTouches: list });

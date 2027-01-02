@@ -1,5 +1,5 @@
 // Zeichenwerkzeuge in der echten App (Rahmen).
-import { test, assert, assertEqual, assertClose } from './runner.js';
+import { test, skip, assert, assertEqual, assertClose } from './runner.js';
 import { openInApp, pointer, until } from './app-driver.js';
 import { makeFormPdf } from './fixtures.js';
 import { driver, inApp, savedAnnots } from './shapes-driver.js';
@@ -132,6 +132,7 @@ test('Finger: Zeichnen ohne Scrollen; ein zweiter Finger bricht ab und zoomt', a
     a.tool('ink');
     const layer = a.$('svg.overlay');
     assertEqual(win.getComputedStyle(layer).touchAction, 'none');
+    if (!win.Touch) skip('kein Touch-Ereignis in diesem Browser');
     const touch = (id, [x, y]) => new win.Touch({ identifier: id, target: layer, clientX: x, clientY: y });
     const touches = (type, list) => {
       const event = new win.TouchEvent(type, { bubbles: true, cancelable: true, touches: list, changedTouches: list });

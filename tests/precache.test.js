@@ -1,5 +1,5 @@
 // Die Liste der Programmdateien in sw.js: vollständig und zur Version passend.
-import { test, assert, assertEqual } from './runner.js';
+import { test, skip, assert, assertEqual } from './runner.js';
 import { ROOT, load, source, text, worker } from './worker-driver.js';
 
 test('Jede Datei der Liste gibt es, ihr Inhalt gehört zu dieser Version', async () => {
@@ -33,6 +33,8 @@ function references(path, content) {
 async function filesIn(folder) {
   const page = new DOMParser().parseFromString(await text(folder), 'text/html');
   const names = [...page.querySelectorAll('li a')].map((a) => decodeURIComponent(a.getAttribute('href')));
+  // Nur der Testserver auf dem eigenen Rechner zeigt Verzeichnisse.
+  if (names.length === 0 && !['localhost', '127.0.0.1'].includes(location.hostname)) skip('dieser Server zeigt keine Verzeichnisse');
   assert(names.length > 0, `kein Verzeichnis: ${folder}`);
   const files = names.filter((name) => !name.startsWith('.') && !name.endsWith('.md'));
   return (await Promise.all(files.map((name) => (name.endsWith('/') ? filesIn(folder + name) : [folder + name])))).flat();

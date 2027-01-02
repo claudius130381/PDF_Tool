@@ -9,8 +9,6 @@
   <ul id="failures"></ul>
   <p><a href="view.html">Fixtures ansehen und herunterladen</a></p>
   <script type="module">
-    import { run, fail } from './runner.js';
-    import { TESTS } from './manifest.js';
 
     // Wurde unter dieser Adresse auch die App benutzt, darf ihr Service Worker hier
     // nichts Altes ausliefern: abmelden, Cache weg, ohne ihn neu laden.
@@ -24,6 +22,20 @@
       location.reload();
       await new Promise(() => {});
     }
+
+    // Safari liefert Programmdateien sonst teils aus dem Zwischenspeicher: dann laufen
+    // neue Tests gegen alte Programmteile. Darum vorab jede Datei frisch holen.
+    const fresh = (path) => fetch(new URL(path, location.href), { cache: 'reload' }).catch(() => null);
+    await Promise.all(['runner.js', 'manifest.js', '../sw.js'].map(fresh));
+    const { run, fail } = await import('./runner.js');
+    const { TESTS } = await import('./manifest.js');
+    const listed = await (await fetch('../sw.js', { cache: 'no-store' })).text();
+    const helpers = ['app-driver.js', 'app.html', 'fixtures.js', 'pdf-fields.js', 'pdf-reader.js', 'photo-reader.js', 'shapes-driver.js', 'worker-driver.js'];
+    await Promise.all([
+      ...[...listed.matchAll(/^\s*'([^']+)': 'sha256-/gm)].map(([, path]) => `../${path}`),
+      ...TESTS.map((name) => `${name}.test.js`),
+      ...helpers,
+    ].map(fresh));
 
     const only = new URLSearchParams(location.search).get('only');
     for (const name of only ? [only] : TESTS) {
