@@ -2,7 +2,9 @@
 # gesteuert über das DevTools-Protokoll. Nichts davon gehört zur ausgelieferten App.
 import fcntl, functools, http.server, json, os, select, shutil, subprocess, sys, tempfile, threading, time
 
-CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+# Anderer Browser-Ort über CHROME_BIN, zusätzliche Schalter über CHROME_FLAGS (z. B. --no-sandbox).
+CHROME = os.environ.get('CHROME_BIN') or '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+CHROME_FLAGS = os.environ.get('CHROME_FLAGS', '').split()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -54,7 +56,7 @@ class Chrome:
         self.process = subprocess.Popen(
             [CHROME, '--headless=new', '--remote-debugging-pipe', '--user-data-dir=' + self.profile, '--no-first-run',
              '--no-default-browser-check', '--disable-background-networking',
-             '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', *flags, 'about:blank'],
+             '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', *flags, *CHROME_FLAGS, 'about:blank'],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             preexec_fn=wire_pipes, close_fds=False)
         os.close(to_read)
