@@ -175,6 +175,7 @@ registerRenderer('note', (el) => {
     extra: {
       // Zeilenwechsel im PDF: \r.
       Contents: PDFHexString.fromText(el.text.replace(/\r\n|\n/g, '\r')),
+      ...(el.author && { T: PDFHexString.fromText(el.author) }), // Ersteller
       Name: 'Comment',
       Open: false,
       C: NOTE_FILL,

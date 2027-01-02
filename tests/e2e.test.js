@@ -468,7 +468,7 @@ async function checkStructure(bytes, { flatten, made, order, pages, label }) {
   const labels = flatten ? 0 : 2; // die Beschriftungen der Wolken sind eigene Anmerkungen
   assertEqual(annots.reduce((sum, map) => sum + map.size, 0), wanted.length + labels, `${label}: Zahl der Anmerkungen`);
   const note = annots[0].get(made.note.id);
-  assertEqual(text(note, 'Contents'), NOTE.replace('\n', '\r'), `${label}: Bemerkung`);
+  assertEqual(text(note, 'Contents').replace(/^[^\r]*\r/, ''), NOTE.replace('\n', '\r'), `${label}: Bemerkung`);
   for (const map of annots) for (const [id, dict] of map) assertEqual(text(dict, 'T'), 'PDF-Werk', `${label}: Autor von ${id}`);
 
   // Fotos: Grösse je Qualität, keine Aufnahmedaten

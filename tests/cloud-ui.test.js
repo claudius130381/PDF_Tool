@@ -388,9 +388,9 @@ test('Optionen: Rot, Blau, Grün, Schwarz und dünn/dick, gemerkt für die näch
   await inApp(async (a) => {
     a.tool('cloud');
     const labels = a.all('.tool-options button').map((b) => b.getAttribute('aria-label'));
-    assertEqual(labels, ['Rot', 'Blau', 'Grün', 'Schwarz', 'dünn', 'dick']);
+    assertEqual(labels, ['Rot', 'Blau', 'Grün', 'Schwarz', 'dünn', 'dick', 'Wolke mit Beschriftung', 'Wolke ohne Beschriftung']);
     const pressed = a.all('.tool-options [aria-pressed="true"]').map((b) => b.getAttribute('aria-label'));
-    assertEqual(pressed, ['Rot', 'dünn']);
+    assertEqual(pressed, ['Rot', 'dünn', 'Wolke mit Beschriftung']);
     a.option('Blau');
     a.option('dick');
     a.draw([100, 700], [300, 600]);
@@ -482,4 +482,37 @@ test('Grosser Plan am Handy: Bogen, Strich und Schrift folgen dem Massstab', asy
   } finally {
     app.remove();
   }
+});
+
+test('Ohne Beschriftung: die Wolke steht sofort, gewählt, ohne Eingabefeld', async () => {
+  await inApp(async (a) => {
+    a.tool('cloud');
+    a.option('Wolke ohne Beschriftung');
+    a.hand.drag(a.at(100, 700), a.at(300, 600));
+    assertEqual([a.elements().length, a.$('.cloud-editor'), a.selected()], [1, null, true]);
+  });
+});
+
+test('Gewähltes ändern: mit der Hand antippen zeigt Farbe und Stärke, ein Klick ändert das Element', async () => {
+  await inApp(async (a) => {
+    a.tool('rect');
+    a.hand.drag(a.at(100, 700), a.at(300, 600));
+    a.tool('hand');
+    assertEqual(a.$('.tool-options').hidden, true);
+    a.hand.tap(a.at(100, 650)); // auf dem Strich
+    assertEqual([a.selected(), a.$('.tool-options').hidden], [true, false]);
+    const stroke = () => a.elements()[0].querySelector('rect:not(.bounds):not(.halo), path:not(.halo)');
+    const before = [stroke().getAttribute('stroke'), Number(stroke().getAttribute('stroke-width'))];
+    a.option('Rot');
+    a.option('Stärke 4 pt');
+    const after = [stroke().getAttribute('stroke'), Number(stroke().getAttribute('stroke-width'))];
+    assert(after[0] !== before[0] && after[1] > before[1] * 1.5, `${before} -> ${after}`);
+    assertEqual(a.selected(), true);
+    a.undo();
+    a.undo();
+    assertEqual([stroke().getAttribute('stroke'), Number(stroke().getAttribute('stroke-width'))], before);
+    // Abwählen: die Optionen verschwinden wieder.
+    a.hand.tap(a.at(450, 200));
+    assertEqual([a.selected(), a.$('.tool-options').hidden], [false, true]);
+  });
 });

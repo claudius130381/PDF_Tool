@@ -105,7 +105,7 @@ const CORNERS = {
 
 // Liefert { options, setOption, commit, destroy }.
 export function createCloudTool({ viewer, store, overlay }) {
-  const options = { color: [0.85, 0, 0], width: 1 };
+  const options = { color: [0.85, 0, 0], width: 1, label: true }; // label: neue Wolken gleich beschriften
   let editor = null; // { id, pageId, key, field }
   // Nur verschoben: die Beschriftung darf dabei nicht von der Seite rutschen.
   // Gerechnet wird, wie die Wolke gelesen wird (turn.js).
@@ -255,7 +255,9 @@ export function createCloudTool({ viewer, store, overlay }) {
     const el = { id: newId('el'), pageId: drag.pageId, type: 'cloud', rect, ...style, label, rotation };
     const key = `cloud:${el.id}`;
     store.dispatch({ type: 'addElement', element: el, coalesceKey: key });
-    open(el, key);
+    // Ohne Beschriftung bleibt die Wolke gewählt; ein Doppeltipp beschriftet sie später.
+    if (options.label) open(el, key);
+    else overlay.select(el.id);
   }
 
   overlay.registerTool('cloud', {
@@ -306,7 +308,7 @@ export function createCloudTool({ viewer, store, overlay }) {
     setOption(key, value) {
       options[key] = value;
       const el = editor && elementById(editor.id);
-      if (!el) return;
+      if (!el || key === 'label') return;
       const patch = key === 'width'
         ? { width: (el.width ?? STROKE) * (value / (el.weight ?? 1)), weight: value }
         : { [key]: value };

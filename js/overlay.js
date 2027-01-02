@@ -30,7 +30,8 @@ function setBox(rect, { left, top, width, height }) {
 }
 
 // getTool() -> Name des gewählten Werkzeugs; nach jedem Wechsel toolChanged() rufen.
-export function createOverlay(viewer, store, { getTool }) {
+// onSelect(el | null): das gewählte Element hat gewechselt oder sich geändert.
+export function createOverlay(viewer, store, { getTool, onSelect }) {
   const drawers = new Map(); // Typ -> { draw, resizable, movable, hollow, handles, part, moved, onTap, onDoubleTap }
   const tools = new Map(); // Name -> handlers
   const drawn = new Map(); // pageId -> { layer, key, elements }, was gerade gezeichnet ist
@@ -44,6 +45,7 @@ export function createOverlay(viewer, store, { getTool }) {
   let handled = false; // ging der letzte Druck an die Ebene? Dann ist der Klick danach keiner.
   let passTo = null; // Formularfeld, dem der nächste Klick gilt
   let lastTap = { id: null, time: 0 };
+  let told = null; // zuletzt gemeldetes gewähltes Element
 
   const firstPage = viewer.pageElement(store.get().pages[0].id);
   const container = firstPage.closest('.pages').parentElement;
@@ -114,6 +116,7 @@ export function createOverlay(viewer, store, { getTool }) {
     }
     for (const page of state.pages) drawPage(page.id, state, force);
     drawSelection();
+    tellSelection();
   }
 
   // --- Auswahl ---
@@ -195,9 +198,17 @@ export function createOverlay(viewer, store, { getTool }) {
     selection.button.style.top = `${clamp(top, page.height)}px`;
   }
 
+  function tellSelection() {
+    const el = (selected && store.get().elements.find((one) => one.id === selected)) || null;
+    if (el === told) return;
+    told = el;
+    onSelect?.(el);
+  }
+
   function select(id) {
     selected = id ?? null;
     drawSelection();
+    tellSelection();
   }
 
   // --- Gesten ---

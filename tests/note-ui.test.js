@@ -10,6 +10,8 @@ const type = (a, value) => {
   field(a).dispatchEvent(new a.win.Event('input', { bubbles: true }));
 };
 const button = (a, label) => a.all('.note-bubble button').find((b) => b.textContent === label);
+// Ohne die Kopfzeile «Datum Uhrzeit · Ersteller» einer neuen Bemerkung.
+const body = (text) => text.replace(/^\d\d\.\d\d\.\d{4} \d\d:\d\d[^\r\n]*[\r\n]/, '');
 const done = (a) => button(a, 'Fertig').click();
 
 test('Tippen setzt das Symbol und öffnet die Sprechblase; Fertig ist ein Schritt', async () => {
@@ -24,7 +26,7 @@ test('Tippen setzt das Symbol und öffnet die Sprechblase; Fertig ist ein Schrit
     done(a);
     assertEqual([field(a), a.$('.note-preview'), a.elements().length], [null, null, 1]);
     const [annot] = await a.annots();
-    assertEqual([annot.Subtype, annot.Contents], ['Text', 'Bitte prüfen: Öffnung 2 ✓\rDanke']);
+    assertEqual([annot.Subtype, body(annot.Contents)], ['Text', 'Bitte prüfen: Öffnung 2 ✓\rDanke']);
     // Der Tipp ist die Mitte des Symbols.
     assertClose(annot.Rect, [190, 590, 210, 610], 1);
     a.undo();
@@ -50,12 +52,12 @@ test('Antippen daneben übernimmt und setzt keine neue; Antippen des Symbols öf
     a.hand.tap(a.at(450, 150));
     assertEqual([field(a), a.elements().length], [null, 1]);
     a.hand.tap(a.at(200, 600));
-    assertEqual([field(a).value, a.elements().length], ['eins', 1]);
+    assertEqual([body(field(a).value), a.elements().length], ['eins', 1]);
     type(a, 'zwei');
     done(a);
-    assertEqual((await a.annots()).map((x) => x.Contents), ['zwei']);
+    assertEqual((await a.annots()).map((x) => body(x.Contents)), ['zwei']);
     a.undo();
-    assertEqual((await a.annots()).map((x) => x.Contents), ['eins']);
+    assertEqual((await a.annots()).map((x) => body(x.Contents)), ['eins']);
   });
 });
 
@@ -67,7 +69,7 @@ test('Mit der Hand: Antippen öffnet, Ziehen verschiebt, geleert oder „Lösche
     done(a);
     a.tool('hand');
     a.hand.tap(a.at(200, 600));
-    assertEqual([field(a).value, a.selected()], ['eins', false]);
+    assertEqual([body(field(a).value), a.selected()], ['eins', false]);
     done(a);
     a.hand.drag(a.at(200, 600), a.at(300, 500));
     assertEqual(field(a), null);
@@ -83,7 +85,7 @@ test('Mit der Hand: Antippen öffnet, Ziehen verschiebt, geleert oder „Lösche
     button(a, 'Löschen').click();
     assertEqual([field(a), a.elements().length], [null, 0]);
     a.undo();
-    assertEqual((await a.annots()).map((x) => x.Contents), ['eins']);
+    assertEqual((await a.annots()).map((x) => body(x.Contents)), ['eins']);
   });
 });
 
@@ -105,7 +107,7 @@ test('Löschen bei einer neuen Bemerkung, Escape, Werkzeugwechsel und Speichern'
     a.tool('note');
     a.hand.tap(a.at(200, 400));
     type(a, 'Speichern');
-    assertEqual((await a.annots()).map((x) => x.Contents), ['Escape', 'Wechsel', 'Speichern']);
+    assertEqual((await a.annots()).map((x) => body(x.Contents)), ['Escape', 'Wechsel', 'Speichern']);
   });
 });
 
@@ -162,5 +164,24 @@ test('Nach dem Zoomen sitzt die offene Blase samt Symbol noch an ihrer Stelle', 
     a.$('#zoom-in').click();
     assert(field(a), 'Blase zu');
     assertClose(gap(), [0, 0], 1);
+  });
+});
+
+test('Neue Bemerkung beginnt mit Datum, Uhrzeit und Ersteller; der Name ist beim nächsten Mal vorgeschlagen', async () => {
+  await inApp(async (a) => {
+    a.win.localStorage.removeItem('pdfwerk-ersteller');
+    a.tool('note');
+    a.hand.tap(a.at(200, 600));
+    const author = () => a.$('.note-bubble .note-author');
+    assertEqual(author().value, '');
+    author().value = 'M. Muster';
+    type(a, 'Riss prüfen');
+    done(a);
+    const [annot] = await a.annots();
+    assert(/^\d\d\.\d\d\.\d{4} \d\d:\d\d · M\. Muster\rRiss prüfen$/.test(annot.Contents), annot.Contents);
+    assertEqual(annot.T, 'M. Muster');
+    a.hand.tap(a.at(400, 300));
+    assertEqual(author().value, 'M. Muster');
+    a.win.localStorage.removeItem('pdfwerk-ersteller');
   });
 });

@@ -17,6 +17,7 @@ import { readFields, createForms } from './forms.js';
 import { createPagesPanel } from './pagespanel.js';
 import { appendPdf } from './append.js';
 import { createDrafts, openDraft } from './draft.js';
+import { planFactor } from './cloudpath.js';
 import { startOffline } from './offline.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -42,8 +43,48 @@ $('#message-close').addEventListener('click', () => showMessage(''));
 
 const toolbar = createToolbar($('#tools'), {
   onTool: chooseTool,
-  onOption: (key, value) => current?.tools[current.editing ? 'text' : current.tool]?.setOption(key, value),
+  onOption(key, value) {
+    if (!current) return;
+    if (!current.editing && current.selection) changeSelected(key, value);
+    else current.tools[current.editing ? 'text' : current.tool]?.setOption(key, value);
+  },
 });
+
+// Ein gewähltes Element zeigt seine eigenen Optionen: Farbe, Stärke, Grösse
+// lassen sich nachträglich ändern. Typ -> Name der Optionen in toolbar.js.
+const EDITABLE = {
+  line: 'line', rect: 'rect', ellipse: 'ellipse', ink: 'ink', cloud: 'selected-cloud', text: 'selected-text', mark: 'mark',
+  highlight: 'highlight', underline: 'underline', strike: 'strike',
+};
+const scaleAt = (el) => current.viewer.transformFor(el.pageId)?.scale ?? 1;
+const selectedElement = () => current.store.get().elements.find((el) => el.id === current.selection);
+
+function showSelection(el) {
+  if (!current?.tools) return;
+  const name = el && EDITABLE[el.type];
+  current.selection = name ? el.id : null;
+  if (current.editing) return;
+  if (!name) {
+    toolbar.setOptions(current.tool, current.tools[current.tool]?.options);
+    return;
+  }
+  const grow = planFactor(scaleAt(el));
+  const values = { color: el.color, kind: el.kind, size: Math.round(el.size / grow) };
+  values.width = el.type === 'cloud' ? (el.weight ?? 1) : Math.round(el.width / grow);
+  // Mit der Hand schwebt der Streifen: die Seite soll beim Antippen nicht rutschen.
+  toolbar.setOptions(name, values, { floating: current.tool === 'hand' });
+}
+
+function changeSelected(key, value) {
+  const el = selectedElement();
+  if (!el) return;
+  const grow = planFactor(scaleAt(el)); // wie beim Setzen: auf grossen Plänen grösser
+  let patch = { [key]: value };
+  if (key === 'size') patch = { size: Math.round(value * grow) };
+  else if (key === 'width' && el.type === 'cloud') patch = { width: (el.width / (el.weight ?? 1)) * value, weight: value };
+  else if (key === 'width') patch = { width: value * grow };
+  current.store.dispatch({ type: 'updateElement', id: el.id, patch, coalesceKey: `restyle:${el.id}:${key}` });
+}
 
 // Offene Eingaben übernehmen.
 function commitInput() {
@@ -74,6 +115,7 @@ function showEditing(options) {
   const { tool, tools } = current;
   current.editing = options !== null;
   if (options) toolbar.setOptions('text', options, { editing: true, floating: tool !== 'text' });
+  else if (current.selection && selectedElement()) showSelection(selectedElement());
   else toolbar.setOptions(tool, tools[tool]?.options);
 }
 const attachHistory = bindHistory({ undo: $('#undo'), redo: $('#redo') });
@@ -157,7 +199,7 @@ function build(state, pdfs, fields) {
   viewer.onScaleChange(showZoom);
   showZoom(viewer.getScale());
   attachHistory(store);
-  const overlay = createOverlay(viewer, store, { getTool: () => current?.tool ?? 'hand' });
+  const overlay = createOverlay(viewer, store, { getTool: () => current?.tool ?? 'hand', onSelect: showSelection });
   current.overlay = overlay;
   const backToHand = () => {
     toolbar.setActive('hand');

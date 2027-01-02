@@ -2,10 +2,28 @@
 import { newId } from '../model.js';
 import { svg, cssColor } from '../svg.js';
 import { planFactor } from '../cloudpath.js';
+import { todayString, timeString } from './text.js';
 import { NOTE_SIZE, NOTE_FILL, NOTE_BORDER, NOTE_FRAME, NOTE_LINES } from '../export/elements.js';
 
 const BUBBLE_WIDTH = 260; // px
 const MARGIN = 4; // px Abstand zum Seitenrand und zum Symbol
+const AUTHOR_KEY = 'pdfwerk-ersteller'; // der Name bleibt auf diesem Gerät
+
+function rememberedAuthor() {
+  try {
+    return localStorage.getItem(AUTHOR_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function rememberAuthor(name) {
+  try {
+    localStorage.setItem(AUTHOR_KEY, name);
+  } catch {
+    // ohne Speicher wird der Name beim nächsten Mal neu getippt
+  }
+}
 
 // Aufrecht am Bildschirm, x, y ist die linke obere Ecke.
 export function drawNote(el, transform) {
@@ -71,12 +89,26 @@ export function createNoteTool({ viewer, store, overlay }) {
       event.stopPropagation();
       commit();
     });
+    // Eine neue Bemerkung beginnt mit Zeitpunkt und Ersteller.
+    const stamp = isNew ? `${todayString()} ${timeString()}` : '';
+    const author = document.createElement('input');
+    author.type = 'text';
+    author.className = 'note-author';
+    author.placeholder = 'Ersteller';
+    author.autocomplete = 'off';
+    author.setAttribute('aria-label', 'Ersteller');
+    author.value = rememberedAuthor();
+    const head = document.createElement('div');
+    head.className = 'note-head';
+    const when = document.createElement('span');
+    when.textContent = stamp;
+    head.append(when, author);
     const actions = document.createElement('div');
     const done = button('Fertig', () => commit());
     done.className = 'primary';
     actions.append(button('Löschen', () => { field.value = ''; commit(); }), done);
-    bubble.append(field, actions);
-    editor = { el, isNew, bubble, field, preview: svg('g', { class: 'note-preview' }) };
+    bubble.append(...(isNew ? [head] : []), field, actions);
+    editor = { el, isNew, bubble, field, stamp, author, preview: svg('g', { class: 'note-preview' }) };
     overlay.select(null);
     viewer.pageElement(el.pageId).append(bubble);
     place();
@@ -87,15 +119,19 @@ export function createNoteTool({ viewer, store, overlay }) {
   // Übernimmt die Eingabe; ohne Text bleibt keine Bemerkung.
   function commit() {
     if (!editor) return;
-    const { el, isNew, bubble, field, preview } = editor;
+    const { el, isNew, bubble, field, preview, stamp, author } = editor;
     editor = null;
-    const text = field.value.trim() ? field.value.trimEnd() : '';
+    const written = field.value.trim() ? field.value.trimEnd() : '';
+    const name = author.value.trim();
+    if (isNew && written) rememberAuthor(name);
+    // Kopfzeile «Datum Uhrzeit · Ersteller», dann der Text.
+    const text = isNew && written ? `${[stamp, name].filter(Boolean).join(' · ')}\n${written}` : written;
     bubble.remove();
     preview.remove();
     const { elements, pages } = store.get();
     const before = elements.find(({ id }) => id === el.id);
     if (isNew) {
-      if (text && pages.some(({ id }) => id === el.pageId)) store.dispatch({ type: 'addElement', element: { ...el, text } });
+      if (text && pages.some(({ id }) => id === el.pageId)) store.dispatch({ type: 'addElement', element: { ...el, text, ...(name && { author: name }) } });
     } else if (!text) {
       store.dispatch({ type: 'removeElement', id: el.id });
     } else if (before && before.text !== text) {

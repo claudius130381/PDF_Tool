@@ -1255,6 +1255,24 @@ button.sig-pick svg {
   resize: none;
 }
 
+.note-bubble .note-head {
+  align-items: center;
+  font-size: 13px;
+  color: var(--muted, inherit);
+}
+
+.note-bubble .note-author {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* darunter zoomt Safari beim Antippen */
+}
+
 .note-bubble div {
   display: flex;
   justify-content: space-between;

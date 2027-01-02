@@ -42,7 +42,7 @@ const SHAPE_OPTIONS = [
   ...[1, 2, 4].map((width) => ({ key: 'width', value: width, label: `Stärke ${width} pt`, html: `${width} pt` })),
 ];
 
-const CLOUD_OPTIONS = [
+const CLOUD_STYLE = [
   swatch('Rot', [0.85, 0, 0]),
   swatch('Blau', [0, 0.2, 0.7]),
   swatch('Grün', [0, 0.5, 0.2]),
@@ -52,8 +52,24 @@ const CLOUD_OPTIONS = [
   { key: 'width', value: 2, label: 'dick', html: 'dick' },
 ];
 
+const CLOUD_OPTIONS = [
+  ...CLOUD_STYLE,
+  { key: 'label', value: true, label: 'Wolke mit Beschriftung', html: 'mit Text' },
+  { key: 'label', value: false, label: 'Wolke ohne Beschriftung', html: 'ohne Text' },
+];
+
+const TEXT_STYLE = [
+  swatch('Schwarz', [0, 0, 0]),
+  swatch('Blau', [0, 0.2, 0.7]),
+  swatch('Rot', [0.85, 0, 0]),
+  ...[8, 10, 12, 14, 18, 24].map((size) => ({ key: 'size', value: size, label: `Grösse ${size}`, html: String(size) })),
+];
+
 const OPTIONS = {
   cloud: CLOUD_OPTIONS,
+  // für ein gewähltes Element, siehe main.js
+  'selected-cloud': CLOUD_STYLE,
+  'selected-text': TEXT_STYLE,
   line: SHAPE_OPTIONS,
   arrow: SHAPE_OPTIONS,
   rect: SHAPE_OPTIONS,
@@ -69,10 +85,7 @@ const OPTIONS = {
   strike: LINE_COLORS,
   text: [
     { key: 'today', label: 'Heutiges Datum einfügen', html: 'Heute', editing: true },
-    swatch('Schwarz', [0, 0, 0]),
-    swatch('Blau', [0, 0.2, 0.7]),
-    swatch('Rot', [0.85, 0, 0]),
-    ...[8, 10, 12, 14, 18, 24].map((size) => ({ key: 'size', value: size, label: `Grösse ${size}`, html: String(size) })),
+    ...TEXT_STYLE,
   ],
   photo: [
     { key: 'choose', label: 'Fotos wählen', html: 'Fotos wählen' },

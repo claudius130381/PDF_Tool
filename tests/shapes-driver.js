@@ -22,7 +22,7 @@ export async function savedAnnots(bytes) {
   return Array.from({ length: annots?.size() ?? 0 }, (_, i) => {
     const dict = annots.lookup(i);
     const result = {};
-    for (const key of ['Subtype', 'Rect', 'L', 'LE', 'C', 'InkList', 'Contents']) {
+    for (const key of ['Subtype', 'Rect', 'L', 'LE', 'C', 'InkList', 'Contents', 'T']) {
       result[key] = plain(dict.lookup(PDFName.of(key)));
     }
     result.width = dict.lookup(PDFName.of('BS'))?.lookup(PDFName.of('W'))?.asNumber();
