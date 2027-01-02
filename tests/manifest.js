@@ -12,6 +12,7 @@ export const TESTS = [
   'font',
   'export-text',
   'geometry',
+  'measure',
   'overlay',
   'ui',
   'forms',
