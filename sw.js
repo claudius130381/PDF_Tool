@@ -3,15 +3,15 @@
 // hier nie vorbei, und fremde Adressen werden nie angefragt.
 //
 // VERSION und PRECACHE schreibt tools/release.py. Nicht von Hand ändern.
-const VERSION = 10;
+const VERSION = 11;
 const PRECACHE = {
-  'css/app.css': 'sha256-M2CDuEAZH2fEK3AQQWbG7ha/JIel3tchDtwJdQbiR2A=',
+  'css/app.css': 'sha256-KwcFsLp9BcYtGXUmZ6RtQNMIalm+PsPKp4UyesUc1D8=',
   'icons/apple-touch-icon.png': 'sha256-IWXx5b786Ir80Gcc5tKubs9omaIkTvVOBYIsANGH3tE=',
   'icons/icon-192.png': 'sha256-kxy0/gM3vKFJ7Fh3WmxAVaGZNJA3M2zsf7gFw4yWpY8=',
   'icons/icon-512.png': 'sha256-4YHuWdv8BHZAJBY4QIl0JvswGG+0zoeOEKy+hTMEBzM=',
   'icons/icon-maskable-512.png': 'sha256-YuCHLXTfFE3fHwPbG8gj1saJr26zLfMm281ZkBLgBh0=',
   'icons/logo.svg': 'sha256-1S5Hi0/DdfDfbUz1FTG8xp38YUZkevzGD7/p+4/v75E=',
-  'index.html': 'sha256-3Fsii8mI5bE/BhVHfiE8xBnmwQIrvoxOJ+rtS1YbxXo=',
+  'index.html': 'sha256-2D2XrJPAQ9dWMkAeNxoe9abFwnIEFjWClVzRQFqHcJQ=',
   'js/append.js': 'sha256-V8UMqsCsDEN8+jxfyIqV/lAsSdK1iR9siQv37PGCqJc=',
   'js/cloudlabel.js': 'sha256-7JJk3Fc0Lk31ad7F1FvIBrJq3YzfZMz2+PTh5hC/ISU=',
   'js/cloudpath.js': 'sha256-16kqddg6J8ezz7yla5HADmngn5Y12/XVMGr7gcKpFRE=',
@@ -38,7 +38,7 @@ const PRECACHE = {
   'js/messages.js': 'sha256-1miyvhtgjMnjeC14A7b9qp/Nun8W75oUTw94ifN1fDI=',
   'js/model.js': 'sha256-S14QHAHbqcOAgpBoOfnyL6hgvSradM4Wbteg5OXxKqs=',
   'js/offline.js': 'sha256-uGkh5l56wdrWc/fnb8sDPDRCgQp0Rbprhh/+WunhuVw=',
-  'js/overlay.js': 'sha256-DPJszyDQzTfgcfYLgOXqEc05Qage3oSUP3bnBBJGRl8=',
+  'js/overlay.js': 'sha256-wxuiZrzvN5DP7mrPTedT+SDPREBfBiuJ53nw+6fdGOg=',
   'js/pagespanel.js': 'sha256-HNpWVBes5w+GXxig05j8nqEA5LOrGXFk3LvSQCbNeOs=',
   'js/photopages.js': 'sha256-EqGU2WkONpUJjSxhbXO+Kf0uOJyqdW2t4LtxzuYuNJA=',
   'js/photosheet.js': 'sha256-KmiGIeISyK2sTffQPJKsaWIcdZ7WKGcLEKUnkqJerdw=',
@@ -54,7 +54,7 @@ const PRECACHE = {
   'js/tools/cloud.js': 'sha256-z6HXSZsQ/e7ZLn+MjFHBNux8IdKjDHod7aoOgxA9OF4=',
   'js/tools/markup.js': 'sha256-6/0ZOklgcrAHDkbnjlY26f0hw9z59FN8huH4H17Xhpo=',
   'js/tools/note.js': 'sha256-Z6ULifbbiLJptxExzOEs3fWJ1kpo8/RwHXWs8esWp5I=',
-  'js/tools/photo.js': 'sha256-DOEzQcmRQAda9oqu9FYaxsyYK5mRDSD/JlKe8b9Ywjg=',
+  'js/tools/photo.js': 'sha256-JucLV/aTkSdU36EjExXp1f07s3t8jaJbgfDNRWdqe8s=',
   'js/tools/shapes.js': 'sha256-HHb9PfboEWP4E4ETzmIV68LCU2gZG9une0AIhDgi6NQ=',
   'js/tools/signature.js': 'sha256-FKmSWsF6lM8MIz/rst7YKexy9zgilPgAnYMyCNQsBi4=',
   'js/tools/text.js': 'sha256-kpafH9u/USg++p/5lVe+7yisDfpMnBHHeZvI3wKeoic=',
