@@ -5,7 +5,7 @@ Stand: 2027-01-02. Diese Datei wird nach jedem abgeschlossenen Arbeitsschritt na
 ## Wo wir stehen
 
 - **Stufe 1** ist fertig, abgenommen und auf `main` und `stufe-1` (gleich). Die Website läuft von `stufe-1`.
-- **Stufe 2, erster Teil: Vermassung.** Entwurf und Bauplan sind freigegeben. Gebaut wird auf dem Zweig `stufe-2` (nur lokal, nicht hochgeladen).
+- **Stufe 2, erster Teil: Vermassung.** Entwurf und Bauplan sind freigegeben. Gebaut wird auf dem Zweig `stufe-2` (einmal auf GitHub hochgeladen mit Zustimmung vom 2027-01-02, für die Weiterarbeit in der Cloud; jedes weitere Hochladen braucht wieder ein Ja).
 - Bauweise: «mit Prüfern» (superpowers:subagent-driven-development). Je Paket ein Bearbeiter, danach ein unabhängiger Prüfer. Nach Paket 8 (Ende Schritt 1) anhalten.
 
 ## Dateien
@@ -13,15 +13,11 @@ Stand: 2027-01-02. Diese Datei wird nach jedem abgeschlossenen Arbeitsschritt na
 - Entwurf: `docs/superpowers/specs/2027-01-02-vermassung-design.md`
 - Bauplan: `docs/superpowers/plans/2027-01-02-vermassung.md` (12 Pakete; Schritt 1 = Pakete 1–8, Schritt 2 = 9–12)
 - Abnahme Stufe 1 mit Testzahl: `docs/abnahme-stufe-1.md`
-- Laufzettel des Baus (nicht im Repository, nur im Arbeitsordner): `.superpowers/sdd/2027-01-02-vermassung/progress.md` mit Vorprüfung, Entscheiden und Stand je Paket; daneben Auftrag (`task-N-brief.md`) und Bericht (`task-N-report.md`) je Paket.
 
 ## Erledigt
 
-- Vorprüfung des Bauplans auf Widersprüche, Entscheide im Laufzettel.
-
-## In Arbeit
-
-- **Paket 1 (Rechnen, `js/measure.js`)**: Bearbeiter gestartet, Ausgangs-Commit `a67d96b`. Noch kein Ergebnis, noch nicht geprüft. Ob es fertig ist, zeigt `git log` (Commits nach `a67d96b`) und `task-1-report.md`.
+- Vorprüfung des Bauplans auf Widersprüche (Entscheide unten).
+- **Paket 1 (Rechnen, `js/measure.js`, `tests/measure.test.js`)**: gebaut, geprüft, eine Korrekturrunde, vom Prüfer freigegeben. Commits `44c1840`, `f87bb1f`, `381dcf2`, `1437c67`. Gemeldet: alle Tests 678 bestanden, `tests/offline.py` 19 bestanden.
 
 ## Offen
 
@@ -30,8 +26,25 @@ Stand: 2027-01-02. Diese Datei wird nach jedem abgeschlossenen Arbeitsschritt na
 
 ## Nächster Schritt
 
-1. Paket 1: Bericht lesen, Prüfer ansetzen, Befunde beheben lassen, im Laufzettel abschliessen.
-2. Paket 2 beginnen.
+Paket 2 (Massstab der Seite im Modell, `userUnit` in der Ansicht) nach Bauplan beginnen. Ausgangs-Commit: der Stand von `stufe-2`.
+
+## Entscheide des Bauleiters (gelten für die folgenden Pakete)
+
+- `js/measure.js` ist «rein» im Sinn von: kein DOM, kein Dokument. Es darf `layoutText`/`charWidth` aus `js/export/pdfops.js` einbinden.
+- Paket 2: im Test die wirklichen Funktionsnamen aus `js/draftformat.js` verwenden.
+- Paket 6 legt den Eintrag «measure» in der Leiste samt Optionen an; `main.js` gibt ihm bis Paket 7 ein kleines Objekt `{ options, setOption }`.
+- Paket 8: `takeElements` liefert auch dann `{ bytes, elements: [], scales }`, wenn nur Massstäbe in der Datei stehen.
+- Paket 8: der Renderer zeichnet mit runden Linienverbindungen (`1 j`), damit nichts über `bounds` hinausragt.
+- Die Schrift der Datei kann «≈» nicht schreiben: Im Mass steht bei abweichendem kalibriertem Massstab `(~1:98.7)`; `scaleLabel` (Leiste) behält «≈».
+- Abweichender Massstab steht hinter jeder Zahl eines Masses (jeder Kettenabschnitt, Umfang). Das Gesamtmass der Kette liegt auf einer zweiten Masslinie weiter aussen.
+- `measureGeometry` liefert bei zu wenigen Punkten leere Striche und `bounds` `[0, 0, 0, 0]`: Wer Grenzen zusammenfasst, überspringt leere Ergebnisse. Ohne gültigen Massstab, ohne Richtung (erste zwei Kettenpunkte gleich) gibt es keine Zahl.
+- Zeitgrenzen in Tests (Paket 3) können je nach Rechner schwanken: auf Wackeln achten.
+
+## Bauweise
+
+Je Paket: ein Bearbeiter (Unteragent) baut nach Bauplan, Tests zuerst, und committet; ein unabhängiger Prüfer (Unteragent) prüft den Unterschied gegen Bauplan und Entwurf; Befunde gehen an den Bearbeiter zurück, danach Nachprüfung. Erst dann das nächste Paket. Nie zwei Bearbeiter gleichzeitig.
+
+Prüfen, bevor gebaut wird: Gibt es in der Umgebung einen Chrome für `bash tests/run.sh`? Ohne ihn lässt sich nichts testen; dann anhalten und den Auftraggeber fragen.
 
 ## Regeln, die gelten
 
@@ -43,7 +56,6 @@ Stand: 2027-01-02. Diese Datei wird nach jedem abgeschlossenen Arbeitsschritt na
 
 ## Offene Fragen an den Auftraggeber
 
-- Safari-Lauf der Testseite (erwartet: «ALLE BESTANDEN: 655, davon 7 hier nicht ausführbar»).
+- Safari-Lauf der Testseite (die Website zeigt Stufe 1; erwartet: «ALLE BESTANDEN: 655, davon 7 hier nicht ausführbar»).
 - «Čapek Łukasz Őri» in PDFgear und Vorschau ansehen.
 - Wolke «mit Pfeil» und Unterschrift «Aus Foto» mit echtem Foto ausprobieren.
-- Später: Ja zum Hochladen von `stufe-2`, damit Schritt 1 am iPhone ausprobiert werden kann.
