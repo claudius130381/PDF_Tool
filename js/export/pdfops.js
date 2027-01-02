@@ -1,13 +1,8 @@
 // Hilfen für den Export: WinAnsi, Zeilenumbruch, Inhaltsoperatoren und das
 // Schreiben als Anmerkung oder in den Seiteninhalt.
-import {
-  PDFDict, PDFName, PDFString, StandardFontEmbedder, StandardFonts,
-} from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
+import { PDFDict, PDFName, PDFString } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { isolateContent } from './isolate.js';
-
-// Dieselbe Schrift wie beim Export, aber ohne Dokument: für Zeichensatz und
-// Breiten, auch am Bildschirm.
-const helvetica = StandardFontEmbedder.for(StandardFonts.Helvetica);
+import { canWrite, widthOf } from './font.js';
 
 export const LINE_HEIGHT = 1.2; // mal Schriftgrösse
 // Abstand der Grundlinie von der Oberkante der Zeile, mal Schriftgrösse. So hoch,
@@ -16,14 +11,13 @@ export const BASELINE = 0.94;
 
 // --- Text ---
 
-const encodable = (char) => helvetica.encoding.canEncodeUnicodeCodePoint(char.codePointAt(0));
-
-// Ersetzt jedes Zeichen ausserhalb von WinAnsi durch „?“; Zeilenumbrüche bleiben.
-export function toWinAnsi(text) {
+// Ersetzt jedes Zeichen, das die Schrift nicht hat (font.js), durch „?“;
+// Zeilenumbrüche bleiben.
+export function toWritable(text) {
   let replaced = false;
   // NFC: macOS liefert Umlaute teils als Buchstabe plus Zusatzzeichen.
   const chars = Array.from(text.normalize('NFC'), (char) => {
-    if (char === '\n' || char === '\r' || encodable(char)) return char;
+    if (char === '\n' || char === '\r' || canWrite(char)) return char;
     replaced = true;
     return '?';
   });
@@ -34,10 +28,8 @@ const charWidths = new Map();
 
 // Breite bei Grösse 1. Je Zeichen einzeln, weil pdf-lib beim Messen
 // unterschneidet, beim Schreiben aber nicht.
-function charWidth(char) {
-  if (!charWidths.has(char)) {
-    charWidths.set(char, helvetica.widthOfTextAtSize(encodable(char) ? char : '?', 1));
-  }
+export function charWidth(char) {
+  if (!charWidths.has(char)) charWidths.set(char, widthOf(canWrite(char) ? char : '?'));
   return charWidths.get(char);
 }
 
@@ -45,7 +37,7 @@ const textWidth = (text) => Array.from(text).reduce((sum, char) => sum + charWid
 
 // Bricht an Leerzeichen um, überlange Wörter irgendwo. Liefert je Zeile
 // { text, width } in Punkten. Bricht für den Originaltext gleich um wie für das
-// Ergebnis von toWinAnsi.
+// Ergebnis von toWritable.
 export function layoutText(text, size, w) {
   const limit = w / size + 1e-6;
   const lines = [];

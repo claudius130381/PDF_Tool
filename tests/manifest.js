@@ -9,6 +9,7 @@ export const TESTS = [
   'save',
   'export',
   'pdfops',
+  'font',
   'export-text',
   'geometry',
   'overlay',

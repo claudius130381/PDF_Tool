@@ -72,9 +72,10 @@ test('Auswahl: gespeichert wird der Wert, gezeigt die Bezeichnung', async () => 
   const flat = await run(src, { Kanton: 'ZH' }, { flatten: true });
   const strings = (await textItemsOf(flat.bytes, 0)).map((item) => item.str);
   assert(strings.includes('Zürich') && !strings.includes('ZH'), JSON.stringify(strings));
-  // Bezeichnung ausserhalb von WinAnsi: Wert bleibt, Bild bekommt „?“.
-  const foreign = await run(src, { Kanton: 'LD' });
-  assertEqual([await fieldValue(foreign.bytes, 'Kanton'), foreign.warnings], ['LD', [MSG.CHAR_REPLACED]]);
+  // Bezeichnung ausserhalb von WinAnsi: die Schrift hat auch diese Zeichen.
+  const foreign = await run(src, { Kanton: 'LD' }, { flatten: true });
+  assertEqual(foreign.warnings, []);
+  assert((await textItemsOf(foreign.bytes, 0)).some((item) => item.str === 'Łódź'), 'Łódź fehlt');
 });
 
 test('Auswahl und Option, die es nicht gibt, werden übergangen; leer hebt auf', async () => {

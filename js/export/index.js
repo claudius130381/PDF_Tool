@@ -2,7 +2,7 @@
 // Original-Bytes; diese werden nie verändert (auch pdf-lib liest sie nur, darum
 // ohne Kopie: bei vielen Fotos ist der Speicher knapp).
 import {
-  PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFStream, StandardFonts,
+  PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFStream,
 } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { renderElement } from './elements.js';
 import { addAnnotation, appendContent } from './pdfops.js';
@@ -10,7 +10,9 @@ import { writeElementData } from './roundtrip.js';
 import { writeForm } from './forms.js';
 import { embedImage, shareImages } from './images.js';
 import { assemblePages } from './pages.js';
+import { embedHelvetica, ranOut } from './font.js';
 import { rotationOf } from '../turn.js';
+import { MSG } from '../messages.js';
 
 // Eintrag eines Feld-Widgets, notfalls von einem Elternfeld geerbt.
 function inherited(widget, key) {
@@ -123,7 +125,7 @@ export async function exportPdf(state, { flatten = false } = {}) {
   const doc = await PDFDocument.load(state.docs.d1.bytes, { updateMetadata: false });
   const warnings = new Set();
   let helv;
-  const getFont = async () => (helv ??= await doc.embedFont(StandardFonts.Helvetica));
+  const getFont = async () => (helv ??= embedHelvetica(doc));
   const options = { flatten, getFont, warn: (message) => warnings.add(message) };
   const output = await assemblePages(doc, state, options.warn);
   // Zuerst das Formular: die Elemente liegen darüber.
@@ -131,6 +133,7 @@ export async function exportPdf(state, { flatten = false } = {}) {
   await writeForm(doc, state, options);
   await writeElements(doc, state, output, options);
   await shareRepeated(doc, state, output);
+  if (ranOut(helv)) warnings.add(MSG.CHAR_REPLACED);
   // Feldbilder zeichnet writeForm selbst; pdf-lib bräche an fremden Zeichen ab.
   return { bytes: await doc.save({ updateFieldAppearances: false }), warnings: [...warnings] };
 }

@@ -5,6 +5,7 @@ import { todayString } from '../js/tools/text.js';
 import { makeFormPdf, makeFormEdgePdf, makeRotatedFormPdf, makeYesNoPdf } from './fixtures.js';
 import { openInApp, pointer, until } from './app-driver.js';
 import { fieldValue } from './pdf-fields.js';
+import { textItemsOf } from './pdf-reader.js';
 import { PDFDocument } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 
 const RECTS = {
@@ -346,6 +347,47 @@ test('„Heute“ verdeckt auf dem Telefon keine Eingabe', async () => {
       el.blur();
     }
   }, { width: 390, height: 800 });
+});
+
+// Wo die Zeilen eines mehrzeiligen Felds am Bildschirm stehen: je Zeile [links,
+// Grundlinie] im Fenster. Gemessen an einem Abbild mit denselben Angaben.
+function linesOf(a, el, count) {
+  const style = a.win.getComputedStyle(el);
+  const mirror = a.doc.createElement('div');
+  mirror.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;white-space:pre';
+  for (const key of ['fontFamily', 'fontSize', 'lineHeight', 'paddingTop', 'paddingLeft']) mirror.style[key] = style[key];
+  const marks = Array.from({ length: count }, () => {
+    const mark = a.doc.createElement('span');
+    mark.style.cssText = 'display:inline-block;width:0;height:0';
+    mirror.append(mark, 'Hxg\n');
+    return mark;
+  });
+  a.doc.body.append(mirror);
+  const origin = mirror.getBoundingClientRect();
+  const box = el.getBoundingClientRect();
+  const shrink = box.height / el.offsetHeight; // kleine Schrift ist per transform verkleinert
+  const places = marks.map((mark) => {
+    const at = mark.getBoundingClientRect();
+    return [box.left + (at.left - origin.left) * shrink, box.top + (at.bottom - origin.top) * shrink];
+  });
+  mirror.remove();
+  return places;
+}
+
+test('Mehrzeiliges Feld: die Zeilen stehen, wo sie die gespeicherte Datei hat', async () => {
+  for (const size of [undefined, { width: 390, height: 844 }]) {
+    await inApp(await makeFormPdf(), async (a) => {
+      const el = a.field('Bemerkung');
+      a.type(el, 'Hxg eins\nHxg zwei\nHxg drei');
+      const bytes = await a.save({ flatten: true });
+      const items = (await textItemsOf(bytes, 0)).filter((item) => item.str.startsWith('Hxg'));
+      assertEqual(items.map((item) => item.str), ['Hxg eins', 'Hxg zwei', 'Hxg drei']);
+      const page = a.page().getBoundingClientRect();
+      const scale = page.width / 595.28; // A4, wie es pdf-lib anlegt
+      const inFile = items.map((item) => [page.left + item.transform[4] * scale, page.bottom - item.transform[5] * scale]);
+      assertClose(linesOf(a, el, 3).flat(), inFile.flat(), 0.6);
+    }, size);
+  }
 });
 
 test('Mehrzeiliges Feld zeigt nach dem Verlassen wieder den Anfang', async () => {

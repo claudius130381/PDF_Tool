@@ -1,7 +1,7 @@
 // Freier Text, „Heute“ sowie Häkchen und Kreuz.
 import { newId } from '../model.js';
 import { svg, cssColor } from '../svg.js';
-import { layoutText, LINE_HEIGHT, BASELINE } from '../export/pdfops.js';
+import { layoutText, charWidth, LINE_HEIGHT, BASELINE } from '../export/pdfops.js';
 import { markStrokes, markWidth } from '../export/elements.js';
 import { planFactor } from '../cloudpath.js';
 import { turnOf, turnBox, turnAttribute, placeField } from '../turn.js';
@@ -41,11 +41,22 @@ export function drawText(el, transform) {
     const box = turnBox({ left: x, top: y, width, height }, turn, [x, y]);
     return { x: box.left, y: box.top, width: box.width, height: box.height };
   };
+  // Jedes Zeichen steht, wo es die Datei hinsetzt. Ist eines in der Schrift des
+  // Geräts breiter oder schmaler (€), verschiebt es so die übrigen nicht.
   const texts = lines.map((line, i) => {
+    const starts = [];
+    let at = x;
+    for (const char of line.text) {
+      // Ein Wert je UTF-16-Einheit; der zweite eines Paars zählt nicht.
+      for (let unit = 0; unit < char.length; unit += 1) starts.push(Math.round(at * 100) / 100);
+      at += charWidth(char) * size;
+    }
     const text = svg('text', {
-      x, y: y + (i * LINE_HEIGHT + BASELINE) * size, 'font-size': size, fill: cssColor(el.color),
+      x: starts.length > 0 ? starts.join(' ') : x,
+      y: y + (i * LINE_HEIGHT + BASELINE) * size,
+      'font-size': size,
+      fill: cssColor(el.color),
     });
-    if (line.width > 0) text.setAttribute('textLength', line.width * scale);
     text.textContent = line.text;
     return text;
   });

@@ -8,6 +8,11 @@ import { todayString, timeString } from './tools/text.js';
 const TOUCH = 44; // kleinste Tippfläche in CSS-Pixeln
 const MIN_FONT_PX = 16; // darunter zoomt Safari beim Antippen in die Seite
 const DEFAULT_SIZE = 12; // pt, wenn das Feld „automatisch“ vorgibt
+// Mehrzeilige Felder in der Datei (pdf-lib): Zeilenabstand mal Schriftgrösse
+// (1.2 mal die Höhe von Helvetica, 0.925), die erste Grundlinie eine Zeile unter
+// dem Rand, der Rand 1 pt innerhalb des Rahmens.
+const FILE_LINE = 1.2 * 0.925;
+const FILE_INSET = 1; // pt
 const MARGIN = 4; // px zum Seitenrand
 const DATE_LENGTH = 10; // TT.MM.JJJJ
 const FOCUS_WIDTH = 160; // px, so breit wird ein schmales Feld im Fokus höchstens
@@ -154,6 +159,7 @@ function describe(data, pageIndex) {
     painted: Boolean(data.hasOwnCanvas),
     rotation: data.rotation ?? 0,
     fontSize: data.defaultAppearanceData?.fontSize ?? 0,
+    borderWidth: data.borderStyle?.width ?? 0, // pt
     tooltip: data.alternativeText ?? '', // /TU
   };
   // Feldnamen, die das Skript des Felds nennt: dort trägt Acrobat die Zeit ein.
@@ -265,6 +271,31 @@ function hitAreas(rects) {
   return areas.map(({ left, top, right, bottom }) => ({ left, top, width: right - left, height: bottom - top }));
 }
 
+const baselines = new Map(); // Schrift und Grösse -> erste Grundlinie unter der Oberkante, in px
+
+// Wo der Browser in dieser Schrift und Grösse (px) die erste Zeile hinsetzt, bei
+// FILE_LINE und ohne Innenabstand. Gemessen, weil es von der Schrift des Geräts
+// abhängt und der Browser je Grösse anders rundet.
+function firstBaseline(el, font) {
+  const doc = el.ownerDocument;
+  const family = doc.defaultView.getComputedStyle(el).fontFamily || 'Helvetica, Arial, sans-serif';
+  const key = `${family}|${font.toFixed(2)}`;
+  if (!baselines.has(key)) {
+    const probe = doc.createElement('div');
+    probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;line-height:${FILE_LINE}`;
+    probe.style.fontFamily = family;
+    probe.style.fontSize = px(font);
+    const mark = doc.createElement('span');
+    mark.style.cssText = 'display:inline-block;width:1px;height:0';
+    probe.append(mark, 'x');
+    doc.body.append(probe);
+    if (baselines.size > 200) baselines.clear(); // jede Zoomstufe bringt eine Grösse
+    baselines.set(key, mark.getBoundingClientRect().bottom - probe.getBoundingClientRect().top);
+    probe.remove();
+  }
+  return baselines.get(key);
+}
+
 // Lage eines Eingabefelds. Kleine Schrift wird nicht kleiner gesetzt, sondern
 // das Feld mit 16 px per transform verkleinert: so zoomt Safari nie. Im Fokus
 // fällt die Verkleinerung weg.
@@ -297,6 +328,12 @@ function placeInput(el, field, transform, focused) {
   }
   setBox(el, { left, top, width: w, height: h });
   el.style.fontSize = px(font);
+  if (field.multiline) {
+    // Die Zeilen stehen, wo sie die gespeicherte Datei hinsetzt.
+    const inset = (field.borderWidth + FILE_INSET) * transform.scale / (focused ? 1 : shrink);
+    el.style.lineHeight = FILE_LINE;
+    el.style.padding = `${px(Math.max(0, inset + font * FILE_LINE - firstBaseline(el, font)))} ${px(inset)} 0`;
+  }
   el.style.transform = [angle && `rotate(${angle}deg)`, !focused && shrink < 1 && `scale(${shrink})`]
     .filter(Boolean).join(' ');
   return { left, top, width: w, height: h };

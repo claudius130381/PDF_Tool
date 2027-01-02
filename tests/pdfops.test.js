@@ -1,25 +1,26 @@
 import { test, assert, assertEqual, assertClose } from './runner.js';
-import { toWinAnsi, layoutText, upright } from '../js/export/pdfops.js';
+import { toWritable, layoutText, upright } from '../js/export/pdfops.js';
 import { todayString } from '../js/tools/text.js';
-import { PDFDocument, StandardFonts } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
+import { PDFDocument } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
+import { embedHelvetica } from '../js/export/font.js';
 
-test('WinAnsi', () => { assertEqual(toWinAnsi('Grösse äöü €'), { text: 'Grösse äöü €', replaced: false });
-  assertEqual(toWinAnsi('ok ✓ 😀 Привет'), { text: 'ok ? ? ??????', replaced: true }); });
+test('WinAnsi', () => { assertEqual(toWritable('Grösse äöü €'), { text: 'Grösse äöü €', replaced: false });
+  assertEqual(toWritable('ok ✓ 😀 Привет'), { text: 'ok ? ? ??????', replaced: true }); });
 test('Heute', () => { assertEqual(todayString(new Date(2027, 0, 1)), '01.01.2027'); assertEqual(todayString(new Date(2027, 10, 23)), '23.11.2027'); });
 
 test('WinAnsi: Zeilenumbrüche bleiben, zerlegte Umlaute werden zusammengesetzt', () => {
-  assertEqual(toWinAnsi('a\nb\r\nc'), { text: 'a\nb\r\nc', replaced: false });
-  assertEqual(toWinAnsi('u\u0308'), { text: 'ü', replaced: false });
-  assertEqual(toWinAnsi(''), { text: '', replaced: false });
+  assertEqual(toWritable('a\nb\r\nc'), { text: 'a\nb\r\nc', replaced: false });
+  assertEqual(toWritable('u\u0308'), { text: 'ü', replaced: false });
+  assertEqual(toWritable(''), { text: '', replaced: false });
 });
 
 test('WinAnsi: was übrig bleibt, kann die Schrift immer schreiben', async () => {
-  const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
+  const font = embedHelvetica(await PDFDocument.create());
   for (let code = 0; code < 0x3000; code += 1) {
-    const { text } = toWinAnsi(String.fromCodePoint(code));
+    const { text } = toWritable(String.fromCodePoint(code));
     if (text !== '\n' && text !== '\r') font.encodeText(text); // wirft bei fremden Zeichen
   }
-  for (const char of '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ«»°½ÿ') assertEqual(toWinAnsi(char).replaced, false, char);
+  for (const char of '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ«»°½ÿ') assertEqual(toWritable(char).replaced, false, char);
 });
 
 const lines = (text, size, w) => layoutText(text, size, w).map((line) => line.text);
@@ -42,7 +43,7 @@ test('Umbruch: überlange Wörter werden geteilt, nichts ist breiter als w', () 
 });
 
 test('Breite ohne Unterschneidung, wie sie das PDF zeichnet', async () => {
-  const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
+  const font = embedHelvetica(await PDFDocument.create());
   const [line] = layoutText('AVAV', 100, 1000);
   assertClose(line.width, font.widthOfTextAtSize('A', 100) * 2 + font.widthOfTextAtSize('V', 100) * 2);
 });

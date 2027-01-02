@@ -6,7 +6,7 @@ import {
 } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { MSG } from '../messages.js';
 import { isolateContent } from './isolate.js';
-import { toWinAnsi } from './pdfops.js';
+import { toWritable } from './pdfops.js';
 
 const AP = PDFName.of('AP');
 const N = PDFName.of('N');
@@ -55,7 +55,7 @@ function setExclusive(field, value) {
 }
 
 function clean(value, warn) {
-  const { text, replaced } = toWinAnsi(value);
+  const { text, replaced } = toWritable(value);
   if (replaced) warn(MSG.CHAR_REPLACED);
   return text;
 }

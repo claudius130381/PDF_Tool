@@ -2,10 +2,11 @@
 // Seiten weiterer Dokumente. Grundlage ist immer das Hauptdokument „d1“.
 import {
   degrees, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNull, PDFObjectCopier, PDFRef,
-  PDFStream, PDFString, StandardFonts,
+  PDFStream, PDFString,
 } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { repairForm, writeForm } from './forms.js';
 import { pruneResources } from './prune.js';
+import { embedHelvetica, ranOut } from './font.js';
 import { quarterTurn, rotationOf, writtenRotation } from '../turn.js';
 import { MSG } from '../messages.js';
 
@@ -217,8 +218,9 @@ async function copyFrom(doc, bytes, indices, warn) {
   const dropped = pages.filter((_, i) => !wanted.has(i));
   pruneForm(source, kept, dropped);
   let font;
-  const getFont = async () => (font ??= await source.embedFont(StandardFonts.Helvetica));
+  const getFont = async () => (font ??= embedHelvetica(source));
   await writeForm(source, { formValues: {} }, { flatten: true, getFont, warn });
+  if (ranOut(font)) warn(MSG.CHAR_REPLACED);
   resolveNamedLinks(source, kept);
   cutReferences(source.context, new Set(dropped.map((page) => page.ref)));
   await source.flush();

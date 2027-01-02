@@ -1,9 +1,11 @@
 // Fotoseiten: Raster auf A4 und das PDF dazu.
-import { PDFDocument, StandardFonts } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
+import { PDFDocument } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { fitRect } from './coords.js';
 import { renderElement } from './export/elements.js';
 import { embedImage, shareImages } from './export/images.js';
 import { pause } from './images.js';
+import { embedHelvetica, ranOut } from './export/font.js';
+import { MSG } from './messages.js';
 import { appendContent, layoutText, LINE_HEIGHT } from './export/pdfops.js';
 
 // In Punkten.
@@ -52,7 +54,7 @@ export async function buildPhotoPagesPdf(items, perPage, { signal, step = () => 
   const warnings = new Set();
   const state = { images: {} };
   const ctx = { doc, fonts: {}, images: new Map(), state, rotation: 0, warn: (text) => warnings.add(text) };
-  if (items.some(({ caption }) => caption)) ctx.fonts.helv = await doc.embedFont(StandardFonts.Helvetica);
+  if (items.some(({ caption }) => caption)) ctx.fonts.helv = embedHelvetica(doc);
   step(0, items.length);
   for (let first = 0; first < items.length; first += perPage) {
     const page = doc.addPage(PAGE);
@@ -70,5 +72,6 @@ export async function buildPhotoPagesPdf(items, perPage, { signal, step = () => 
     appendContent(doc, page, rendered);
   }
   await shareImages(doc, doc.getPages());
+  if (ranOut(ctx.fonts.helv)) warnings.add(MSG.CHAR_REPLACED);
   return { bytes: await doc.save(), pageCount: doc.getPageCount(), warnings: [...warnings] };
 }

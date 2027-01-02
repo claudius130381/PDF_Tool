@@ -25,7 +25,7 @@ import { inkCurves } from '../ink.js';
 import { turnPoint } from '../exif.js';
 import { cloudOps, cloudBounds, BUMP, STROKE, LABEL_SIZE } from '../cloudpath.js';
 import {
-  toWinAnsi, layoutText, upright, frameOf, boundsOf, nums, fillColor, strokeColor, polylineOps,
+  toWritable, layoutText, upright, frameOf, boundsOf, nums, fillColor, strokeColor, polylineOps,
   LINE_HEIGHT, BASELINE,
 } from './pdfops.js';
 
@@ -45,7 +45,7 @@ const contentsOf = (text) => PDFHexString.fromText(text.normalize('NFC'));
 
 // Fläche eines freien Texts im Benutzerraum: [x0, y0, x1, y1].
 export function textRect(el, rotation) {
-  const lines = layoutText(toWinAnsi(el.text).text, el.size, el.w);
+  const lines = layoutText(toWritable(el.text).text, el.size, el.w);
   const width = Math.max(el.w, ...lines.map((line) => line.width));
   const { point } = upright([el.x, el.y], rotation);
   return boundsOf([point(0, 0), point(width, lines.length * el.size * LINE_HEIGHT)]);
@@ -53,7 +53,7 @@ export function textRect(el, rotation) {
 
 registerRenderer('text', (el, { fonts, rotation, warn }) => {
   // Ersetzt wird nur im Gezeichneten; /Contents behält den Text.
-  const { text, replaced } = toWinAnsi(el.text);
+  const { text, replaced } = toWritable(el.text);
   if (replaced) warn(MSG.CHAR_REPLACED);
   const lines = layoutText(text, el.size, el.w);
   const width = Math.max(el.w, ...lines.map((line) => line.width));

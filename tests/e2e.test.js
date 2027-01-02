@@ -32,9 +32,8 @@ const VALUES = {
   Name: 'Zoë Müller-Öztürk', Bemerkung: 'Äpfel & Öl 50 €\nzweite Zeile', Ort: 'Zürich', Nummer: '4711', Einverstanden: true,
   Anrede: 'Frau', Land: 'CH',
 };
-// Ohne „€“: dessen Breite weicht in der Schrift des Macs ab, die App drängt die Zeile
-// dann zusammen (bis 2.4 pt, siehe docs/abnahme-stufe-1.md).
-const TEXT = 'Grüsse: ÄÖÜ äöü É – 50 %';
+// Mit „€“ (in der Schrift des Macs breiter als in der Datei) und Zeichen ausserhalb von WinAnsi.
+const TEXT = 'Grüsse: ÄÖÜ äöü É – 50 €, Łódź';
 const CAPTIONS = ['Südfassade', '', 'Türe Öst', 'Dach'];
 const NOTE = 'Bitte prüfen: Höhe?\nDanke';
 
