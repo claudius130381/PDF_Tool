@@ -379,12 +379,13 @@ async function openFile(file) {
   }
   // Markierungen aus einer früher hier gespeicherten Datei werden wieder Elemente.
   let elements = [];
+  let scales = []; // der Massstab der Seiten, siehe roundtrip.js
   try {
     const taken = await takeElements(opened.source);
     if (taken) {
       const again = await openPdf(taken.bytes, { keepSource: true });
       await opened.pdf.destroy();
-      [bytes, opened, elements] = [taken.bytes, again, taken.elements];
+      [bytes, opened, elements, scales] = [taken.bytes, again, taken.elements, taken.scales];
     }
   } catch (error) {
     console.warn(error); // dann bleiben sie sichtbar, aber fest
@@ -401,7 +402,12 @@ async function openFile(file) {
   // es ohne: was sich später findet, wird weiter angeboten und nicht überschrieben.
   await Promise.race([drafts.ready, new Promise((resolve) => setTimeout(resolve, DRAFT_WAIT))]);
   try {
-    replace(request, { ...createState(bytes, file.name, opened.pageCount), elements }, new Map([['d1', opened]]), fields);
+    const state = createState(bytes, file.name, opened.pageCount);
+    const pages = state.pages.map((page, i) => {
+      const scale = scales.find((entry) => entry.page === i)?.scale;
+      return scale ? { ...page, scale } : page;
+    });
+    replace(request, { ...state, pages, elements }, new Map([['d1', opened]]), fields);
   } catch (error) {
     console.warn(error);
     showMessage(MSG.OPEN_FAILED);

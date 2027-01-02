@@ -36,6 +36,7 @@ const VALUES = {
 const TEXT = 'Grüsse: ÄÖÜ äöü É – 50 €, Łódź';
 const CAPTIONS = ['Südfassade', '', 'Türe Öst', 'Dach'];
 const NOTE = 'Bitte prüfen: Höhe?\nDanke';
+const MEASURED = '3.88 m';
 
 const stage = async (name, data) => globalThis.onE2E?.(name, data);
 const pdfFile = (bytes, name) => new File([bytes], name, { type: 'application/pdf' });
@@ -232,6 +233,19 @@ async function play(a) {
   assertEqual(a.ids(), before.slice(0, -4).map(([, id]) => id), 'nach viermal Rückgängig');
   for (let i = 0; i < 4; i += 1) $('#redo').click();
   assertEqual([a.drawn(), $('#redo').disabled], [before, true], 'nach viermal Wiederholen');
+
+  // Ein Mass: Der erste Punkt fragt nach dem Massstab der Seite. 110 pt bei 1:100.
+  a.tool('measure');
+  await a.show(p1);
+  await put('measure', p1, 'Line', async () => {
+    a.hand.tap(a.at(p1, 440, 470));
+    await until(() => $('#scale-sheet').open, 'Blatt «Massstab»');
+    a.write($('#scale-input'), '1:100');
+    $('#scale-accept').click();
+    await until(() => $('.overlay .measure-preview'), 'erster Punkt des Masses');
+    a.hand.tap(a.at(p1, 550, 470));
+  });
+  assertEqual(a.elements().find((el) => el.dataset.id === made.measure.id).querySelector('text').textContent, MEASURED, 'Masszahl');
 
   // Seite 2: Wolke und ein Foto im Original, hochkant aufgenommen, mit Aufnahmeort
   await a.show(p2);
@@ -511,6 +525,13 @@ async function checkStructure(bytes, { flatten, made, order, pages, label }) {
   }
   const labels = flatten ? 0 : 2; // die Beschriftungen der Wolken sind eigene Anmerkungen
   assertEqual(annots.reduce((sum, map) => sum + map.size, 0), wanted.length + labels, `${label}: Zahl der Anmerkungen`);
+  // Das Mass: als Anmerkung ein echtes Mass mit Massstab, eingebettet Text der Seite.
+  if (flatten) assert(words[0].includes(MEASURED), `${label}: Masszahl fehlt auf Seite 1: ${words[0].join(' | ')}`);
+  else {
+    const measure = annots[0].get(made.measure.id);
+    assertEqual([text(measure, 'IT'), text(measure, 'Contents'), text(measure.lookup(PDFName.of('Measure')), 'R')],
+      ['LineDimension', MEASURED, '1 mm = 100 mm'], `${label}: Mass`);
+  }
   const note = annots[0].get(made.note.id);
   assertEqual(text(note, 'Contents').replace(/^[^\r]*\r/, ''), NOTE.replace('\n', '\r'), `${label}: Bemerkung`);
   for (const map of annots) for (const [id, dict] of map) assertEqual(text(dict, 'T'), 'PDF-Werk', `${label}: Autor von ${id}`);
@@ -580,6 +601,8 @@ async function checkLook(a, bytes, { flatten, made, order, label }) {
   assertEqual(problems, [], 'Bildschirm und Datei');
 }
 
+const $scale = (a) => a.$('.tool-options [data-option="scale"]')?.textContent;
+
 // Die gespeicherte Datei wieder in der App: ansehen, ändern, nochmals speichern.
 async function checkRoundTrip(a, bytes, { flatten, label }) {
   const asked = [];
@@ -595,6 +618,12 @@ async function checkRoundTrip(a, bytes, { flatten, label }) {
     const whole = look(shown, { left: 0, top: 0, width: shown.width, height: shown.height });
     assert(!whole.empty, `${label}: ${id} leer`);
   }
+  // Der Massstab der Seite ist in beiden Dateien wieder da, das Mass nur ohne Einbetten.
+  await a.show('p1');
+  a.tool('measure');
+  assertEqual([$scale(a), a.all('.overlay .element .measure text').map((node) => node.textContent)],
+    ['1:100', flatten ? [] : [MEASURED]], `${label}: Massstab und Mass`);
+  a.tool('hand');
   if (flatten) assertEqual(a.all('.formLayer [data-field]').length, 0, `${label}: Felder`);
   else {
     assertEqual(['Name', 'Bemerkung', 'Ort', 'Land', 'Datum'].map((name) => a.fields(name)[0].value),

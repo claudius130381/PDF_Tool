@@ -15,15 +15,17 @@
 //   grouped    nur in Listen: gehört als Gruppe zur ersten Anmerkung des Elements.
 //   extra      weitere Einträge der Anmerkung, wie für doc.context.obj (Texte als
 //              PDFHexString/PDFString); überschreibt auch die Standardeinträge.
-// ctx: { doc, fonts: { helv }, images, state, rotation, warn(msg) }; rotation ist
-//   die Drehung, für die das Element aufrecht ist (siehe turn.js), und upright().
+// ctx: { doc, fonts: { helv }, images, state, rotation, userUnit, pageScale, warn(msg) };
+//   rotation ist die Drehung, für die das Element aufrecht ist (siehe turn.js), und upright().
 //   images: Map imageId -> eingebettetes PDFImage (für Bilder mit bytes).
+//   userUnit, pageScale: /UserUnit und Massstab der Seite des Elements (für Masse).
 import { PDFHexString, PDFString } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { MSG } from '../messages.js';
 import { fitRect } from '../coords.js';
 import { inkCurves } from '../ink.js';
 import { turnPoint } from '../exif.js';
 import { cloudOps, cloudBounds, BUMP, STROKE, LABEL_SIZE } from '../cloudpath.js';
+import { renderMeasure } from './measure.js';
 import {
   toWritable, layoutText, upright, frameOf, boundsOf, nums, fillColor, strokeColor, polylineOps,
   LINE_HEIGHT, BASELINE,
@@ -386,3 +388,7 @@ function picture(el, { state, images, rotation }) {
 
 registerRenderer('signature', picture);
 registerRenderer('image', picture);
+
+// --- Masse ---
+
+registerRenderer('measure', renderMeasure);

@@ -6,7 +6,7 @@ import {
 } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { renderElement } from './elements.js';
 import { addAnnotation, appendContent } from './pdfops.js';
-import { writeElementData } from './roundtrip.js';
+import { markOf, writeElementData } from './roundtrip.js';
 import { writeForm } from './forms.js';
 import { embedImage, shareImages } from './images.js';
 import { assemblePages } from './pages.js';
@@ -73,13 +73,21 @@ async function embedImages(doc, state) {
   return images;
 }
 
+// /UserUnit der Seite, wie pdf.js sie liest: eine Zahl grösser als null, sonst 1.
+function userUnitOf(page) {
+  const unit = page.node.lookup(PDFName.of('UserUnit'));
+  return unit instanceof PDFNumber && unit.asNumber() > 0 ? unit.asNumber() : 1;
+}
+
 // Mit flatten werden die Elemente Teil des Seiteninhalts, sonst Anmerkungen.
 // Unterschriften und fixierte Fotos (content) stehen immer im Seiteninhalt, Bemerkungen
 // (whenFlat) bleiben immer Anmerkungen.
 async function writeElements(doc, state, output, { flatten, getFont, warn }) {
   const kept = []; // Elemente, die ganz Anmerkung bleiben, siehe roundtrip.js
+  // Der Massstab jeder Seite steht immer in den Daten: so misst man nach dem Öffnen weiter.
+  const scales = state.pages.flatMap(({ scale }, page) => (scale ? [{ page, scale }] : []));
   if (state.elements.length === 0) {
-    writeElementData(doc, kept);
+    writeElementData(doc, kept, scales);
     return;
   }
   const fonts = { helv: await getFont() };
@@ -90,7 +98,8 @@ async function writeElements(doc, state, output, { flatten, getFont, warn }) {
     const page = output.get(pageState.id);
     const now = rotationOf(page);
     // el.rotation: die Drehung beim Erstellen, siehe turn.js.
-    const ctx = (el) => ({ doc, fonts, images, state, rotation: el.rotation ?? now, warn });
+    const view = { userUnit: userUnitOf(page), pageScale: pageState.scale };
+    const ctx = (el) => ({ doc, fonts, images, state, rotation: el.rotation ?? now, ...view, warn });
     const rendered = elements.flatMap((el) => [renderElement(el, ctx(el)) ?? []].flat()
       .map((result) => ({ id: result.suffix ? `${el.id}-${result.suffix}` : el.id, element: el.id, result })));
     const fixed = rendered.filter(({ result }) => result.content || (flatten && !result.whenFlat));
@@ -107,10 +116,12 @@ async function writeElements(doc, state, output, { flatten, getFont, warn }) {
       const own = rendered.filter((item) => item.element === el.id);
       // Fotos bleiben Anmerkung: ihr Bild steht nur dort, nicht bei den Elementen.
       if (own.length === 0 || el.imageId || own.some((item) => fixed.includes(item))) continue;
-      kept.push({ el, page: state.pages.indexOf(pageState), ids: own.map((item) => item.id) });
+      // Ein Mass merkt sich, wie seine Anmerkung aussieht: so fällt auf, wenn ein anderes Programm sie ändert.
+      const mark = el.type === 'measure' ? { mark: markOf(doc.context.lookup(primary.get(el.id))) } : {};
+      kept.push({ el, page: state.pages.indexOf(pageState), ids: own.map((item) => item.id), ...mark });
     }
   }
-  writeElementData(doc, flatten ? [] : kept);
+  writeElementData(doc, flatten ? [] : kept, scales);
 }
 
 // Ein Foto kann auf mehreren Seiten und in mehreren Stapeln Fotoseiten stehen.

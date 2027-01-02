@@ -95,7 +95,7 @@ const ELEMENTS = {
 };
 
 // Massstab: nur mit einem solchen gibt es eine Zahl (measure.js).
-const isScale = shape({ ratio: (ratio) => number(ratio) && ratio > 0 && Number.isFinite(ratio), calibrated: (flag) => typeof flag === 'boolean' });
+export const isScale = shape({ ratio: (ratio) => number(ratio) && ratio > 0 && Number.isFinite(ratio), calibrated: (flag) => typeof flag === 'boolean' });
 // Ein Mass mit kaputtem Massstab oder fremder Einheit fällt weg: lieber kein Mass als ein falsches.
 ELEMENTS.measure = {
   kind: (kind) => ['distance', 'chain', 'area', 'angle'].includes(kind),
@@ -113,7 +113,7 @@ ELEMENTS.measure = {
 // nicht wählen, mit einem Punkt wäre sie unsichtbar und nicht zu löschen.
 const isWhole = (el) => el.type !== 'measure' || el.kind !== 'distance' || (el.points.length === 2 && isScale(el.scale));
 
-const isElement = (el) => shape({ id: string, pageId: string, type: string })(el)
+export const isElement = (el) => shape({ id: string, pageId: string, type: string })(el)
   && Object.hasOwn(ELEMENTS, el.type) && shape(ELEMENTS[el.type])(el) && isWhole(el)
   && (el.rotation === undefined || number(el.rotation));
 const isPage = shape({
