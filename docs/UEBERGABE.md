@@ -24,6 +24,7 @@ Stand: 2027-01-02. Diese Datei wird nach jedem abgeschlossenen Arbeitsschritt na
 - **Paket 3 (Linien des Plans und Einrasten, `js/planlines.js`, `js/snap.js`)**: gebaut, geprüft, freigegeben. Commits `0c01af9` bis `796497b`. `readPlanLines(pdfPage)` liefert `{ segments, tooMany }` (bei `tooMany` ist `segments` leer, Grenze 150 000); `createSnapIndex(segments)` liefert `{ nearest(p, radius, extra), size }`. Anmerkungen zählen nicht als Planlinien; gefüllte Flächen zählen mit ihren Kanten; Kurven nur mit ihren Enden.
 - **Paket 4 (Lupe, `js/loupe.js`, `viewer.renderRegion`)**: gebaut, geprüft, freigegeben; dazu die Korrektur aus Paket 3 (`s` nach geschlossenem Teilpfad). Commits `2237701` bis `86d4fb8`. `createLoupe(root, viewer)` liefert `show` / `hide` / `destroy`; `viewer.renderRegion(pageId, centre, canvas, pixelsPerPoint)`. Die Lupe ist noch nicht in die App eingebunden (kommt mit Paket 5/7).
 - **Paket 5 (Punktwähler, `js/pointpick.js`)**: gebaut, geprüft, eine Korrekturrunde (Enden genau auf dem Blattrand), freigegeben; dazu der Wettlauf im Test `pages-ui` und die Lage der Lupe in schmalen Fenstern. Commits `bea18f7` bis `5410ab7`. `createPointPicker({ viewer, loupe, getPdfPage, isSnapOn })` liefert `track / release / linesOf / destroy`. Noch nicht in die App eingebunden (kommt mit Paket 7). Vor dem Lesen der Linien und auf Scans wird an eigenen Messpunkten eingerastet, nicht an Planlinien.
+- **Paket 7 (Strecke am Bildschirm, `js/tools/measure.js`) nach Bauplan beginnen.
 
 ## Bekannte Grenzen (Einrasten)
 
@@ -34,11 +35,11 @@ Stand: 2027-01-02. Diese Datei wird nach jedem abgeschlossenen Arbeitsschritt na
 
 ## Bekannt in der Cloud-Umgebung (Linux)
 
-Vier Tests schlagen dort schon auf dem Stand vor Paket 2 fehl, vermutlich wegen anderer Schriften: `export-text` «Akzent auf Ü» und «Akzent auf É», `shapes-ui` «Häkchen und Bemerkung neben einer Linie», `e2e` «Gesamtdurchlauf Telefon». Stand nach Paket 5 dort: 735 von 739. Auf dem Mac nachprüfen (erwartet: alle bestanden). Der frühere Hänger in `pages-ui` (Wettlauf im Test) ist behoben.
+Vier Tests schlagen dort schon auf dem Stand vor Paket 2 fehl, vermutlich wegen anderer Schriften: `export-text` «Akzent auf Ü» und «Akzent auf É», `shapes-ui` «Häkchen und Bemerkung neben einer Linie», `e2e` «Gesamtdurchlauf Telefon». Stand nach Paket 6 dort: 752 von 756. Auf dem Mac nachprüfen (erwartet: alle bestanden). Der frühere Hänger in `pages-ui` (Wettlauf im Test) ist behoben.
 
 ## Offen
 
-- Pakete 6–8, dann Halt für den Auftraggeber; danach Pakete 9–12.
+- Pakete 7–8, dann Halt für den Auftraggeber; danach Pakete 9–12.
 - Gesamtprüfung über den ganzen Zweig am Schluss.
 
 ## Nächster Schritt
@@ -77,6 +78,8 @@ Prüfen, bevor gebaut wird: Gibt es in der Umgebung einen Chrome für `bash test
 - Sprache mit dem Auftraggeber: Deutsch, Schweizer Schreibweise, einfache Worte.
 
 ## Offene Fragen an den Auftraggeber
+
+- Vorgabefarbe der Masse ist Rot, Strichstärken 1 und 2 pt (Wahl des Bearbeiters, der Entwurf sagt dazu nichts): recht so?
 
 - Safari-Lauf der Testseite (die Website zeigt Stufe 1; erwartet: «ALLE BESTANDEN: 655, davon 7 hier nicht ausführbar»).
 - «Čapek Łukasz Őri» in PDFgear und Vorschau ansehen.
