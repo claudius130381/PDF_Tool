@@ -544,7 +544,8 @@ async function checkRoundTrip(a, bytes, { flatten, label }) {
   await until(() => a.$('#filename').textContent === `${label}.pdf`, `${label} wieder offen`);
   a.turned = { p3: 90 }; // die App zählt neu: p1, p2, …
   a.boxes = { p2: PHOTO_PAGE };
-  assertEqual([a.order(), asked, a.message(), a.elements().length], [['p1', 'p2', 'p3', 'p4', 'p5'], [], '', 0], label);
+  // Ohne Einbetten sind die Markierungen wieder Elemente, siehe roundtrip.js.
+  assertEqual([a.order(), asked, a.message(), a.elements().length > 0], [['p1', 'p2', 'p3', 'p4', 'p5'], [], '', !flatten], label);
   for (const id of a.order()) {
     const shown = await screenOf(a, id);
     const whole = look(shown, { left: 0, top: 0, width: shown.width, height: shown.height });
