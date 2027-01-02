@@ -18,7 +18,10 @@ test('Massstab lesen', () => {
   assertEqual(parseScale('1:100'), { ratio: 100, calibrated: false });
   assertEqual(parseScale(' 1 : 2.5 '), { ratio: 2.5, calibrated: false });
   assertEqual(parseScale('2:1'), { ratio: 0.5, calibrated: false });
-  for (const bad of ['', 'abc', '1:0', '0:5', '1:-2', '100', '1:1e999', `1:${'9'.repeat(400)}`]) assertEqual(parseScale(bad), null, bad);
+  // Komma als Dezimalzeichen wie bei der Länge; angezeigt wird mit Punkt.
+  assertEqual(parseScale('1:2,5'), { ratio: 2.5, calibrated: false });
+  assertEqual([parseScale('2,5:1').ratio, scaleLabel(parseScale('1 : 12,25'))], [0.4, '1:12.25']);
+  for (const bad of ['', 'abc', '1:0', '0:5', '1:-2', '100', '1:1e999', '1:2,5,1', '1:,5', '1:2,', '1,000:1.5.2', `1:${'9'.repeat(400)}`]) assertEqual(parseScale(bad), null, bad);
 });
 
 test('Massstab anzeigen', () => {

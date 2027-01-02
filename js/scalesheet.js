@@ -30,7 +30,7 @@ export function createScaleSheet({ dialog, bar, store, viewer, picker, overlay }
   const hint = part('#scale-hint');
   const barText = bar.querySelector('#scale-pick-text');
   // Der laufende Auftrag: { pageId, correct, resolve, step: 'scale' | 'pick' | 'length',
-  //   prefill: { text, scale } | null, first, second, live, release, marks }
+  //   prefill: { text, scale } | null, first: { point }, second, live: { point }, pressed, release, marks }
   let job = null;
   let last = null; // der zuletzt in diesem Dokument gewählte Massstab
 
@@ -77,7 +77,7 @@ export function createScaleSheet({ dialog, bar, store, viewer, picker, overlay }
     if (job?.step !== 'pick') return;
     job.marks?.remove();
     job.marks = null;
-    const pageId = job.first?.pageId ?? job.live?.pageId;
+    const { pageId } = job;
     const layer = viewer.pageElement(pageId)?.querySelector('svg.overlay');
     const transform = viewer.transformFor(pageId);
     if (!layer || !transform) return;
@@ -85,32 +85,40 @@ export function createScaleSheet({ dialog, bar, store, viewer, picker, overlay }
       const [cx, cy] = transform.toScreen(point);
       return svg('circle', { cx, cy, r: 4 });
     };
-    const to = job.live?.pageId === pageId ? job.live : null;
+    const to = job.live;
     const parts = [job.first, to].filter(Boolean).map(dot);
     if (job.first && to) {
       const [[x1, y1], [x2, y2]] = [job.first, to].map(({ point }) => transform.toScreen(point));
       parts.unshift(svg('line', { x1, y1, x2, y2 }));
     }
+    if (parts.length === 0) return;
     job.marks = svg('g', { class: 'scale-marks' }, ...parts);
     layer.append(job.marks);
   }
 
+  // Gezielt wird nur auf der Seite, deren Massstab festgelegt wird: Mit ihrer
+  // Einheit wird gerechnet. Anderswo gibt es keinen Punkt (null).
   function aim(pageId, pt, event) {
-    const from = job.first?.pageId === pageId ? job.first.point : null;
-    const { point } = picker.track(pageId, pt, event, { extra: ownPoints(pageId), from });
-    job.live = { pageId, point };
+    if (pageId !== job.pageId) {
+      picker.release();
+      job.live = null;
+      drawMarks();
+      return null;
+    }
+    const { point } = picker.track(pageId, pt, event, { extra: ownPoints(pageId), from: job.first?.point ?? null });
+    job.live = { point };
     drawMarks();
     return point;
   }
 
-  function place(pageId, point) {
-    if (!job.first) {
-      job.first = { pageId, point };
-      barText.textContent = MSG.SCALE_SECOND_POINT;
-    } else if (pageId !== job.first.pageId) {
+  function place(point) {
+    if (!point) {
       barText.textContent = MSG.SCALE_OTHER_PAGE;
+    } else if (!job.first) {
+      job.first = { point };
+      barText.textContent = MSG.SCALE_SECOND_POINT;
     } else {
-      const transform = viewer.transformFor(pageId);
+      const transform = viewer.transformFor(job.pageId);
       const [[ax, ay], [bx, by]] = [job.first.point, point].map((p) => transform.toScreen(p));
       if (Math.hypot(bx - ax, by - ay) < TOO_CLOSE) {
         barText.textContent = MSG.SCALE_SAME_POINT;
@@ -138,7 +146,7 @@ export function createScaleSheet({ dialog, bar, store, viewer, picker, overlay }
       const point = aim(job.pressed, pt, event);
       // Die Maus zielt weiter, der Finger ist weg.
       if (event.pointerType !== 'mouse') picker.release();
-      place(job.pressed, point);
+      place(point);
     },
     onCancel() {
       picker.release();
@@ -154,9 +162,7 @@ export function createScaleSheet({ dialog, bar, store, viewer, picker, overlay }
     const pageEl = event.target.closest?.('svg.overlay')?.closest('.page');
     const transform = pageEl && viewer.transformFor(pageEl.dataset.pageId);
     if (!transform) {
-      picker.release();
-      job.live = null;
-      drawMarks();
+      aim(null); // neben den Seiten: keine Lupe
       return;
     }
     const box = pageEl.getBoundingClientRect();

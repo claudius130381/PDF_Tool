@@ -219,7 +219,10 @@ function measureOptions({ store, viewer, picker, sheet }) {
     isSnapOn: () => chosen.snap,
     setOption(key, value) {
       if (key === 'scale' || key === 'correct') {
-        sheet.open(here(), { correct: key === 'correct' });
+        // Danach sind die Knöpfe womöglich neu gebaut: der Fokus gehört wieder dem Massstab.
+        sheet.open(here(), { correct: key === 'correct' }).then(() => {
+          if (current?.tools?.measure === this && current.tool === 'measure') $('.tool-options [data-option="scale"]')?.focus();
+        });
         return;
       }
       if (key !== 'snap') chosen[key] = value;

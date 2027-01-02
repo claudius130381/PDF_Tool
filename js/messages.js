@@ -55,7 +55,7 @@ export const MSG = {
   SCALE_FIRST_POINT: 'Kalibrieren: ersten Punkt der bekannten Strecke setzen.',
   SCALE_SECOND_POINT: 'Kalibrieren: zweiten Punkt der bekannten Strecke setzen.',
   SCALE_SAME_POINT: 'Die zwei Punkte liegen aufeinander. Bitte den zweiten Punkt an einer anderen Stelle setzen.',
-  SCALE_OTHER_PAGE: 'Beide Punkte müssen auf derselben Seite liegen. Bitte den zweiten Punkt dort setzen.',
+  SCALE_OTHER_PAGE: 'Bitte beide Punkte auf der Seite setzen, deren Massstab festgelegt wird.',
   LENGTH_ASK: 'Wie lang ist die Strecke zwischen den zwei Punkten in Wirklichkeit?',
   LENGTH_INVALID: 'Bitte eine Länge grösser als null eingeben, mit mm, cm oder m, zum Beispiel 5.00 m.',
   SNAP_ON: 'Einrasten an Linien',

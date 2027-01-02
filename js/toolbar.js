@@ -177,6 +177,8 @@ export function createToolbar(root, { onTool, onOption }) {
   root.replaceChildren(options, row);
   followKeyboard(root);
 
+  let shown = null; // Name der Optionen, die gerade dastehen
+
   function setActive(name) {
     for (const button of buttons) {
       const active = button.dataset.tool === name;
@@ -192,6 +194,11 @@ export function createToolbar(root, { onTool, onOption }) {
     const items = (OPTIONS[name] ?? [])
       .filter((item) => !item.hidden && (!item.touch || isTouch()) && (!item.when || item.when(values)));
     const scrolled = options.scrollLeft;
+    // Werden dieselben Optionen neu gebaut, bleibt der Fokus auf seinem Knopf.
+    const focused = name === shown && options.contains(document.activeElement) ? document.activeElement : null;
+    const sameKey = () => [...options.querySelectorAll(`[data-option="${focused.dataset.option}"]`)];
+    const place = focused ? sameKey().indexOf(focused) : -1;
+    shown = name;
     const entries = items.map((item) => {
       const button = document.createElement('button');
       const label = typeof item.label === 'function' ? item.label(values) : item.label;
@@ -224,6 +231,7 @@ export function createToolbar(root, { onTool, onOption }) {
     options.hidden = items.length === 0;
     options.classList.toggle('floating', floating);
     options.scrollLeft = scrolled;
+    if (focused) sameKey()[place]?.focus();
   }
 
   setActive('hand');

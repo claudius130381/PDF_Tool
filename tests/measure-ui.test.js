@@ -465,6 +465,52 @@ test('Massstab: kalibrieren rechnet mit UserUnit und versetztem Blatt', async ()
   });
 });
 
+test('Massstab: kalibrieren auf einer um 90° gedrehten Seite', async () => {
+  const plan = await makePlanPdf({ rotate: 90 });
+  await withSheet(plan.bytes, async (a) => {
+    await a.picker.linesOf('p1');
+    const result = a.sheet.open('p1');
+    a.calibrate();
+    a.hand.tap(a.client(plan.ends[0], 3, 2));
+    a.hand.tap(a.client(plan.ends[1], -2, -3));
+    a.type('5 m');
+    a.accept();
+    // Dieselbe Kante von 200 Punkten, gleich wie die Seite gedreht ist.
+    assertClose((await result).ratio, 5000 / (200 * MM_PER_POINT), 1e-9);
+  });
+});
+
+test('Massstab: Punkte auf einer anderen Seite gelten nicht', async () => {
+  await withSheet(await makeTextPdf(2), async (a) => {
+    const other = 'Bitte beide Punkte auf der Seite setzen, deren Massstab festgelegt wird.';
+    // Fensterkoordinaten eines PDF-Punkts der zweiten Seite.
+    const onSecond = ([x, y]) => {
+      const box = a.doc.querySelectorAll('#viewer .page')[1].getBoundingClientRect();
+      const [sx, sy] = a.viewer.transformFor('p2').toScreen([x, y]);
+      return [box.left + sx, box.top + sy];
+    };
+    const result = a.sheet.open('p1');
+    a.calibrate();
+    // Schon der erste Punkt: Hinweis, nichts gesetzt, keine Lupe.
+    a.hand.down(onSecond([100, 800]));
+    assertEqual([a.loupes(), a.marks()], [0, 0]);
+    a.hand.up(onSecond([100, 800]));
+    a.hand.tap(onSecond([300, 800]));
+    assertEqual([a.barText(), a.marks(), a.dialog.open, a.mode()], [other, 0, false, 'draw']);
+    // Erster Punkt richtig, zweiter daneben: das Setzen geht weiter.
+    a.hand.tap(a.client([100, 700]));
+    assertEqual([a.barText(), a.marks()], ['Kalibrieren: zweiten Punkt der bekannten Strecke setzen.', 1]);
+    a.hand.tap(onSecond([300, 800]));
+    assertEqual([a.barText(), a.marks(), a.dialog.open], [other, 1, false]);
+    a.hand.tap(a.client([300, 700]));
+    assertEqual([a.dialog.open, a.title()], [true, 'Wahre Länge']);
+    a.type('1 m');
+    a.accept();
+    assertClose((await result).ratio, 1000 / (200 * MM_PER_POINT), 1e-9);
+    assertEqual([a.page(0).scale.calibrated, Object.hasOwn(a.page(1), 'scale')], [true, false]);
+  });
+});
+
 test('Massstab: unbrauchbare Länge beim Kalibrieren zeigt den Hinweis und setzt nichts', async () => {
   const plan = await makePlanPdf();
   await withSheet(plan.bytes, async (a) => {
@@ -636,6 +682,15 @@ test('Leiste: „Messen und Masse“ zeigt den Massstab der Seite; festlegen, R�
     a.type('1:50');
     a.accept();
     assertEqual([a.dialog.open, a.scaleText(), a.option('scale').getAttribute('aria-label')], [false, '1:50', 'Massstab: 1:50']);
+    // Die Knöpfe sind neu gebaut: der Fokus steht wieder auf dem Massstab.
+    await until(() => a.doc.activeElement === a.option('scale'), 'Fokus auf dem Massstab-Knopf');
+    // Auch wenn die Leiste später neu gebaut wird (Linien gelesen, Einrasten umgestellt).
+    await until(() => a.option('snap').getAttribute('aria-busy') === 'false', 'Linien gelesen');
+    assert(a.doc.activeElement === a.option('scale'), 'Fokus nach dem Lesen der Linien verloren');
+    a.option('snap').focus();
+    a.option('snap').click();
+    assert(a.doc.activeElement === a.option('snap'), 'Fokus nach dem Umstellen verloren');
+    a.option('snap').click();
     assert(labels().includes('Massstab korrigieren'), 'Korrigieren fehlt');
     a.$('#undo').click();
     assertEqual([a.scaleText(), labels().includes('Massstab korrigieren')], ['Massstab festlegen', false]);

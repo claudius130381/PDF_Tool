@@ -32,9 +32,10 @@ const positive = (value) => value > 0 && Number.isFinite(value);
 const usable = (scale) => positive(scale?.ratio);
 
 export function parseScale(text) {
-  const match = /^\s*(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)\s*$/.exec(text);
+  // Komma gilt wie der Punkt als Dezimalzeichen.
+  const match = /^\s*(\d+(?:[.,]\d+)?)\s*:\s*(\d+(?:[.,]\d+)?)\s*$/.exec(text);
   if (!match) return null;
-  const [paper, real] = [Number(match[1]), Number(match[2])];
+  const [paper, real] = [match[1], match[2]].map((part) => Number(part.replace(',', '.')));
   const ratio = real / paper;
   return positive(paper) && positive(ratio) ? { ratio, calibrated: false } : null;
 }
