@@ -24,7 +24,8 @@ Stand: 2027-01-02. Diese Datei wird nach jedem abgeschlossenen Arbeitsschritt na
 - **Paket 3 (Linien des Plans und Einrasten, `js/planlines.js`, `js/snap.js`)**: gebaut, geprüft, freigegeben. Commits `0c01af9` bis `796497b`. `readPlanLines(pdfPage)` liefert `{ segments, tooMany }` (bei `tooMany` ist `segments` leer, Grenze 150 000); `createSnapIndex(segments)` liefert `{ nearest(p, radius, extra), size }`. Anmerkungen zählen nicht als Planlinien; gefüllte Flächen zählen mit ihren Kanten; Kurven nur mit ihren Enden.
 - **Paket 4 (Lupe, `js/loupe.js`, `viewer.renderRegion`)**: gebaut, geprüft, freigegeben; dazu die Korrektur aus Paket 3 (`s` nach geschlossenem Teilpfad). Commits `2237701` bis `86d4fb8`. `createLoupe(root, viewer)` liefert `show` / `hide` / `destroy`; `viewer.renderRegion(pageId, centre, canvas, pixelsPerPoint)`. Die Lupe ist noch nicht in die App eingebunden (kommt mit Paket 5/7).
 - **Paket 5 (Punktwähler, `js/pointpick.js`)**: gebaut, geprüft, eine Korrekturrunde (Enden genau auf dem Blattrand), freigegeben; dazu der Wettlauf im Test `pages-ui` und die Lage der Lupe in schmalen Fenstern. Commits `bea18f7` bis `5410ab7`. `createPointPicker({ viewer, loupe, getPdfPage, isSnapOn })` liefert `track / release / linesOf / destroy`. Noch nicht in die App eingebunden (kommt mit Paket 7). Vor dem Lesen der Linien und auf Scans wird an eigenen Messpunkten eingerastet, nicht an Planlinien.
-- **Paket 7 (Strecke am Bildschirm, `js/tools/measure.js`) nach Bauplan beginnen.
+- **Paket 8 (Strecke in der Datei, `js/export/measure.js`, Wiederöffnen) nach Bauplan beginnen; vorab zwei Kleinigkeiten aus der Prüfung von Paket 7 (Zwischenstand prüft Masse strenger; Lupe weg, wenn die Seite unter dem Zeiger gelöscht wird). Bis Paket 8 fertig ist, lässt Speichern die Masse ohne Hinweis weg.
+- **Paket 7 (Strecke am Bildschirm, `js/tools/measure.js`)**: gebaut, geprüft, freigegeben. Commits `03dcf25` bis `6cd001a`. `createMeasureTool({ viewer, store, overlay, picker, scaleSheet, onNotice, onValue, onChange, afterSheet })` liefert `{ options, setOption, isSnapOn, remember, commit, destroy }`; `drawMeasure` zeichnet nur `measureGeometry`, am Bildschirm mit runden Enden und Verbindungen. `overlay`: Griffe für beliebig viele Punkte, `handles.pick` ist eine Funktion des Zeichners, `onHover`. `scaleSheet.open(pageId, { measureId })` setzt den Massstab eines einzelnen Masses. Im Werkzeug «Messen» beginnt ein Tipp immer ein neues Mass; gewählt wird mit der Hand. Die Lupe zeichnet eigene Masse nicht mit (geprüft, stört nicht).
 
 ## Bekannte Grenzen (Einrasten)
 
@@ -35,11 +36,11 @@ Stand: 2027-01-02. Diese Datei wird nach jedem abgeschlossenen Arbeitsschritt na
 
 ## Bekannt in der Cloud-Umgebung (Linux)
 
-Vier Tests schlagen dort schon auf dem Stand vor Paket 2 fehl, vermutlich wegen anderer Schriften: `export-text` «Akzent auf Ü» und «Akzent auf É», `shapes-ui` «Häkchen und Bemerkung neben einer Linie», `e2e` «Gesamtdurchlauf Telefon». Stand nach Paket 6 dort: 752 von 756. Auf dem Mac nachprüfen (erwartet: alle bestanden). Der frühere Hänger in `pages-ui` (Wettlauf im Test) ist behoben.
+Vier Tests schlagen dort schon auf dem Stand vor Paket 2 fehl, vermutlich wegen anderer Schriften: `export-text` «Akzent auf Ü» und «Akzent auf É», `shapes-ui` «Häkchen und Bemerkung neben einer Linie», `e2e` «Gesamtdurchlauf Telefon». Stand nach Paket 7 dort: 767 von 771. Auf dem Mac nachprüfen (erwartet: alle bestanden). Der frühere Hänger in `pages-ui` (Wettlauf im Test) ist behoben.
 
 ## Offen
 
-- Pakete 7–8, dann Halt für den Auftraggeber; danach Pakete 9–12.
+- Paket 8, dann Halt für den Auftraggeber; danach Pakete 9–12.
 - Gesamtprüfung über den ganzen Zweig am Schluss.
 
 ## Nächster Schritt
