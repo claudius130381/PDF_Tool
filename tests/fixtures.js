@@ -430,6 +430,23 @@ export async function makePlanPdf({ userUnit = 1, cropOffset = [0, 0], rotate = 
   return { bytes: await doc.save(), ends, crossings: moved([[400, 300]]) };
 }
 
+// A4 mit Linien, die weit über das Blatt hinausreichen oder ganz daneben liegen:
+// eine kurze Linie (100, 100)–(200, 100), eine sehr lange waagrechte auf y = 300,
+// eine senkrechte (300, 250)–(300, 350), die sie bei (300, 300) kreuzt, und eine
+// kurze weit unterhalb des Blatts.
+export async function makeStrayLinesPdf() {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage(A4);
+  const content = [
+    '100 100 m 200 100 l S',
+    '-50000 300 m 50000 300 l S',
+    '300 250 m 300 350 l S',
+    '0 -90000 m 10 -90000 l S',
+  ].join('\n');
+  page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.stream(content)));
+  return doc.save();
+}
+
 // Hochformat mit /Rotate 90 und verschobenem Ursprung. Der Rahmen und die vier
 // Eckmarken zeigen, ob die Seite vollständig angezeigt wird.
 export async function makeRotatedPdf() {
