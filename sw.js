@@ -3,9 +3,9 @@
 // hier nie vorbei, und fremde Adressen werden nie angefragt.
 //
 // VERSION und PRECACHE schreibt tools/release.py. Nicht von Hand ändern.
-const VERSION = 11;
+const VERSION = 12;
 const PRECACHE = {
-  'css/app.css': 'sha256-KwcFsLp9BcYtGXUmZ6RtQNMIalm+PsPKp4UyesUc1D8=',
+  'css/app.css': 'sha256-P9iZ1ukHoL9NABPxr1cr4qDTZA77jfARATYL5slS/dI=',
   'icons/apple-touch-icon.png': 'sha256-IWXx5b786Ir80Gcc5tKubs9omaIkTvVOBYIsANGH3tE=',
   'icons/icon-192.png': 'sha256-kxy0/gM3vKFJ7Fh3WmxAVaGZNJA3M2zsf7gFw4yWpY8=',
   'icons/icon-512.png': 'sha256-4YHuWdv8BHZAJBY4QIl0JvswGG+0zoeOEKy+hTMEBzM=',
@@ -38,7 +38,7 @@ const PRECACHE = {
   'js/messages.js': 'sha256-1miyvhtgjMnjeC14A7b9qp/Nun8W75oUTw94ifN1fDI=',
   'js/model.js': 'sha256-S14QHAHbqcOAgpBoOfnyL6hgvSradM4Wbteg5OXxKqs=',
   'js/offline.js': 'sha256-uGkh5l56wdrWc/fnb8sDPDRCgQp0Rbprhh/+WunhuVw=',
-  'js/overlay.js': 'sha256-wxuiZrzvN5DP7mrPTedT+SDPREBfBiuJ53nw+6fdGOg=',
+  'js/overlay.js': 'sha256-5EipaQB3I42JPQORqtVha+JzRV5L44/lL1AOMUjG3TU=',
   'js/pagespanel.js': 'sha256-HNpWVBes5w+GXxig05j8nqEA5LOrGXFk3LvSQCbNeOs=',
   'js/photopages.js': 'sha256-EqGU2WkONpUJjSxhbXO+Kf0uOJyqdW2t4LtxzuYuNJA=',
   'js/photosheet.js': 'sha256-KmiGIeISyK2sTffQPJKsaWIcdZ7WKGcLEKUnkqJerdw=',
