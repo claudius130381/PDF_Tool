@@ -22,6 +22,7 @@ Stand: 2027-01-02. Diese Datei wird nach jedem abgeschlossenen Arbeitsschritt na
 - **Paket 2 (Massstab der Seite im Modell, `userUnit` in der Ansicht)**: gebaut, geprüft, ohne Nacharbeit freigegeben. Commits `2b22513`, `065d815`. Das alte `makePlanPdf` (A1, 2000 Linien) heisst neu `makeLargePlanPdf`; das neue `makePlanPdf` liefert `{ bytes, ends, crossings }`.
 - Tests laufen auch ausserhalb des Mac: `CHROME_BIN=<Browser> CHROME_FLAGS=--no-sandbox bash tests/run.sh` (ebenso `python3 tests/offline.py`). Commits `8e0d4b0`, und der für `tools/chrome.py`.
 - **Paket 3 (Linien des Plans und Einrasten, `js/planlines.js`, `js/snap.js`)**: gebaut, geprüft, freigegeben. Commits `0c01af9` bis `796497b`. `readPlanLines(pdfPage)` liefert `{ segments, tooMany }` (bei `tooMany` ist `segments` leer, Grenze 150 000); `createSnapIndex(segments)` liefert `{ nearest(p, radius, extra), size }`. Anmerkungen zählen nicht als Planlinien; gefüllte Flächen zählen mit ihren Kanten; Kurven nur mit ihren Enden.
+- **Paket 4 (Lupe, `js/loupe.js`, `viewer.renderRegion`)**: gebaut, geprüft, freigegeben; dazu die Korrektur aus Paket 3 (`s` nach geschlossenem Teilpfad). Commits `2237701` bis `86d4fb8`. `createLoupe(root, viewer)` liefert `show` / `hide` / `destroy`; `viewer.renderRegion(pageId, centre, canvas, pixelsPerPoint)`. Die Lupe ist noch nicht in die App eingebunden (kommt mit Paket 5/7).
 
 ## Bekannte Grenzen (Einrasten)
 
@@ -30,16 +31,16 @@ Stand: 2027-01-02. Diese Datei wird nach jedem abgeschlossenen Arbeitsschritt na
 
 ## Bekannt in der Cloud-Umgebung (Linux)
 
-Vier Tests schlagen dort schon auf dem Stand vor Paket 2 fehl, vermutlich wegen anderer Schriften: `export-text` «Akzent auf Ü» und «Akzent auf É», `shapes-ui` «Häkchen und Bemerkung neben einer Linie», `e2e` «Gesamtdurchlauf Telefon». Stand nach Paket 3 dort: 710 von 714. Auf dem Mac nachprüfen (erwartet: alle bestanden). Dazu hängt dort `pages-ui` «Anderes PDF während des Anhängens» gelegentlich; ein zweiter Lauf geht durch.
+Vier Tests schlagen dort schon auf dem Stand vor Paket 2 fehl, vermutlich wegen anderer Schriften: `export-text` «Akzent auf Ü» und «Akzent auf É», `shapes-ui` «Häkchen und Bemerkung neben einer Linie», `e2e` «Gesamtdurchlauf Telefon». Stand nach Paket 4 dort: 720 von 724. Auf dem Mac nachprüfen (erwartet: alle bestanden). Dazu hängt dort `pages-ui` «Anderes PDF während des Anhängens» gelegentlich: ein Wettlauf im Test (ist das Anhängen fertig, bevor das andere PDF geöffnet wird, fragt die App mit `confirm` nach, und das blockiert den Browser). Behebung im Test ist Vorarbeit von Paket 5.
 
 ## Offen
 
-- Pakete 4–8, dann Halt für den Auftraggeber; danach Pakete 9–12.
+- Pakete 5–8, dann Halt für den Auftraggeber; danach Pakete 9–12.
 - Gesamtprüfung über den ganzen Zweig am Schluss.
 
 ## Nächster Schritt
 
-Paket 4 (Lupe) nach Bauplan beginnen; vorab der kleine Fehler aus der Prüfung von Paket 3 (`s` nach schon geschlossenem Teilpfad ergänzt eine nicht gezeichnete Kante, `js/planlines.js`). Ausgangs-Commit: der Stand von `stufe-2`.
+Paket 5 (Punktwähler) nach Bauplan beginnen; vorab zwei Kleinigkeiten: der Wettlauf im Test `pages-ui` und die Lage der Lupe bei Fenstern schmaler als 376 px (darf nicht unter dem Finger landen).
 
 ## Entscheide des Bauleiters (gelten für die folgenden Pakete)
 
@@ -53,6 +54,7 @@ Paket 4 (Lupe) nach Bauplan beginnen; vorab der kleine Fehler aus der Prüfung v
 - `measureGeometry` liefert bei zu wenigen Punkten leere Striche und `bounds` `[0, 0, 0, 0]`: Wer Grenzen zusammenfasst, überspringt leere Ergebnisse. Ohne gültigen Massstab, ohne Richtung (erste zwei Kettenpunkte gleich) gibt es keine Zahl.
 - Paket 6: `isPage` in `js/draftformat.js` prüft `scale` als wahlweise `{ ratio: Zahl > 0, calibrated: boolean }`; ein kaputter Massstab im Entwurf wird weggelassen. Das Blatt prüft die Eingabe, bevor es `setPageScale` aufruft.
 - Paket 5: Beim Einbinden werden nur Abschnitte im Blattbereich (mit etwas Rand) ins Suchraster gegeben; ein Abschnitt weit ausserhalb macht das Raster sonst grob und langsam.
+- Paket 7: Die Lupe zeigt nur den Plan, nicht die Elemente der App. Beim Ziehen eines Griffs und beim Einrasten an einem gesetzten Mass prüfen, ob das stört; wenn ja, die eigenen Masse in der Lupe mitzeichnen.
 - Zeitgrenzen in Tests (Paket 3) können je nach Rechner schwanken: auf Wackeln achten.
 
 ## Bauweise
