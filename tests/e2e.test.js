@@ -237,7 +237,7 @@ async function play(a) {
   await a.show(p2);
   const camera = async (w, h, name) => (
     new File([afterStart(await makePhoto(w, h), gpsSegment(6))], name, { type: 'image/jpeg' }));
-  await put('photo', p2, null, async () => {
+  await put('photo', p2, 'Stamp', async () => { // offenes Schloss: eine Anmerkung
     await a.photos([await camera(1600, 1200, 'beleg.jpg')], () => $('[data-quality="original"]').click());
   });
 
@@ -567,9 +567,11 @@ async function checkRoundTrip(a, bytes, { flatten, label }) {
   assertEqual(again.name, `${label}-bearbeitet.pdf`, 'Dateiname');
   const [was, now] = await Promise.all([bytes, again.bytes].map(async (data) => PDFDocument.load(data.slice())));
   assertNoDangling(now, `${label}, nochmals`);
-  const names = (doc) => annotsByName(doc).map((map) => [...map.keys()]);
+  // Sortiert: ein Foto bleibt Anmerkung der Datei, die Elemente kommen neu dahinter.
+  const names = (doc) => annotsByName(doc).map((map) => [...map.keys()].sort());
   const expected = names(was);
   expected[2].push(id);
+  expected[2].sort();
   assertEqual(names(now), expected, `${label}: Anmerkungen nach dem zweiten Speichern`);
   assertEqual(now.getPages().map((page) => page.getRotation().angle), [0, 0, 90, 0, 0], label);
   if (!flatten) {

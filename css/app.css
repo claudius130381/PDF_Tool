@@ -720,8 +720,9 @@ button.sig-pick svg {
   color: var(--error-text);
 }
 
+/* Nicht «flex: 1»: in Safari fiele das Formular im Blatt ohne feste Höhe auf null. */
 #photo-form {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1355,7 +1356,7 @@ button.sig-pick svg {
 }
 
 .pages-bulk .pages-count {
-  flex: 1;
+  flex: 1 0 100%;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
