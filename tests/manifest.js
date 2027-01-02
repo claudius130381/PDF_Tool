@@ -13,6 +13,8 @@ export const TESTS = [
   'export-text',
   'geometry',
   'measure',
+  'snap',
+  'planlines',
   'overlay',
   'ui',
   'forms',

@@ -377,6 +377,21 @@ export async function makeLargePlanPdf() {
   return doc.save();
 }
 
+// A1 quer mit sehr vielen kurzen Linien (je 50 in einem Pfad), für die Obergrenze beim Einrasten.
+export async function makeDensePlanPdf(lines) {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage(A1_LANDSCAPE);
+  const parts = [];
+  for (let i = 0; i < lines; i += 1) {
+    const x = 20 + (i % 1000) * 2.3;
+    const y = 20 + Math.floor(i / 1000) * 3;
+    parts.push(`${x.toFixed(1)} ${y} m ${(x + 2).toFixed(1)} ${y + 2} l`);
+    if (i % 50 === 49 || i === lines - 1) parts.push('S');
+  }
+  page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.stream(parts.join('\n'))));
+  return doc.save();
+}
+
 // A3 quer mit bekannten Linien, zum Messen und Einrasten. Liefert
 // { bytes, ends, crossings }: Enden und Kreuzungen der Linien im Benutzerraum.
 // cropOffset versetzt das Blatt (/CropBox) samt Inhalt im Benutzerraum.
