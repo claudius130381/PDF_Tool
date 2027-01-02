@@ -6,6 +6,7 @@ import {
 } from '../../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { renderElement } from './elements.js';
 import { addAnnotation, appendContent } from './pdfops.js';
+import { writeElementData } from './roundtrip.js';
 import { writeForm } from './forms.js';
 import { embedImage, shareImages } from './images.js';
 import { assemblePages } from './pages.js';
@@ -74,7 +75,11 @@ async function embedImages(doc, state) {
 // Unterschriften und Fotos (content) stehen immer im Seiteninhalt, Bemerkungen
 // (whenFlat) bleiben immer Anmerkungen.
 async function writeElements(doc, state, output, { flatten, getFont, warn }) {
-  if (state.elements.length === 0) return;
+  const kept = []; // Elemente, die ganz Anmerkung bleiben, siehe roundtrip.js
+  if (state.elements.length === 0) {
+    writeElementData(doc, kept);
+    return;
+  }
   const fonts = { helv: await getFont() };
   const images = await embedImages(doc, state);
   for (const pageState of state.pages) {
@@ -96,7 +101,13 @@ async function writeElements(doc, state, output, { flatten, getFont, warn }) {
       const ref = addAnnotation(doc, page, { ...result, extra }, id);
       if (!result.grouped) primary.set(element, ref);
     }
+    for (const el of elements) {
+      const own = rendered.filter((item) => item.element === el.id);
+      if (own.length === 0 || own.some((item) => fixed.includes(item))) continue;
+      kept.push({ el, page: state.pages.indexOf(pageState), ids: own.map((item) => item.id) });
+    }
   }
+  writeElementData(doc, flatten ? [] : kept);
 }
 
 // Ein Foto kann auf mehreren Seiten und in mehreren Stapeln Fotoseiten stehen.

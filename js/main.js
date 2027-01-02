@@ -18,6 +18,7 @@ import { createPagesPanel } from './pagespanel.js';
 import { appendPdf } from './append.js';
 import { createDrafts, openDraft } from './draft.js';
 import { planFactor } from './cloudpath.js';
+import { takeElements } from './export/roundtrip.js';
 import { startOffline } from './offline.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -314,12 +315,31 @@ async function openFile(file) {
     if (request === openRequest) showMessage(MSG[error.code] ?? MSG.NOT_PDF);
     return;
   }
+  // Markierungen aus einer früher hier gespeicherten Datei werden wieder Elemente.
+  let elements = [];
+  try {
+    const taken = await takeElements(opened.source);
+    if (taken) {
+      const again = await openPdf(taken.bytes, { keepSource: true });
+      await opened.pdf.destroy();
+      [bytes, opened, elements] = [taken.bytes, again, taken.elements];
+    }
+  } catch (error) {
+    console.warn(error); // dann bleiben sie sichtbar, aber fest
+    try {
+      opened = await openPdf(bytes, { keepSource: true }); // source ist womöglich schon verändert
+    } catch (failed) {
+      console.warn(failed);
+      if (request === openRequest) showMessage(MSG.NOT_PDF);
+      return;
+    }
+  }
   const fields = await fieldsOf(opened);
   // Erst dann ist klar, ob etwas verloren ginge. Antwortet der Speicher nicht, geht
   // es ohne: was sich später findet, wird weiter angeboten und nicht überschrieben.
   await Promise.race([drafts.ready, new Promise((resolve) => setTimeout(resolve, DRAFT_WAIT))]);
   try {
-    replace(request, createState(bytes, file.name, opened.pageCount), new Map([['d1', opened]]), fields);
+    replace(request, { ...createState(bytes, file.name, opened.pageCount), elements }, new Map([['d1', opened]]), fields);
   } catch (error) {
     console.warn(error);
     showMessage(MSG.OPEN_FAILED);

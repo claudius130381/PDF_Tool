@@ -105,7 +105,7 @@ Ein Dokument mit allen Werkzeugen bearbeiten und zweimal speichern: einmal ohne 
 - [ ] Unterschrift und Fotos sind in beiden Dateien fest.
 - [ ] Der Text der Bemerkung lässt sich in beiden Dateien lesen.
 - [ ] Liste der Kommentare: Steht die Beschriftung der Wolke einmal oder zweimal da? Bitte notieren, beides ist möglich.
-- [ ] **Safari:** <https://claudius130381.github.io/PDF_Tool/tests/> öffnen und im Vordergrund lassen, bis oben ein Ergebnis steht (rund drei Minuten). → „ALLE BESTANDEN: 631“. Sonst bitte den angezeigten Text schicken. Ausserdem ein eigenes PDF in Safari ausfüllen und mit „Stattdessen herunterladen“ speichern. → Die Datei liegt im Ordner „Downloads“. „Speichern“ öffnet in Safari das Teilen-Menü.
+- [ ] **Safari:** <https://claudius130381.github.io/PDF_Tool/tests/> öffnen und im Vordergrund lassen, bis oben ein Ergebnis steht (rund drei Minuten). → „ALLE BESTANDEN: 633“. Sonst bitte den angezeigten Text schicken. Ausserdem ein eigenes PDF in Safari ausfüllen und mit „Stattdessen herunterladen“ speichern. → Die Datei liegt im Ordner „Downloads“. „Speichern“ öffnet in Safari das Teilen-Menü.
 
 Hilfreich wären auch einige echte Formulare und Pläne. Bisher wurde nur mit selbst erzeugten PDFs geprüft.
 
@@ -115,7 +115,7 @@ Hilfreich wären auch einige echte Formulare und Pläne. Bisher wurde nur mit se
 
 - PDFs mit Passwort zum Öffnen und XFA-Formulare gehen nicht.
 - Einzelne beschädigte oder ungewöhnlich gebaute PDFs lassen sich anzeigen, aber nicht speichern. Die App lehnt sie gleich beim Öffnen ab und sagt es.
-- Markierungen aus einer früher gespeicherten Datei sind sichtbar, aber in der App nicht mehr änderbar. Formularwerte bleiben änderbar, ausser sie wurden eingebettet.
+- Markierungen aus einer früher mit PDF-Werk gespeicherten Datei (Text, Häkchen, Formen, Wolken, Bemerkungen, Leuchtstift) sind nach dem Öffnen wieder änderbar, ausser sie wurden eingebettet oder die Datei wurde dazwischen in einem anderen Programm gespeichert. Unterschriften und Fotos bleiben fest. Formularwerte bleiben änderbar, ausser sie wurden eingebettet.
 - Sehr grosse PDFs können auf dem iPhone langsam sein.
 - Ist in zwei Tabs ein PDF offen, sichert nur der erste den Arbeitsstand. Der zweite sagt es. Ein Tab, in dem nur die Startseite steht, stört nicht.
 - Ist ein grosses Dokument für die automatische Sicherung zu gross, versucht es die App erst wieder, wenn Seiten oder Fotos dazukommen oder wegfallen. Sie sagt es einmal.
