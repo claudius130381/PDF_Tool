@@ -29,12 +29,8 @@ const middle = (box) => [box.left + box.width / 2, box.top + box.height / 2];
 const rectOf = (annot) => annot.Rect.map((value) => Math.round(value));
 async function vertices(bytes) {
   const doc = await PDFDocument.load(bytes);
-  const cloud = doc.getPage(0).node.Annots().lookup(0);
-  const numbers = (key) => cloud.lookup(PDFName.of(key)).asArray().map((value) => value.asNumber());
-  // Die Ecken des Rechtecks: Rect ohne den Rand RD, in der Reihenfolge eines Vielecks.
-  const [[r0, r1, r2, r3], [d0, d1, d2, d3]] = [numbers('Rect'), numbers('RD')];
-  const [x0, y0, x1, y1] = [r0 + d0, r1 + d1, r2 - d2, r3 - d3];
-  return [x0, y1, x1, y1, x1, y0, x0, y0];
+  const polygon = doc.getPage(0).node.Annots().lookup(0);
+  return polygon.lookup(PDFName.of('Vertices')).asArray().map((value) => value.asNumber());
 }
 
 // Abstand der Beschriftung vom Rechteck bei den Werten des Briefs: Bogen 7.14 + 12/4.
@@ -55,7 +51,7 @@ test('Aufziehen, beschriften, ein Schritt: Polygon rot 1 pt, Beschriftung rechts
     type(a, 'Rev. B');
     assertEqual([editor(a), a.elements()[0].querySelector('.cloud-label text').textContent], [null, 'Rev. B']);
     const [polygon, label] = await a.annots();
-    assertEqual([polygon.Subtype, label.Subtype, label.Contents], ['Square', 'FreeText', 'Rev. B']);
+    assertEqual([polygon.Subtype, label.Subtype, label.Contents], ['Polygon', 'FreeText', 'Rev. B']);
     assertEqual([polygon.C, polygon.width], [[0.85, 0, 0], 1]);
     assertClose(polygon.Rect, [92, 592, 308, 708], 1);
     assertClose([label.Rect[0], label.Rect[3]], [300 + OFF, 700], 0.5);
@@ -75,7 +71,7 @@ test('Leere Beschriftung ist erlaubt; Escape übernimmt; ein Schritt', async () 
     a.draw([100, 700], [300, 600]);
     editor(a).dispatchEvent(new a.win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     assertEqual([editor(a), a.elements().length, labelBox(a)], [null, 1, null]);
-    assertEqual((await a.annots()).map((x) => x.Subtype), ['Square']);
+    assertEqual((await a.annots()).map((x) => x.Subtype), ['Polygon']);
     a.undo();
     assertEqual([a.elements().length, a.canUndo()], [0, false]);
   });
@@ -276,7 +272,7 @@ test('Doppeltipp ändert den Text, ein Schritt; leeren behält die Wolke', async
     await pause();
     doubleTap(a, middle(labelBox(a)));
     type(a, '');
-    assertEqual((await a.annots()).map((x) => x.Subtype), ['Square']);
+    assertEqual((await a.annots()).map((x) => x.Subtype), ['Polygon']);
     // Ohne Beschriftung: Doppeltipp auf den Rand.
     await pause();
     doubleTap(a, a.at(100, 650));
@@ -472,7 +468,7 @@ test('Grosser Plan am Handy: Bogen, Strich und Schrift folgen dem Massstab', asy
     a.$('#zoom-in').click();
     const bytes = await a.save();
     const [polygon, label] = await savedAnnots(bytes);
-    assertEqual([polygon.Subtype, polygon.width, label.Contents], ['Square', 8, 'Rev. B']);
+    assertEqual([polygon.Subtype, polygon.width, label.Contents], ['Polygon', 8, 'Rev. B']);
     assertClose(label.Rect[3] - label.Rect[1], 1.2 * size, 0.5);
     const [x0, y1, x1, , , y0] = (await vertices(bytes));
     assertClose(x1 - x0, 140 / scale, 1);

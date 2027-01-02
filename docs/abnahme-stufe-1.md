@@ -138,7 +138,7 @@ Hilfreich wären auch einige echte Formulare und Pläne. Bisher wurde nur mit se
 **Fotos**
 
 - Ein einzelnes Foto mit offenem Schloss wird beim normalen Speichern eine Anmerkung: Es liegt über den Formularfeldern und lässt sich in anderen Programmen verschieben und löschen, in PDF-Werk nach dem Wiederöffnen nicht mehr. Mit geschlossenem Schloss, im Fotorahmen eines Formulars und mit «Endgültig einbetten» steht es fest in der Seite; über Formularfeldern wird es dann in anderen Programmen von den Feldern überdeckt, ausser es wurde eingebettet.
-- Die Wolke wird als Rechteck mit Wolkenrand gespeichert. Ob ein anderes Programm den Wolkenrand beim Verschieben behält, hängt von diesem Programm ab.
+- Die Wolke lässt sich in PDFgear nicht anfassen (dort ausprobiert: als Rechteck mit Wolkenrand gespeichert, würde sie beim Bearbeiten zum blossen Rechteck). In PDF-Werk bleibt sie nach dem Wiederöffnen änderbar.
 - Fotoseiten sind nach dem Einfügen fest. Nur die Bildunterschriften bleiben änderbar.
 - iPhone-Fotos mit erweitertem Farbraum (Display P3) können in „Original“ etwas matter wirken.
 

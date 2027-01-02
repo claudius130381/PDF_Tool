@@ -259,20 +259,21 @@ export function labelElement({ label, color, rotation }) {
   return { type: 'text', ...label, size, w, color, rotation };
 }
 
-// Rechteck mit Wolkenrand (so lässt es sich auch in PDFgear anfassen); die
-// Beschriftung ist eine eigene FreeText-Anmerkung. RD: Abstand des Rechtecks zu Rect.
+// Polygon mit Wolkenrand; die Beschriftung ist eine eigene FreeText-Anmerkung.
+// Als Rechteck mit Wolkenrand wäre sie in PDFgear anfassbar, würde dort aber
+// beim Bearbeiten zum blossen Rechteck (ausprobiert).
 registerRenderer('cloud', (el, ctx) => {
   const [x0, y0, x1, y1] = el.rect;
   const { bump = BUMP, width = STROKE } = el;
-  const outer = cloudBounds(el.rect, bump, width);
   const polygon = {
-    subtype: 'Square',
-    rect: outer,
+    subtype: 'Polygon',
+    rect: cloudBounds(el.rect, bump, width),
     ops: [strokeColor(el.color), `${nums(width)} w 1 J 1 j`, cloudOps(el.rect, bump), 'S'].join('\n'),
     resources: {},
     extra: {
-      RD: [x0 - outer[0], y0 - outer[1], outer[2] - x1, outer[3] - y1],
+      Vertices: [x0, y1, x1, y1, x1, y0, x0, y0],
       BE: { S: 'C', I: 1 },
+      IT: 'PolygonCloud',
       C: el.color,
       BS: { W: width },
     },

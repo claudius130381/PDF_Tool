@@ -25,7 +25,7 @@ test('Radius', () => { assertClose(cloudArcs([0, 0, 140, 70], 14)[0].r, 7); });
 
 test('Export: Polygon und FreeText als zwei Anmerkungen', async () => {
   const annots = await annotsOf(await exported(cloud('Rev. B')), 0);
-  assertEqual(annots.map((a) => [a.subtype, a.hasAppearance]), [['Square', true], ['FreeText', true]]);
+  assertEqual(annots.map((a) => [a.subtype, a.hasAppearance]), [['Polygon', true], ['FreeText', true]]);
   assertEqual(annots[1].contentsObj.str, 'Rev. B');
 });
 
@@ -37,5 +37,5 @@ test('Export mit flatten: keine Anmerkung, Text im Seiteninhalt', async () => {
 
 test('Export ohne Beschriftung: nur das Polygon', async () => {
   const annots = await annotsOf(await exported(cloud('')), 0);
-  assertEqual(annots.map((a) => a.subtype), ['Square']);
+  assertEqual(annots.map((a) => a.subtype), ['Polygon']);
 });
