@@ -2,7 +2,7 @@
 import { getDocument, GlobalWorkerOptions, AnnotationMode } from '../vendor/pdfjs/pdf.min.mjs';
 import { PDFDocument } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { makeTransform } from './coords.js';
-import { planRender } from './renderplan.js';
+import { MAX_CANVAS_PIXELS, planRender } from './renderplan.js';
 import { keepPlace } from './place.js';
 import { rotationOf } from './turn.js';
 import { MSG } from './messages.js';
@@ -12,7 +12,12 @@ GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', im
 
 const MIN_SCALE = 0.25;
 const MAX_SCALE = 8;
-const QUIET_MS = 150; // Ruhe nach Scrollen/Zoomen, bevor neu gezeichnet wird
+const QUIET_MS = 150; // Ruhe nach Scrollen/Zoomen, bevor der scharfe Ausschnitt neu gezeichnet wird
+const AHEAD = '150%'; // so weit über und unter dem Fenster wird schon gezeichnet
+const SHARP_AROUND = 1.6; // um so viel grösser als das Fenster darf der scharfe Ausschnitt sein
+const AT_ONCE = 2; // Seiten, die gleichzeitig gezeichnet werden
+const PREVIEW_PIXELS = 200_000; // so grob bleibt eine Seite ausser Sicht stehen
+const PREVIEWS = 40; // für so viele Seiten
 const PADDING = 8; // wie .pages in app.css
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -87,6 +92,9 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
   let quietTimer = 0;
   let pinch = null; // laufende Zwei-Finger-Geste
   let lastTouch = -Infinity; // Zeitpunkt des letzten Touch-Ereignisses
+  const waiting = new Set(); // Ansichten, deren Seite noch zu zeichnen ist
+  let painting = 0; // laufende Aufträge aus waiting
+  const previews = []; // Ansichten mit grober Vorschau, älteste zuerst
 
   // --- Seiten anlegen ---
 
@@ -154,16 +162,52 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
     layer.job = null;
   }
 
+  function dropPreview(view) {
+    const at = previews.indexOf(view);
+    if (at >= 0) previews.splice(at, 1);
+    view.preview = null;
+    freeCanvas(view.el.querySelector('canvas.base'));
+  }
+
+  // Ersetzt die scharfe Seite durch ein kleines Bild von ihr: kommt sie wieder
+  // ins Fenster, ist sofort etwas zu sehen. content: was das Bild zeigt.
+  function keepPreview(view) {
+    const sharp = view.el.querySelector('canvas.base');
+    if (sharp.width === 0 || !view.content) {
+      dropPreview(view);
+      return;
+    }
+    if (view.preview !== view.content) {
+      const shrink = Math.min(1, Math.sqrt(PREVIEW_PIXELS / (sharp.width * sharp.height)));
+      const small = document.createElement('canvas');
+      small.className = 'base';
+      small.width = Math.max(1, Math.round(sharp.width * shrink));
+      small.height = Math.max(1, Math.round(sharp.height * shrink));
+      small.getContext('2d').drawImage(sharp, 0, 0, small.width, small.height);
+      sharp.replaceWith(small);
+      freeCanvas(sharp);
+      view.preview = view.content;
+    }
+    const at = previews.indexOf(view);
+    if (at >= 0) previews.splice(at, 1);
+    previews.push(view);
+    while (previews.length > PREVIEWS) dropPreview(previews[0]);
+  }
+
   // Gibt die Canvas und die Daten frei, die pdf.js zur Seite hält (Befehlsliste,
   // dekodierte Bilder).
-  function release(view) {
+  // keep: die Seite bleibt grob stehen, bis sie wieder scharf gezeichnet ist.
+  function release(view, { keep = false } = {}) {
     const { page } = view;
     const tasks = [view.base.job?.task, view.detail.job?.task].filter(Boolean);
+    waiting.delete(view);
     for (const name of ['base', 'detail']) {
       cancel(view[name]);
       view[name] = {};
-      freeCanvas(view.el.querySelector(`canvas.${name}`));
     }
+    freeCanvas(view.el.querySelector('canvas.detail'));
+    if (keep) keepPreview(view);
+    else dropPreview(view);
     if (!page) return;
     view.page = null;
     page.cleanup();
@@ -248,32 +292,90 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
     freeCanvas(view.el.querySelector('canvas.detail'));
   }
 
-  async function renderView(view) {
+  const sourceOf = (page, dpr) => [page.docId, page.srcIndex, page.addRotation, scale, dpr].join('|');
+
+  // Die ganze Seite. Läuft auch während des Scrollens, siehe want().
+  async function renderBase(view) {
     const page = pageState(view.pageId);
+    if (!page) return;
     const { width, height } = transformOf(page);
     const dpr = window.devicePixelRatio || 1;
-    const plan = planRender({ pageW: width, pageH: height, scale, dpr, view: visibleArea(view) });
-    const source = [page.docId, page.srcIndex, page.addRotation, scale, dpr].join('|');
-
-    if (!plan.detail) dropDetail(view);
-    else renderDetail(view, source, plan.detail, width, height);
-
+    const plan = planRender({ pageW: width, pageH: height, scale, dpr, view: null });
+    const source = sourceOf(page, dpr);
+    const content = [page.docId, page.srcIndex, page.addRotation].join('|');
+    // Eine Vorschau von anderem Inhalt (gedreht) darf nicht stehen bleiben.
+    if (view.preview && view.preview !== content) dropPreview(view);
     if (view.base.key === source) {
       cancel(view.base);
       return;
     }
     const painted = await paint(view, 'base', source, plan.base, scale * plan.base.scale, [0, 0]);
-    if (painted) for (const listener of [...renderedListeners]) listener(view.pageId);
+    if (!painted) return;
+    view.content = content;
+    view.preview = null;
+    const at = previews.indexOf(view);
+    if (at >= 0) previews.splice(at, 1);
+    for (const listener of [...renderedListeners]) listener(view.pageId);
   }
 
-  function renderDetail(view, source, detail, width, height) {
+  // Der scharfe Ausschnitt des Sichtbaren: erst, wenn die Anzeige ruht.
+  function renderSharp(view) {
+    const page = pageState(view.pageId);
+    const { width, height } = transformOf(page);
+    const dpr = window.devicePixelRatio || 1;
+    // Etwas mehr als das Fenster, soweit es gleich scharf bleibt: nach kurzem
+    // Weiterschieben (grosse Pläne) ist dann nichts neu zu zeichnen.
+    const seen = visibleArea(view);
+    const more = Math.max(1, Math.min(SHARP_AROUND, Math.sqrt(MAX_CANVAS_PIXELS / (seen.w * seen.h * dpr * dpr))));
+    const around = {
+      x: seen.x - (seen.w * (more - 1)) / 2, y: seen.y - (seen.h * (more - 1)) / 2, w: seen.w * more, h: seen.h * more,
+    };
+    const plan = planRender({ pageW: width, pageH: height, scale, dpr, view: around });
+    if (!plan.detail) dropDetail(view);
+    else renderDetail(view, sourceOf(page, dpr), plan.detail, width, height, seen);
+  }
+
+  // Abstand der Seite zur Mitte des Fensters: was zu sehen ist, kommt zuerst.
+  function distance(view) {
+    const outer = container.getBoundingClientRect();
+    const inner = view.el.getBoundingClientRect();
+    const middle = outer.top + outer.height / 2;
+    return inner.top <= middle && inner.bottom >= middle ? 0 : Math.min(Math.abs(inner.top - middle), Math.abs(inner.bottom - middle));
+  }
+
+  function pump() {
+    while (painting < AT_ONCE && waiting.size > 0) {
+      const [next] = [...waiting].sort((a, b) => distance(a) - distance(b));
+      waiting.delete(next);
+      painting += 1;
+      renderBase(next).catch((error) => console.error(error)).finally(() => {
+        painting -= 1;
+        pump();
+      });
+    }
+  }
+
+  // Meldet die Seite zum Zeichnen an.
+  function want(view) {
+    waiting.add(view);
+    pump();
+  }
+
+  function renderView(view) {
+    want(view);
+    renderSharp(view);
+  }
+
+  // seen: das Fenster in CSS-Pixeln der Seite; detail darf darüber hinausreichen.
+  function renderDetail(view, source, detail, width, height, seen) {
     const { x, y, w, h, scale: sharpness } = detail;
     const area = [x, y, x + w / sharpness, y + h / sharpness];
     const done = view.detail;
     // Deckt der vorhandene Ausschnitt alles Sichtbare ab, bleibt er.
+    const need = [Math.max(0, seen.x), Math.max(0, seen.y), Math.min(width, seen.x + seen.w), Math.min(height, seen.y + seen.h)];
     const covered = done.source === source
-      && done.area[0] <= area[0] + 1 && done.area[1] <= area[1] + 1
-      && done.area[2] >= area[2] - 1 && done.area[3] >= area[3] - 1;
+      && done.area[0] <= need[0] + 1 && done.area[1] <= need[1] + 1
+      && done.area[2] >= need[2] - 1 && done.area[3] >= need[3] - 1;
     if (covered) {
       // Ein noch laufender Auftrag für einen anderen Ausschnitt ist überholt.
       cancel(done);
@@ -301,7 +403,7 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
     quietTimer = 0;
     for (const view of views.values()) {
       if (view.visible) renderView(view);
-      else release(view);
+      else release(view, { keep: true });
     }
   }
 
@@ -317,10 +419,12 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
       view.visible = entry.isIntersecting;
       // Die Geste verschiebt die Seiten nur vorübergehend: nichts freigeben.
       if (pinch) continue;
-      if (!view.visible) release(view);
-      else if (!quietTimer) renderView(view);
+      if (!view.visible) release(view, { keep: true });
+      // Die Seite selbst sofort, auch mitten im Scrollen; der Ausschnitt in der Ruhe.
+      else if (quietTimer) want(view);
+      else renderView(view);
     }
-  }, { root: container, rootMargin: '200px' });
+  }, { root: container, rootMargin: `${AHEAD} 0px` });
 
   // --- Vergrösserung ---
 

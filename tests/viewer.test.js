@@ -307,7 +307,9 @@ test('createViewer: Seite ausser Sicht gibt ihre pdf.js-Daten frei', async () =>
     const results = spyOnCleanup(await opened.pdf.getPage(1));
     viewer.scrollToPage('p8');
     await sleep(600);
-    assertEqual(sections(container)[0].querySelector('canvas.base').width, 0, 'Canvas nicht frei:');
+    // Stehen bleibt nur eine grobe Vorschau.
+    const left = sections(container)[0].querySelector('canvas.base');
+    assert(left.width > 0 && left.width * left.height <= 210_000, `Vorschau ${left.width}×${left.height}`);
     assert(results.includes(true), `cleanup ohne Erfolg: ${JSON.stringify(results)}`);
   });
 });
@@ -328,5 +330,37 @@ test('createViewer: cleanup wird nach dem Ende des abgebrochenen Auftrags wieder
     held.open();
     await sleep(400);
     assert(results.length > before, 'kein cleanup nach dem Ende des Auftrags');
+  });
+});
+
+test('createViewer: gezeichnet wird schon während des Scrollens, nicht erst in der Ruhe', async () => {
+  await withViewer(await makeTextPdf(30), async ({ viewer, container }) => {
+    await rendered(viewer, 'p1');
+    const drawn = new Set();
+    viewer.onPageRendered((id) => drawn.add(id));
+    // Zwei Sekunden lang alle 16 ms weiter: die Anzeige kommt nie zur Ruhe.
+    const end = container.scrollHeight - container.clientHeight;
+    for (let step = 1; step <= 120; step += 1) {
+      container.scrollTop = (end * step) / 120;
+      await sleep(16);
+    }
+    assert(drawn.size >= 5, `während des Scrollens nur ${[...drawn]} gezeichnet`);
+  });
+});
+
+test('createViewer: Seiten vor dem Fenster sind schon gezeichnet; zurück steht sofort die Vorschau', async () => {
+  await withViewer(await makeTextPdf(12), async ({ viewer, container }) => {
+    await rendered(viewer, 'p1');
+    await sleep(800);
+    const base = (i) => sections(container)[i].querySelector('canvas.base');
+    // Das Fenster zeigt keine ganze Seite; die zweite ist trotzdem schon da.
+    assert(base(1).width > 0, 'Seite 2 nicht im Voraus gezeichnet');
+    const sharp = base(0).width;
+    viewer.scrollToPage('p12');
+    await sleep(800);
+    container.scrollTop = 0;
+    assert(base(0).width > 0 && base(0).width < sharp, 'keine Vorschau');
+    await rendered(viewer, 'p1');
+    assertEqual(base(0).width, sharp);
   });
 });
