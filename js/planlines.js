@@ -31,7 +31,8 @@ const multiply = (ctm, m) => [
 ];
 
 // Ein Pfad aus OPS.constructPath: Abschnitte in den Koordinaten des Pfads.
-// lines: gezeichnete Abschnitte; open: je offenem Teilpfad der Abschnitt, der ihn schliessen würde.
+// lines: gezeichnete Abschnitte; open: je offenem Teilpfad der Abschnitt, der ihn schliessen würde;
+// last: dieser Abschnitt für den letzten Teilpfad, null wenn der schon geschlossen ist.
 // Von Kurven zählen nur die Enden, als Abschnitte der Länge 0.
 function pathSegments(ops, coords) {
   const lines = [];
@@ -42,8 +43,10 @@ function pathSegments(ops, coords) {
   let startX = 0;
   let startY = 0;
   let drawn = false; // der laufende Teilpfad hat schon einen Abschnitt
+  let last = null;
   const leave = () => {
-    if (drawn && (x !== startX || y !== startY)) open.push([x, y, startX, startY]);
+    last = drawn && (x !== startX || y !== startY) ? [x, y, startX, startY] : null;
+    if (last) open.push(last);
     drawn = false;
   };
   const curve = (count) => {
@@ -88,7 +91,7 @@ function pathSegments(ops, coords) {
     }
   }
   leave();
-  return { lines, open };
+  return { lines, open, last };
 }
 
 // Liefert { segments, tooMany }: gerade Abschnitte [x1, y1, x2, y2] aller Pfade,
@@ -110,10 +113,10 @@ export async function readPlanLines(pdfPage) {
     } else if (PAINT.has(fn)) {
       if (!path) continue;
       const { close, fill } = PAINT.get(fn);
-      const { lines, open } = pathSegments(path[0], path[1]);
+      const { lines, open, last } = pathSegments(path[0], path[1]);
       path = null;
       if (fill) for (const line of open) lines.push(line);
-      else if (close && open.length) lines.push(open[open.length - 1]);
+      else if (close && last) lines.push(last);
       if (segments.length + lines.length > MAX_SEGMENTS) return { segments: [], tooMany: true };
       const [a, b, c, d, e, f] = ctm;
       for (const [x1, y1, x2, y2] of lines) {

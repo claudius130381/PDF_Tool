@@ -97,6 +97,27 @@ test('Planlinien: gezeichnet heisst Strich oder Füllung, nicht Beschneidung und
   ]));
 });
 
+test('Planlinien: «s» schliesst nur den letzten Teilpfad, und nur wenn er offen ist', async () => {
+  // Letzter Teilpfad ist ein Rechteck: der offene Winkel davor bleibt offen.
+  const afterRect = await linesOf(await pageWith('0 0 m 10 0 l 10 10 l 20 20 30 30 re s'));
+  assertEqual(afterRect.segments.length, 6);
+  assert(!has(afterRect.segments, [10, 10, 0, 0]), 'Winkel vor dem Rechteck nicht geschlossen');
+  // Letzter Teilpfad ist mit «h» schon geschlossen.
+  const afterClose = await linesOf(await pageWith('0 0 m 10 0 l 10 10 l 100 100 m 110 100 l 110 110 l h s'));
+  assertEqual(afterClose.segments.length, 5);
+  assert(has(afterClose.segments, [110, 110, 100, 100]), 'Schlusskante aus «h»');
+  assert(!has(afterClose.segments, [10, 10, 0, 0]), 'erster Winkel nicht geschlossen');
+  // Letzter Teilpfad offen: nur er wird geschlossen.
+  const lastOpen = await linesOf(await pageWith('0 0 m 10 0 l 10 10 l 100 100 m 110 100 l 110 110 l s'));
+  assertEqual(lastOpen.segments.length, 5);
+  assert(has(lastOpen.segments, [110, 110, 100, 100]), 'letzter Winkel geschlossen');
+  assert(!has(lastOpen.segments, [10, 10, 0, 0]), 'erster Winkel bleibt offen');
+  // Füllung schliesst stillschweigend jeden offenen Teilpfad.
+  const filled = await linesOf(await pageWith('0 0 m 10 0 l 10 10 l 100 100 m 110 100 l 110 110 l h f'));
+  assertEqual(filled.segments.length, 6);
+  assert(has(filled.segments, [10, 10, 0, 0]), 'Füllung schliesst den ersten Winkel');
+});
+
 test('Planlinien: von Kurven zählen nur die Enden', async () => {
   const { segments } = await linesOf(await pageWith([
     '300 300 m 320 340 360 340 380 300 c S',

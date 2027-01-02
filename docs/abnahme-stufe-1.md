@@ -10,7 +10,7 @@ Alles in diesem Abschnitt lief in Google Chrome auf dem Mac.
 
 | Prüfung | Ergebnis |
 |---|---|
-| Alle Tests | 714 bestanden |
+| Alle Tests | 715 bestanden |
 | Offline starten, ausfüllen, speichern, neue Version erhalten | 19 von 19 Punkten bestanden |
 | Ein Dokument durch alle Werkzeuge, Fenster 1000 × 1700, mit der Maus | bestanden |
 | Dasselbe in Telefongrösse 390 × 844, mit nachgestelltem Finger | bestanden |
