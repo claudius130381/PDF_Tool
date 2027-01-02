@@ -3,9 +3,9 @@
 // hier nie vorbei, und fremde Adressen werden nie angefragt.
 //
 // VERSION und PRECACHE schreibt tools/release.py. Nicht von Hand ändern.
-const VERSION = 8;
+const VERSION = 9;
 const PRECACHE = {
-  'css/app.css': 'sha256-C2idMuNjrWjUulUAA9feGC3/8J1fsU3b4K3EITgrdbg=',
+  'css/app.css': 'sha256-M2CDuEAZH2fEK3AQQWbG7ha/JIel3tchDtwJdQbiR2A=',
   'icons/apple-touch-icon.png': 'sha256-IWXx5b786Ir80Gcc5tKubs9omaIkTvVOBYIsANGH3tE=',
   'icons/icon-192.png': 'sha256-kxy0/gM3vKFJ7Fh3WmxAVaGZNJA3M2zsf7gFw4yWpY8=',
   'icons/icon-512.png': 'sha256-4YHuWdv8BHZAJBY4QIl0JvswGG+0zoeOEKy+hTMEBzM=',
@@ -28,7 +28,7 @@ const PRECACHE = {
   'js/export/pages.js': 'sha256-E+lH1f43UVM0B/8GUbaz8kqXxaBi0EOxYb82uZcQol8=',
   'js/export/pdfops.js': 'sha256-vqBFaYm6bcioJLznPLRaxcPCjGeP/456HWQ2DmUNQSk=',
   'js/export/prune.js': 'sha256-MIkcEj1H2bioymM7Z9BDKECpRQzfSVLDidHJ5uzfaK4=',
-  'js/forms.js': 'sha256-47vRaCjh5+Kw+VEk1L6Kdkr/sn3lnTtql7FTHnmyrJs=',
+  'js/forms.js': 'sha256-xpNNTzlaFKlFgH5pH1MYhbN7uvf0GwVEGRndbGle1lM=',
   'js/geometry.js': 'sha256-CIZgV55HSSMmpSabvztGOAG4LafxnTvbDUZ8ovk3xNo=',
   'js/history.js': 'sha256-Gup0/l2l5832v2ea2VDnlgPVeM9Wr1Tyn7TAWK4ovzk=',
   'js/hit.js': 'sha256-RqaTzjtXsdpQAbViIBjx18+heIetRycBJ8/gn6dOUyI=',
