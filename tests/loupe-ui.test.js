@@ -3,6 +3,7 @@
 import { test, assert, assertEqual } from './runner.js';
 import { loadApp, until } from './app-driver.js';
 import { makePlanPdf } from './fixtures.js';
+import { loupePlace } from '../js/loupe.js';
 
 const ROOT = new URL('../js/', import.meta.url).href;
 
@@ -158,4 +159,27 @@ test('Lupe: Fadenkreuz, Zeichen beim Einrasten, weg nach hide, nie zwei', async 
     a.loupe.destroy();
     assertEqual(a.loupes().length, 0);
   });
+});
+
+// Schmale Fenster (kleines Telefon, geteilter Bildschirm): Am oberen Rand passt die
+// Lupe auf keiner Seite mit vollem Abstand neben den Finger.
+test('Lupe: auch im schmalen Fenster neben dem Finger, nie darunter, ganz im Fenster', () => {
+  const SIZE = 132;
+  const height = 568;
+  for (const width of [300, 320, 340, 360, 375, 390]) {
+    for (let x = 0; x <= width; x += 10) {
+      for (let y = 0; y <= height; y += 10) {
+        const [left, top] = loupePlace([x, y], 'touch', width, height);
+        const where = `Breite ${width}, Finger ${x}/${y}: Lupe ${left}/${top}`;
+        assert(left >= 0 && left + SIZE <= width && top >= 0 && top + SIZE <= height, `ragt aus dem Fenster – ${where}`);
+        // Mindestens 8 px Luft zwischen Finger und Lupe.
+        const covered = x > left - 8 && x < left + SIZE + 8 && y > top - 8 && y < top + SIZE + 8;
+        assert(!covered, `unter dem Finger – ${where}`);
+        assert(top <= Math.max(y, 8), `ganz unterhalb des Fingers, also unter der Hand – ${where}`);
+      }
+    }
+  }
+  // Auf der Seite mit mehr Platz, an den Rand geklemmt.
+  assertEqual(loupePlace([150, 100], 'touch', 320, height)[0], 320 - 8 - SIZE);
+  assertEqual(loupePlace([170, 100], 'touch', 320, height)[0], 8);
 });

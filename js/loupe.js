@@ -12,18 +12,23 @@ const BESIDE = 48; // Finger am oberen Rand: Abstand zur Seite
 const NEAR = 16; // Maus und Stift: Abstand zum Zeiger
 const SPARE = 2; // das scharfe Bild ist so viel Mal grösser als die Lupe, damit es beim Zielen mitreicht
 
-// Linke obere Ecke der Lupe im Fenster (width × height). Sie liegt nie über [x, y].
+// Linke obere Ecke der Lupe im Fenster (width × height). Sie liegt nie über [x, y]
+// und bleibt ganz im Fenster.
 export function loupePlace([x, y], pointerType, width, height) {
   const within = (value, whole) => Math.min(Math.max(value, MARGIN), Math.max(MARGIN, whole - SIZE - MARGIN));
   const fits = (value, whole) => value >= MARGIN && value + SIZE <= whole - MARGIN;
   if (pointerType === 'touch') {
     // Über dem Finger; reicht der Platz nicht, links oder rechts daneben.
     if (y - ABOVE - SIZE >= MARGIN) return [within(x - SIZE / 2, width), y - ABOVE - SIZE];
+    const top = within(y - SIZE / 2, height);
     const left = x - BESIDE - SIZE;
     const right = x + BESIDE;
-    if (fits(left, width)) return [left, within(y - SIZE / 2, height)];
-    if (fits(right, width)) return [right, within(y - SIZE / 2, height)];
-    return [within(x - SIZE / 2, width), y + BESIDE]; // sehr schmales Fenster: darunter
+    if (fits(left, width)) return [left, top];
+    if (fits(right, width)) return [right, top];
+    // Schmales Fenster: auf der Seite mit mehr Platz, an den Rand geklemmt.
+    const side = x > width / 2 ? MARGIN : within(width, width);
+    if (x <= side - MARGIN || x >= side + SIZE + MARGIN) return [side, top];
+    return [within(x - SIZE / 2, width), within(y + BESIDE, height)]; // kein Platz daneben (unter 300 px): darunter
   }
   // Rechts unterhalb des Zeigers, am Rand gespiegelt.
   return [
