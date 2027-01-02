@@ -24,8 +24,10 @@ Stand: 2027-01-02. Diese Datei wird nach jedem abgeschlossenen Arbeitsschritt na
 - **Paket 3 (Linien des Plans und Einrasten, `js/planlines.js`, `js/snap.js`)**: gebaut, geprüft, freigegeben. Commits `0c01af9` bis `796497b`. `readPlanLines(pdfPage)` liefert `{ segments, tooMany }` (bei `tooMany` ist `segments` leer, Grenze 150 000); `createSnapIndex(segments)` liefert `{ nearest(p, radius, extra), size }`. Anmerkungen zählen nicht als Planlinien; gefüllte Flächen zählen mit ihren Kanten; Kurven nur mit ihren Enden.
 - **Paket 4 (Lupe, `js/loupe.js`, `viewer.renderRegion`)**: gebaut, geprüft, freigegeben; dazu die Korrektur aus Paket 3 (`s` nach geschlossenem Teilpfad). Commits `2237701` bis `86d4fb8`. `createLoupe(root, viewer)` liefert `show` / `hide` / `destroy`; `viewer.renderRegion(pageId, centre, canvas, pixelsPerPoint)`. Die Lupe ist noch nicht in die App eingebunden (kommt mit Paket 5/7).
 - **Paket 5 (Punktwähler, `js/pointpick.js`)**: gebaut, geprüft, eine Korrekturrunde (Enden genau auf dem Blattrand), freigegeben; dazu der Wettlauf im Test `pages-ui` und die Lage der Lupe in schmalen Fenstern. Commits `bea18f7` bis `5410ab7`. `createPointPicker({ viewer, loupe, getPdfPage, isSnapOn })` liefert `track / release / linesOf / destroy`. Noch nicht in die App eingebunden (kommt mit Paket 7). Vor dem Lesen der Linien und auf Scans wird an eigenen Messpunkten eingerastet, nicht an Planlinien.
-- **Paket 8 (Strecke in der Datei, `js/export/measure.js`, Wiederöffnen) nach Bauplan beginnen; vorab zwei Kleinigkeiten aus der Prüfung von Paket 7 (Zwischenstand prüft Masse strenger; Lupe weg, wenn die Seite unter dem Zeiger gelöscht wird). Bis Paket 8 fertig ist, lässt Speichern die Masse ohne Hinweis weg.
+- **Paket 6 (Massstab festlegen, `js/scalesheet.js`, Leiste)**: gebaut, geprüft, eine Korrekturrunde (Punkte beim Kalibrieren gelten nur auf der Seite des Blatts), freigegeben. Commits `df77fd9` bis `73227c8`. `createScaleSheet({ dialog, bar, store, viewer, picker, overlay })` liefert `open(pageId, { correct })`, `cancel()`, `destroy()`. Neu `overlay.capture(handlers)`: holt die Gesten vorübergehend, gibt eine Funktion zum Freigeben zurück. Leiste: Werkzeug `measure` mit Strecke (Kette, Fläche, Winkel ausgeblendet), Massstab, «Korrigieren», Einrasten, Farbe (Vorgabe Rot), Stärke 1/2 pt. `parseScale` nimmt auch das Komma (`1:2,5`).
 - **Paket 7 (Strecke am Bildschirm, `js/tools/measure.js`)**: gebaut, geprüft, freigegeben. Commits `03dcf25` bis `6cd001a`. `createMeasureTool({ viewer, store, overlay, picker, scaleSheet, onNotice, onValue, onChange, afterSheet })` liefert `{ options, setOption, isSnapOn, remember, commit, destroy }`; `drawMeasure` zeichnet nur `measureGeometry`, am Bildschirm mit runden Enden und Verbindungen. `overlay`: Griffe für beliebig viele Punkte, `handles.pick` ist eine Funktion des Zeichners, `onHover`. `scaleSheet.open(pageId, { measureId })` setzt den Massstab eines einzelnen Masses. Im Werkzeug «Messen» beginnt ein Tipp immer ein neues Mass; gewählt wird mit der Hand. Die Lupe zeichnet eigene Masse nicht mit (geprüft, stört nicht).
+- **Paket 8 (Strecke in der Datei, `js/export/measure.js`, Wiederöffnen)**: gebaut, geprüft, freigegeben; dazu zwei Kleinigkeiten aus Paket 7 (Zwischenstand weist kaputte Strecken ab; Lupe weg, wenn die Seite unter dem Zeiger gelöscht wird). Commits `013cfb8` bis `b478c65`. Die Strecke steht als `/Line` mit `/IT /LineDimension`, `/Measure`, `/Contents` und `/AP /N` in der Datei; `/Measure /D[0]/C` ist 1 (nach ISO 32000 richtig, geprüft). Fassung 2 der eigenen Daten, sobald ein Mass oder Massstab vorkommt, sonst weiter 1; `takeElements` liefert `{ bytes, elements, scales }`. Eine ältere Fassung der App lässt die Masse als fremde Anmerkungen stehen.
+- **Schritt 1 (Pakete 1–8) ist damit fertig.** Stand in der Cloud: 786 von 790 Tests, `tests/offline.py` 19 von 19.
 
 ## Bekannte Grenzen (Einrasten)
 
@@ -36,16 +38,21 @@ Stand: 2027-01-02. Diese Datei wird nach jedem abgeschlossenen Arbeitsschritt na
 
 ## Bekannt in der Cloud-Umgebung (Linux)
 
-Vier Tests schlagen dort schon auf dem Stand vor Paket 2 fehl, vermutlich wegen anderer Schriften: `export-text` «Akzent auf Ü» und «Akzent auf É», `shapes-ui` «Häkchen und Bemerkung neben einer Linie», `e2e` «Gesamtdurchlauf Telefon». Stand nach Paket 7 dort: 767 von 771. Auf dem Mac nachprüfen (erwartet: alle bestanden). Der frühere Hänger in `pages-ui` (Wettlauf im Test) ist behoben.
+Vier Tests schlagen dort schon auf dem Stand vor Paket 2 fehl, vermutlich wegen anderer Schriften: `export-text` «Akzent auf Ü» und «Akzent auf É», `shapes-ui` «Häkchen und Bemerkung neben einer Linie», `e2e` «Gesamtdurchlauf Telefon». Stand nach Paket 8 dort: 786 von 790. Im `e2e` «Telefon» bricht der Lauf dort am bekannten Fehler ab, bevor das Wiederöffnen mit Mass drankommt: auf dem Mac ganz durchlaufen lassen. Auf dem Mac nachprüfen (erwartet: alle bestanden). Der frühere Hänger in `pages-ui` (Wettlauf im Test) ist behoben.
 
 ## Offen
 
-- Paket 8, dann Halt für den Auftraggeber; danach Pakete 9–12.
+- **Halt für den Auftraggeber** (Schritt 1 ausprobieren). Danach Pakete 9–12.
+- Vorarbeit für Paket 9, aus der Prüfung von Paket 8 (alle «kann»):
+  - `js/export/roundtrip.js`: `mark` vergleicht gerundete Zeichenketten. Speichert ein anderes Programm die Datei nur neu und schreibt `/Rect` mit 3 Nachkommastellen, gilt ein unverändertes Mass als fremd. Besser mit Toleranz vergleichen (etwa 0.02 pt je Wert).
+  - `js/export/roundtrip.js`: Erkannt werden nur geänderte `/Rect` und `/Contents`. Ändert ein anderes Programm nur Farbe (`/C`) oder `/L`, geht diese Änderung beim Öffnen stillschweigend verloren. `/L` und `/C` in den Vergleich aufnehmen.
+  - `js/export/measure.js`: `/D` bei 0 Stellen und fehlendes `/FD true` (ein Programm, das die Zahl neu bildet, zeigt «7.1 m» statt «7.10 m»).
+  - `js/export/measure.js`: Vorzeichen von `/LL` (jetzt `-offset` nach Wortlaut der ISO). Andere Programme zeichnen positives `/LL` womöglich auf die andere Seite. Zeigt sich erst, wenn ein Programm das Mass neu zeichnet: bei der Probe ein versetztes Mass in PDFgear/Vorschau anfassen.
 - Gesamtprüfung über den ganzen Zweig am Schluss.
 
 ## Nächster Schritt
 
-Paket 6 (Massstab festlegen, `js/scalesheet.js`, Leiste) nach Bauplan beginnen.
+Auf die Rückmeldung des Auftraggebers zu Schritt 1 warten. Dann die Vorarbeit oben und Paket 9 (Kettenmass) nach Bauplan.
 
 ## Entscheide des Bauleiters (gelten für die folgenden Pakete)
 
@@ -80,6 +87,8 @@ Prüfen, bevor gebaut wird: Gibt es in der Umgebung einen Chrome für `bash test
 
 ## Offene Fragen an den Auftraggeber
 
+- Schritt 1 ausprobieren: Massstab eintippen und kalibrieren, Strecke messen (Lupe, Einrasten), speichern, wieder öffnen; die gespeicherte Datei in PDFgear und Vorschau ansehen und dort ein Mass mit Versatz verschieben (liegt die Masslinie danach auf der richtigen Seite?).
+- Alle Tests auf dem Mac laufen lassen (erwartet: 790 bestanden).
 - Vorgabefarbe der Masse ist Rot, Strichstärken 1 und 2 pt (Wahl des Bearbeiters, der Entwurf sagt dazu nichts): recht so?
 
 - Safari-Lauf der Testseite (die Website zeigt Stufe 1; erwartet: «ALLE BESTANDEN: 655, davon 7 hier nicht ausführbar»).
