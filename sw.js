@@ -3,9 +3,9 @@
 // hier nie vorbei, und fremde Adressen werden nie angefragt.
 //
 // VERSION und PRECACHE schreibt tools/release.py. Nicht von Hand ändern.
-const VERSION = 19;
+const VERSION = 20;
 const PRECACHE = {
-  'css/app.css': 'sha256-ta6ewz2lnxPoYMD6RULgmwVlGI+NXxWrpPd6VpZCL4Q=',
+  'css/app.css': 'sha256-MEcnqZadnJtDNH4sZlX7hZVce/LuzqPQ9WKbjKjW+3c=',
   'icons/apple-touch-icon.png': 'sha256-IWXx5b786Ir80Gcc5tKubs9omaIkTvVOBYIsANGH3tE=',
   'icons/icon-192.png': 'sha256-kxy0/gM3vKFJ7Fh3WmxAVaGZNJA3M2zsf7gFw4yWpY8=',
   'icons/icon-512.png': 'sha256-4YHuWdv8BHZAJBY4QIl0JvswGG+0zoeOEKy+hTMEBzM=',
@@ -39,7 +39,7 @@ const PRECACHE = {
   'js/messages.js': 'sha256-C4uihZWz1JdtUYiYWj6fsiOULwof/EGcpySwQsR5fQ0=',
   'js/model.js': 'sha256-S14QHAHbqcOAgpBoOfnyL6hgvSradM4Wbteg5OXxKqs=',
   'js/offline.js': 'sha256-uGkh5l56wdrWc/fnb8sDPDRCgQp0Rbprhh/+WunhuVw=',
-  'js/overlay.js': 'sha256-BW2JYuFgn39KXUqLUjlVArAQvjtaa17MZmtGHfYWOWs=',
+  'js/overlay.js': 'sha256-dhjAnE89CilBDxffk63IT2GxXuUXiibd35BTmM92hyo=',
   'js/pagespanel.js': 'sha256-eS3uhH12m+R8JpGK/A24lbR5aexsCLmjLHmRAfqun1k=',
   'js/photopages.js': 'sha256-EqGU2WkONpUJjSxhbXO+Kf0uOJyqdW2t4LtxzuYuNJA=',
   'js/photosheet.js': 'sha256-KmiGIeISyK2sTffQPJKsaWIcdZ7WKGcLEKUnkqJerdw=',
@@ -55,9 +55,9 @@ const PRECACHE = {
   'js/tools/cloud.js': 'sha256-wQsnmr9EXhxXKtvO5g5BSi31oG4mXjbWhqGGWkyxY6M=',
   'js/tools/markup.js': 'sha256-6/0ZOklgcrAHDkbnjlY26f0hw9z59FN8huH4H17Xhpo=',
   'js/tools/note.js': 'sha256-27+/XMi8SYYEd86zTzTYz33nYqmKIA69/oT1yuXAeM0=',
-  'js/tools/photo.js': 'sha256-JucLV/aTkSdU36EjExXp1f07s3t8jaJbgfDNRWdqe8s=',
+  'js/tools/photo.js': 'sha256-bDPEn0VxqHaQUkqdRPAnDbBfbn4haCmkrlGZrqfMJYU=',
   'js/tools/shapes.js': 'sha256-rHVn9gaGRZQ/saOiIStM9WSXOmh2rJPyFKkupGlvrMM=',
-  'js/tools/signature.js': 'sha256-FKmSWsF6lM8MIz/rst7YKexy9zgilPgAnYMyCNQsBi4=',
+  'js/tools/signature.js': 'sha256-FjH8TITWKLSp0d5up6d+6s7vJHnY1zUGvPIlAQkrZ6M=',
   'js/tools/text.js': 'sha256-5m1qna0Zw/+r4ko4/3uSzOqBPqpOPUWizec870TbSxU=',
   'js/turn.js': 'sha256-6o9u6phrsOW/cm5SfK3Lxp1s/YEXC792iEmzBGVpstg=',
   'js/viewer.js': 'sha256-VXBljE/d/514GJ20pogWVmdcBcp7bUnHfALExMB6OC4=',
