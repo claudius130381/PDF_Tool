@@ -37,6 +37,11 @@ function pageIndex(state, pageId) {
   return index;
 }
 
+function withScale(state, pageId, scale) {
+  const index = pageIndex(state, pageId);
+  return state.pages.with(index, { ...state.pages[index], scale: { ...scale } });
+}
+
 const hasElement = (state, id) => state.elements.some((el) => el.id === id);
 
 // Je Aktionstyp: (state, action) -> geänderte Felder, oder null, wenn nichts zu tun ist.
@@ -60,6 +65,21 @@ const REDUCERS = {
     const page = state.pages[index];
     const addRotation = (page.addRotation + by + 360) % 360;
     return { pages: state.pages.with(index, { ...page, addRotation }) };
+  },
+
+  // Massstab der Seite: { ratio, calibrated }. Schon gesetzte Masse behalten ihren.
+  setPageScale: (state, { pageId, scale }) => ({ pages: withScale(state, pageId, scale) }),
+
+  // Wie setPageScale, dazu übernehmen ihn die Masse der Seite, die mit dem
+  // bisherigen Massstab der Seite gemessen sind.
+  correctPageScale: (state, { pageId, scale }) => {
+    const before = state.pages[pageIndex(state, pageId)].scale;
+    const follows = (el) => el.pageId === pageId && el.type === 'measure'
+      && before !== undefined && el.scale?.ratio === before.ratio;
+    return {
+      pages: withScale(state, pageId, scale),
+      elements: state.elements.map((el) => (follows(el) ? { ...el, scale: { ...scale } } : el)),
+    };
   },
 
   removePage: (state, { pageId }) => {

@@ -1,7 +1,7 @@
 // Änderungswolke in der echten App (Rahmen).
 import { test, assert, assertEqual, assertClose } from './runner.js';
 import { openInApp, pointer, until } from './app-driver.js';
-import { makeFormPdf, makePlanPdf } from './fixtures.js';
+import { makeFormPdf, makeLargePlanPdf } from './fixtures.js';
 import { driver, inApp, savedAnnots } from './shapes-driver.js';
 import { renderPage } from './pdf-reader.js';
 import { cloudArcs, cloudSizes } from '../js/cloudpath.js';
@@ -351,7 +351,7 @@ test('Eng umrahmter Leuchtstift bleibt wählbar, die Wolke am Rand auch', async 
 
 // Über 800 Bögen: die Trefferprüfung darf die App nicht anhalten.
 test('Sehr grosse Wolke: ein Druck auf den Rand wählt sofort', async () => {
-  const app = await openInApp(await makePlanPdf(), { width: 1000, height: 900 });
+  const app = await openInApp(await makeLargePlanPdf(), { width: 1000, height: 900 });
   try {
     const a = driver(app);
     const page = a.pageBox();
@@ -456,7 +456,7 @@ test('Handy: ohne Scrollen ziehen, Feld ab 16 px auf der Seite; zweiter Finger b
 });
 
 test('Grosser Plan am Handy: Bogen, Strich und Schrift folgen dem Massstab', async () => {
-  const app = await openInApp(await makePlanPdf(), { width: 390, height: 844 });
+  const app = await openInApp(await makeLargePlanPdf(), { width: 390, height: 844 });
   try {
     const a = driver(app, { pointerType: 'touch' });
     const page = a.pageBox();

@@ -10,7 +10,8 @@ const ROTATIONS = {
   270: { turn: (u, v, w) => [v, w - u], back: (a, b, w) => [w - b, a] },
 };
 
-export function makeTransform({ box: [x0, y0, x1, y1], rotation, scale }) {
+// userUnit (/UserUnit der Seite) wird nur durchgereicht: Gerechnet wird in Punkten.
+export function makeTransform({ box: [x0, y0, x1, y1], rotation, scale, userUnit = 1 }) {
   const w = x1 - x0;
   const h = y1 - y0;
   const { turn, back } = ROTATIONS[rotation];
@@ -37,6 +38,7 @@ export function makeTransform({ box: [x0, y0, x1, y1], rotation, scale }) {
   return {
     scale,
     rotation,
+    userUnit,
     width: (sideways ? h : w) * scale,
     height: (sideways ? w : h) * scale,
     toScreen,

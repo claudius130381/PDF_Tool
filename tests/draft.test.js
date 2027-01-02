@@ -6,6 +6,7 @@ import {
   useDatabase, saveDraft, loadDraft, draftInfo, clearDraft, claimDraft, releaseDraft, listSignatures, saveSignature,
 } from '../js/storage.js';
 import { createState, createStore } from '../js/model.js';
+import { packDraft, unpackDraft } from '../js/draftformat.js';
 import { previewImage, prepareImage } from '../js/images.js';
 import { readImageHeader } from '../js/exif.js';
 import { exportPdf } from '../js/export/index.js';
@@ -293,4 +294,18 @@ draftTest('Eine hängende Transaktion wird abgebrochen, danach geht es weiter', 
   assertEqual((await draftInfo()).name, 'a.pdf');
   await saveSignature({ name: 'U', strokes: [], color: [0, 0, 0], pen: 0.01, width: 1, height: 1 });
   assertEqual((await listSignatures()).length, 1);
+});
+
+test('Entwurf behält den Massstab der Seite', async () => {
+  const store = createStore(createState(await makeTextPdf(2), 'Plan.pdf', 2));
+  store.dispatch({ type: 'setPageScale', pageId: 'p2', scale: { ratio: 98.7, calibrated: true } });
+  const { record, blobs } = packDraft(store.get());
+  assertEqual(record.pages[1].scale, { ratio: 98.7, calibrated: true });
+  // Wie aus dem Speicher: mit Zeitpunkt, ohne gemeinsame Objekte.
+  const stored = JSON.parse(JSON.stringify({ ...record, savedAt: 1 }));
+  const loaded = new Map([...blobs].map(([key, read]) => [key, read()]));
+  const { state, dropped } = unpackDraft(stored, loaded);
+  assertEqual(dropped, 0);
+  assertEqual(state.pages, store.get().pages);
+  assert(!Object.hasOwn(state.pages[0], 'scale'), 'Seite ohne Massstab bleibt ohne');
 });

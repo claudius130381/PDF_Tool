@@ -5,6 +5,7 @@ import {
 
 const A4 = [595, 842];
 const A1_LANDSCAPE = [2384, 1684];
+const A3_LANDSCAPE = [1191, 842];
 
 // Wie A4, aber mit Schrift; liefert auch eine Hilfe zum Beschriften.
 async function newDoc() {
@@ -353,7 +354,7 @@ export async function makeScanPdf() {
 }
 
 // A1 quer: 2000 Linien (Raster und Schraffur) und 50 Textstücke.
-export async function makePlanPdf() {
+export async function makeLargePlanPdf() {
   const { doc, write } = await newDoc();
   const page = doc.addPage(A1_LANDSCAPE);
   const [width, height] = A1_LANDSCAPE;
@@ -374,6 +375,43 @@ export async function makePlanPdf() {
     write(page, `Raum ${i + 1}  12.5 m2`, x, y, 10);
   }
   return doc.save();
+}
+
+// A3 quer mit bekannten Linien, zum Messen und Einrasten. Liefert
+// { bytes, ends, crossings }: Enden und Kreuzungen der Linien im Benutzerraum.
+// cropOffset versetzt das Blatt (/CropBox) samt Inhalt im Benutzerraum.
+export async function makePlanPdf({ userUnit = 1, cropOffset = [0, 0], rotate = 0 } = {}) {
+  const doc = await PDFDocument.create();
+  const [width, height] = A3_LANDSCAPE;
+  const [dx, dy] = cropOffset;
+  const page = doc.addPage([width + dx, height + dy]);
+  page.setCropBox(dx, dy, width, height);
+  if (rotate) page.setRotation(degrees(rotate));
+  if (userUnit !== 1) page.node.set(PDFName.of('UserUnit'), PDFNumber.of(userUnit));
+  // Linie im Form-XObject: (0, 0)–(50, 25) mit Matrix [2 0 0 2 600 400].
+  const form = doc.context.register(doc.context.stream('0 0 m 50 25 l S', {
+    Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 50, 25], Matrix: [2, 0, 0, 2, 600, 400],
+  }));
+  page.node.set(PDFName.of('Resources'), doc.context.obj({ XObject: { Fm1: form } }));
+  const content = [
+    `1 0 0 1 ${dx} ${dy} cm`,
+    '100 100 m 300 100 l 300 200 l 100 200 l h S', // Rechteck 200×100
+    '100 100 m 300 200 l S', // Diagonale
+    '350 250 m 450 350 l S 350 350 m 450 250 l S', // Kreuzung bei (400, 300)
+    '500 100 150 80 re S',
+    '/Fm1 Do',
+    'q 0 1 -1 0 900 500 cm 0 0 m 100 0 l S Q', // um 90° gedreht: (900, 500)–(900, 600)
+  ].join('\n');
+  page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.stream(content)));
+  const moved = (points) => points.map(([x, y]) => [x + dx, y + dy]);
+  const ends = moved([
+    [100, 100], [300, 100], [300, 200], [100, 200],
+    [350, 250], [450, 350], [350, 350], [450, 250],
+    [500, 100], [650, 100], [650, 180], [500, 180],
+    [600, 400], [700, 450],
+    [900, 500], [900, 600],
+  ]);
+  return { bytes: await doc.save(), ends, crossings: moved([[400, 300]]) };
 }
 
 // Hochformat mit /Rotate 90 und verschobenem Ursprung. Der Rahmen und die vier
@@ -777,5 +815,5 @@ export function includesBytes(bytes, wanted) {
 
 // Für die Entwicklungsseite tests/view.html.
 export const FIXTURES = {
-  form: makeFormPdf, scan: makeScanPdf, plan: makePlanPdf, rotated: makeRotatedPdf, text: makeTextPdf,
+  form: makeFormPdf, scan: makeScanPdf, plan: makeLargePlanPdf, rotated: makeRotatedPdf, text: makeTextPdf,
 };

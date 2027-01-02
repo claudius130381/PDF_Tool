@@ -20,3 +20,10 @@ test('Box-Ursprung rot 270', () => { const m = t(270, 1, [10, 20, 610, 820]); as
   assertClose(m.toScreen([10, 820]), [0, 600]); assertClose(m.toScreen([110, 620]), [200, 500]); });
 test('rectToScreen rot 270', () => { assertEqual(t(270, 1, [10, 20, 610, 820]).rectToScreen([110, 620, 310, 720]),
   { left: 100, top: 300, width: 100, height: 200 }); });
+test('userUnit wird durchgereicht, ändert die Umrechnung nicht', () => {
+  const m = makeTransform({ box: [0, 0, 600, 800], rotation: 0, scale: 2, userUnit: 3 });
+  assertEqual(m.userUnit, 3);
+  assertEqual([m.width, m.height], [1200, 1600]);
+  assertClose(m.toScreen([600, 0]), [1200, 1600]);
+  assertEqual(t(0).userUnit, 1);
+});

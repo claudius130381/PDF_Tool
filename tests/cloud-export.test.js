@@ -7,7 +7,7 @@ import { exportPdf } from '../js/export/index.js';
 import { createState } from '../js/model.js';
 import { MSG } from '../js/messages.js';
 import { makeTransform } from '../js/coords.js';
-import { makeTextPdf, makeRotatedPdf, makePlanPdf } from './fixtures.js';
+import { makeTextPdf, makeRotatedPdf, makeLargePlanPdf } from './fixtures.js';
 import { annotsOf, renderPage } from './pdf-reader.js';
 import { PDFDocument, PDFName, PDFDict } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 
@@ -68,7 +68,7 @@ test('Grösse folgt dem Massstab, mit den Werten des Briefs als Untergrenze', ()
 
 test('Gespeicherte Grössen gelten, fehlende sind die des Briefs', async () => {
   const big = cloud({ rect: [300, 200, 1500, 1000], bump: 72, width: 8 }, { x: 360, y: 940, w: 1080, size: 90 });
-  const { bytes } = await exported(await makePlanPdf(), [big]);
+  const { bytes } = await exported(await makeLargePlanPdf(), [big]);
   const [polygon, label] = await annotsOf(bytes, 0);
   assertClose(polygon.rect, cloudBounds([300, 200, 1500, 1000], 72, 8));
   assertClose(label.rect, [360, 940 - 1.2 * 90, 1440, 940]);
@@ -145,7 +145,7 @@ for (const flatten of [false, true]) {
 
   test(`Plan A1 ${mode}: Rand und Beschriftung sichtbar`, async () => {
     const element = cloud({ rect: [1000, 800, 1600, 1200], width: 2 }, { x: 1606, y: 1200 });
-    const { bytes } = await exported(await makePlanPdf(), [element], { flatten });
+    const { bytes } = await exported(await makeLargePlanPdf(), [element], { flatten });
     const view = await renderPage(bytes, 0, { scale: 1 });
     assertEqual(missing(view, [1000, 800, 1600, 1200]), []);
     assert(view.red([1606, 1186, 1645, 1200]) > 10, 'keine Beschriftung');

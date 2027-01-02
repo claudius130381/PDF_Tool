@@ -234,3 +234,71 @@ test('anderer oder fehlender coalesceKey beendet die Gruppe', () => {
     assertEqual(s.get().elements[0].x, x);
   }
 });
+
+const SCALE_100 = { ratio: 100, calibrated: false };
+const SCALE_50 = { ratio: 50, calibrated: true };
+const measure = (id, ratio, pageId = 'p1') => ({
+  id, pageId, type: 'measure', kind: 'distance', points: [[0, 0], [10, 0]], offset: 0,
+  scale: { ratio, calibrated: false }, unit: 'm', decimals: 2, color: [0, 0, 0], width: 1, size: 10,
+});
+const scaleOf = (s, pageId = 'p1') => s.get().pages.find((p) => p.id === pageId).scale;
+const ratios = (s) => s.get().elements.map((el) => el.scale?.ratio);
+
+test('setPageScale setzt den Massstab der Seite, Rückgängig entfernt ihn', () => {
+  const s = store();
+  s.dispatch({ type: 'setPageScale', pageId: 'p2', scale: SCALE_100 });
+  assertEqual(scaleOf(s, 'p2'), SCALE_100);
+  assertEqual([scaleOf(s, 'p1'), scaleOf(s, 'p3')], [undefined, undefined]);
+  assert(s.get().dirty);
+  s.undo();
+  assertEqual(scaleOf(s, 'p2'), undefined);
+  assert(!Object.hasOwn(s.get().pages[1], 'scale'), 'Feld bleibt nicht leer zurück');
+  s.redo();
+  assertEqual(scaleOf(s, 'p2'), SCALE_100);
+});
+
+test('setPageScale: unbekannte Seite', () => {
+  assertThrows(() => store().dispatch({ type: 'setPageScale', pageId: 'zz', scale: SCALE_100 }), 'UNKNOWN_PAGE');
+});
+
+test('setPageScale lässt die Masse der Seite unverändert', () => {
+  const s = store();
+  s.dispatch({ type: 'setPageScale', pageId: 'p1', scale: SCALE_100 });
+  s.dispatch({ type: 'addElement', element: measure('m1', 100) });
+  s.dispatch({ type: 'setPageScale', pageId: 'p1', scale: SCALE_50 });
+  assertEqual(scaleOf(s), SCALE_50);
+  assertEqual(ratios(s), [100]);
+});
+
+test('correctPageScale ändert genau die Masse mit dem bisherigen Massstab der Seite, ein Rückgängig-Schritt', () => {
+  const s = store();
+  s.dispatch({ type: 'setPageScale', pageId: 'p1', scale: SCALE_100 });
+  s.dispatch({ type: 'setPageScale', pageId: 'p2', scale: SCALE_100 });
+  s.dispatch({ type: 'addElement', element: measure('m1', 100) });
+  s.dispatch({ type: 'addElement', element: measure('m2', 20) });
+  s.dispatch({ type: 'addElement', element: measure('m3', 100) });
+  s.dispatch({ type: 'addElement', element: measure('m4', 100, 'p2') }); // andere Seite
+  s.dispatch({ type: 'addElement', element: note('e1') });
+  const before = s.get();
+  s.dispatch({ type: 'correctPageScale', pageId: 'p1', scale: SCALE_50 });
+  assertEqual(scaleOf(s), SCALE_50);
+  assertEqual(scaleOf(s, 'p2'), SCALE_100);
+  assertEqual(ratios(s), [50, 20, 50, 100, undefined]);
+  assertEqual(s.get().elements[0].scale, SCALE_50);
+  assertEqual(s.get().elements[4], note('e1'));
+  s.undo();
+  assertEqual(s.get().pages, before.pages);
+  assertEqual(s.get().elements, before.elements);
+  s.redo();
+  assertEqual(ratios(s), [50, 20, 50, 100, undefined]);
+});
+
+test('correctPageScale ohne bisherigen Massstab wirkt wie setPageScale', () => {
+  const s = store();
+  s.dispatch({ type: 'addElement', element: measure('m1', 100) });
+  s.dispatch({ type: 'correctPageScale', pageId: 'p1', scale: SCALE_50 });
+  assertEqual(scaleOf(s), SCALE_50);
+  assertEqual(ratios(s), [100]);
+  s.undo();
+  assertEqual(scaleOf(s), undefined);
+});

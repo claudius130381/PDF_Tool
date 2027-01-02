@@ -41,7 +41,7 @@ async function readSource(bytes, pageCount) {
   return source;
 }
 
-// Liefert { pdf, pageCount, pageInfo(i) }, mit keepSource auch source: dasselbe
+// Liefert { pdf, pageCount, pageInfo(i) -> { box, rotation, userUnit } }, mit keepSource auch source: dasselbe
 // PDF in pdf-lib, zum einmaligen Lesen (es braucht viel Speicher).
 // Wirft Fehler mit code 'NOT_PDF', 'PASSWORD', 'XFA', 'PROTECTED' oder 'UNSAVABLE'.
 export async function openPdf(bytes, { keepSource = false } = {}) {
@@ -55,7 +55,7 @@ export async function openPdf(bytes, { keepSource = false } = {}) {
     const turns = source.getPages().map(rotationOf);
     const infos = await Promise.all(turns.map(async (rotation, i) => {
       const page = await pdf.getPage(i + 1);
-      return { box: [...page.view], rotation };
+      return { box: [...page.view], rotation, userUnit: page.userUnit };
     }));
     return { pdf, pageCount: infos.length, pageInfo: (i) => infos[i], ...(keepSource && { source }) };
   } catch (error) {
@@ -117,7 +117,7 @@ export function createViewer(container, store, getPdfFor, { hasInputs = () => fa
 
   function geometry(page) {
     const info = getPdfFor(page.docId).pageInfo(page.srcIndex);
-    return { box: info.box, rotation: (info.rotation + page.addRotation) % 360 };
+    return { box: info.box, rotation: (info.rotation + page.addRotation) % 360, userUnit: info.userUnit };
   }
 
   const transformOf = (page, at = scale) => makeTransform({ ...geometry(page), scale: at });

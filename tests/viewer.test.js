@@ -3,9 +3,9 @@ import { openPdf, createViewer } from '../js/viewer.js';
 import { createState, createStore } from '../js/model.js';
 import { MSG } from '../js/messages.js';
 import {
-  makeTextPdf, makeRotatedPdf, makeFormPdf, makeScanPdf, makePlanPdf, makeHeaderlessPdf, makeMiscountedPdf, makeTurnedPdf,
+  makeTextPdf, makeRotatedPdf, makeFormPdf, makeScanPdf, makeLargePlanPdf, makePlanPdf, makeHeaderlessPdf, makeMiscountedPdf, makeTurnedPdf,
 } from './fixtures.js';
-import { getDocument } from '../vendor/pdfjs/pdf.min.mjs';
+import { getDocument, OPS } from '../vendor/pdfjs/pdf.min.mjs';
 import { PDFDocument, PDFName } from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 
 const ascii = (text) => new TextEncoder().encode(text);
@@ -58,8 +58,37 @@ test('openPdf zählt die Seiten und lässt die Bytes unversehrt', async () => {
 
 test('openPdf liefert Box und Drehung', async () => {
   const doc = await openPdf(await makeRotatedPdf());
-  assertEqual(doc.pageInfo(0), { box: [10, 20, 605, 862], rotation: 90 });
+  assertEqual(doc.pageInfo(0), { box: [10, 20, 605, 862], rotation: 90, userUnit: 1 });
   await doc.pdf.destroy();
+});
+
+test('openPdf: pageInfo liefert /UserUnit, versetzte /CropBox und Drehung des Plans', async () => {
+  const doc = await openPdf((await makePlanPdf({ userUnit: 2, cropOffset: [30, 40], rotate: 90 })).bytes);
+  assertEqual(doc.pageInfo(0), { box: [30, 40, 1221, 882], rotation: 90, userUnit: 2 });
+  await doc.pdf.destroy();
+  const plain = await openPdf((await makePlanPdf()).bytes);
+  assertEqual(plain.pageInfo(0), { box: [0, 0, 1191, 842], rotation: 0, userUnit: 1 });
+  await plain.pdf.destroy();
+});
+
+test('makePlanPdf: pdf.js liest alle Linien, auch die im Form-XObject', async () => {
+  const doc = await openPdf((await makePlanPdf({ cropOffset: [30, 40] })).bytes);
+  const { fnArray } = await (await doc.pdf.getPage(1)).getOperatorList();
+  const count = (op) => fnArray.filter((fn) => fn === op).length;
+  assertEqual(count(OPS.constructPath), 7);
+  assertEqual(count(OPS.paintFormXObjectBegin), 1);
+  await doc.pdf.destroy();
+});
+
+test('makePlanPdf: Enden und Kreuzungen im Benutzerraum, mit dem Blatt versetzt', async () => {
+  const plain = await makePlanPdf();
+  const moved = await makePlanPdf({ cropOffset: [30, 40] });
+  assertEqual(plain.ends.length, 16);
+  assertEqual(plain.crossings, [[400, 300]]);
+  assertEqual(moved.crossings, [[430, 340]]);
+  assertEqual(moved.ends, plain.ends.map(([x, y]) => [x + 30, y + 40]));
+  assert(plain.ends.some(([x, y]) => x === 700 && y === 450), 'Ende der Linie im Form-XObject');
+  assert(plain.ends.some(([x, y]) => x === 900 && y === 600), 'Ende der Linie unter cm');
 });
 
 test('openPdf: leere Datei ist kein PDF', async () => {
@@ -109,7 +138,7 @@ test('openPdf: /Rotate zählt als nächstes Vielfaches von 90', async () => {
 
 test('alle Fixtures lassen sich öffnen', async () => {
   const counts = [];
-  for (const make of [makeFormPdf, makeScanPdf, makePlanPdf, makeRotatedPdf, makeTextPdf]) {
+  for (const make of [makeFormPdf, makeScanPdf, makeLargePlanPdf, makeRotatedPdf, makeTextPdf]) {
     const doc = await openPdf(await make());
     counts.push(doc.pageCount);
     await doc.pdf.destroy();
@@ -221,8 +250,23 @@ test('createViewer: Zoom wird auf 25 % bis 800 % begrenzt', async () => {
   });
 });
 
+test('createViewer: transformFor liefert userUnit, die Ansicht bleibt in Punkten', async () => {
+  await withViewer((await makePlanPdf({ userUnit: 2 })).bytes, async ({ viewer, container }) => {
+    viewer.setScale(0.5);
+    const transform = viewer.transformFor('p1');
+    assertEqual(transform.userUnit, 2);
+    assertEqual(viewer.transformFor('p1', 90).userUnit, 2);
+    assertClose([transform.width, transform.height], [595.5, 421], 1e-9);
+    assertClose(size(sections(container)[0]), [595.5, 421], 1);
+    assertClose(transform.toScreen([100, 100]), [50, 371], 1e-9);
+  });
+  await withViewer(await makeTextPdf(1), async ({ viewer }) => {
+    assertEqual(viewer.transformFor('p1').userUnit, 1);
+  });
+});
+
 test('createViewer: Detail-Ausschnitt bei 800 %', async () => {
-  await withViewer(await makePlanPdf(), async ({ viewer, container }) => {
+  await withViewer(await makeLargePlanPdf(), async ({ viewer, container }) => {
     viewer.setScale(8);
     await rendered(viewer, 'p1');
     await new Promise((resolve) => setTimeout(resolve, 600));
@@ -278,7 +322,7 @@ function spyOnCleanup(pageProxy) {
 }
 
 test('createViewer: überholter Detail-Auftrag überschreibt den richtigen nicht', async () => {
-  await withViewer(await makePlanPdf(), async ({ viewer, container, opened }) => {
+  await withViewer(await makeLargePlanPdf(), async ({ viewer, container, opened }) => {
     viewer.setScale(8);
     await rendered(viewer, 'p1');
     await sleep(600);
