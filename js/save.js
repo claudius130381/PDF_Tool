@@ -23,13 +23,15 @@ const browser = () => ({
   showSaveFilePicker: window.showSaveFilePicker?.bind(window),
   canShare: navigator.canShare?.bind(navigator),
   share: navigator.share?.bind(navigator),
+  touch: navigator.maxTouchPoints > 0, // iPhone und iPad; ein Mac meldet 0
   download,
 });
 
-const canShareFile = (env, file) => Boolean(env.share && env.canShare?.({ files: [file] }));
+// Geteilt wird nur auf Geräten mit Touch: dort führt das Teilen-Menü zu «In Dateien
+// sichern». Am Mac legt es nichts auf ein Laufwerk, dort wird heruntergeladen.
+const canShareFile = (env, file) => Boolean(env.touch && env.share && env.canShare?.({ files: [file] }));
 
-// Führt „Speichern“ hier zum Teilen-Menü? Am Mac steht darin nichts, was die Datei
-// auf die Festplatte legt: dann braucht es daneben den Download.
+// Führt „Speichern“ hier zum Teilen-Menü? Dann braucht es daneben den Download.
 export const savesBySharing = (env = browser()) => (
   !env.showSaveFilePicker && canShareFile(env, new File(['%PDF'], 'a.pdf', { type: PDF })));
 

@@ -8,9 +8,10 @@ const bytes = new Uint8Array([37, 80, 68, 70]);
 const domError = (name) => new DOMException('x', name);
 
 // Nachgebaute Fähigkeiten des Browsers; log hält fest, was aufgerufen wurde.
-function fake({ picker, share, canShare = true, writeError } = {}) {
+function fake({ picker, share, canShare = true, writeError, touch = true } = {}) {
   const log = [];
   const env = {
+    touch,
     download: (blob, name) => log.push(['download', blob.type, blob.size, name]),
   };
   if (picker !== undefined) {
@@ -133,8 +134,14 @@ test('Ohne env: Teilen über navigator.share', async () => {
   const shared = [];
   const result = await withBrowser([
     [window, 'showSaveFilePicker', undefined],
+    [navigator, 'maxTouchPoints', 5],
     [navigator, 'canShare', () => true],
     [navigator, 'share', async ({ files: [file] }) => shared.push(file.name)],
   ], () => saveBytes(bytes, 'a.pdf'));
   assertEqual([result, shared], ['shared', ['a.pdf']]);
+});
+
+test('Am Mac (kein Touch) wird nicht geteilt: die Datei wird heruntergeladen', async () => {
+  assertEqual(await run({ share: 'ok', touch: false }), ['downloaded', [['download', 'application/pdf', 4, 'a.pdf']]]);
+  assertEqual(savesBySharing(fake({ share: 'ok', touch: false }).env), false);
 });

@@ -407,6 +407,7 @@ test('Ohne Dialog und Teilen: Download wird in der App angesagt', async () => {
 function refuse(win, how) {
   const denied = async () => { throw new win.DOMException('x', 'NotAllowedError'); };
   win.showSaveFilePicker = how === 'picker' ? denied : undefined;
+  Object.defineProperty(win.navigator, 'maxTouchPoints', { value: 5, configurable: true });
   Object.defineProperty(win.navigator, 'canShare', { value: () => true, configurable: true });
   Object.defineProperty(win.navigator, 'share', { value: denied, configurable: true });
   const names = [];
