@@ -3,9 +3,9 @@
 // hier nie vorbei, und fremde Adressen werden nie angefragt.
 //
 // VERSION und PRECACHE schreibt tools/release.py. Nicht von Hand ändern.
-const VERSION = 7;
+const VERSION = 8;
 const PRECACHE = {
-  'css/app.css': 'sha256-lTRWnDPk3OzpzZ6ePBf6kqqf5QHI/bqUzcx/xnuiGgQ=',
+  'css/app.css': 'sha256-C2idMuNjrWjUulUAA9feGC3/8J1fsU3b4K3EITgrdbg=',
   'icons/apple-touch-icon.png': 'sha256-IWXx5b786Ir80Gcc5tKubs9omaIkTvVOBYIsANGH3tE=',
   'icons/icon-192.png': 'sha256-kxy0/gM3vKFJ7Fh3WmxAVaGZNJA3M2zsf7gFw4yWpY8=',
   'icons/icon-512.png': 'sha256-4YHuWdv8BHZAJBY4QIl0JvswGG+0zoeOEKy+hTMEBzM=',
@@ -28,7 +28,7 @@ const PRECACHE = {
   'js/export/pages.js': 'sha256-E+lH1f43UVM0B/8GUbaz8kqXxaBi0EOxYb82uZcQol8=',
   'js/export/pdfops.js': 'sha256-vqBFaYm6bcioJLznPLRaxcPCjGeP/456HWQ2DmUNQSk=',
   'js/export/prune.js': 'sha256-MIkcEj1H2bioymM7Z9BDKECpRQzfSVLDidHJ5uzfaK4=',
-  'js/forms.js': 'sha256-x49UFyMSoxwWwwEwtHa8FANgqT+NQ4Dyb7cuPxZ97us=',
+  'js/forms.js': 'sha256-47vRaCjh5+Kw+VEk1L6Kdkr/sn3lnTtql7FTHnmyrJs=',
   'js/geometry.js': 'sha256-CIZgV55HSSMmpSabvztGOAG4LafxnTvbDUZ8ovk3xNo=',
   'js/history.js': 'sha256-Gup0/l2l5832v2ea2VDnlgPVeM9Wr1Tyn7TAWK4ovzk=',
   'js/hit.js': 'sha256-RqaTzjtXsdpQAbViIBjx18+heIetRycBJ8/gn6dOUyI=',
@@ -54,10 +54,10 @@ const PRECACHE = {
   'js/tools/cloud.js': 'sha256-z6HXSZsQ/e7ZLn+MjFHBNux8IdKjDHod7aoOgxA9OF4=',
   'js/tools/markup.js': 'sha256-6/0ZOklgcrAHDkbnjlY26f0hw9z59FN8huH4H17Xhpo=',
   'js/tools/note.js': 'sha256-Z6ULifbbiLJptxExzOEs3fWJ1kpo8/RwHXWs8esWp5I=',
-  'js/tools/photo.js': 'sha256-acbQTI8BqG5ypHEZKTUy84X5Zpnzr6qaFYhCXO7ih0U=',
+  'js/tools/photo.js': 'sha256-DOEzQcmRQAda9oqu9FYaxsyYK5mRDSD/JlKe8b9Ywjg=',
   'js/tools/shapes.js': 'sha256-HHb9PfboEWP4E4ETzmIV68LCU2gZG9une0AIhDgi6NQ=',
   'js/tools/signature.js': 'sha256-FKmSWsF6lM8MIz/rst7YKexy9zgilPgAnYMyCNQsBi4=',
-  'js/tools/text.js': 'sha256-92G81AMLACToS7rYBAxQPTnGMrsMwWPvqYi+aTnpfuE=',
+  'js/tools/text.js': 'sha256-kpafH9u/USg++p/5lVe+7yisDfpMnBHHeZvI3wKeoic=',
   'js/turn.js': 'sha256-6o9u6phrsOW/cm5SfK3Lxp1s/YEXC792iEmzBGVpstg=',
   'js/viewer.js': 'sha256-sLinPaEL9J2vho0nRtpQIqFBWwYcVKCPTI/wASPALPU=',
   'manifest.webmanifest': 'sha256-levvBaHsY+/sSt3rlAYdDrRfJ4hfgq0/YHY9q2RAsRA=',
