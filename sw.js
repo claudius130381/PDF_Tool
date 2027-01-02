@@ -3,7 +3,7 @@
 // hier nie vorbei, und fremde Adressen werden nie angefragt.
 //
 // VERSION und PRECACHE schreibt tools/release.py. Nicht von Hand ändern.
-const VERSION = 22;
+const VERSION = 23;
 const PRECACHE = {
   'css/app.css': 'sha256-h2+Htz63Ks7LEssenItqmInFHfGxWgrntiNfV36C6kk=',
   'icons/apple-touch-icon.png': 'sha256-IWXx5b786Ir80Gcc5tKubs9omaIkTvVOBYIsANGH3tE=',
@@ -20,7 +20,7 @@ const PRECACHE = {
   'js/draftformat.js': 'sha256-E7W5DWvr76oxXX49d096iKn9lETENux+SugwYMfUwMw=',
   'js/exif.js': 'sha256-OXNBFsciDtRdQXgUsu+AuDFFkmqOuHEXa7vlC2lsIvE=',
   'js/export/content.js': 'sha256-48/uBp3xk3JQNdJiFBU95RE3l6y8OsRlGsbXZdUB464=',
-  'js/export/elements.js': 'sha256-U4bfdtGeo+lejCIn17EjUMBpxmY7FP0FdbrYT912XKY=',
+  'js/export/elements.js': 'sha256-Wn3BzgIowT0zRCk/O41ppPiRd8FtIVBCACjAhtpGjoQ=',
   'js/export/forms.js': 'sha256-ClUwdPdbMD53jMnqmHKuea6R/GRBcRWWD79ZJlWgpyo=',
   'js/export/images.js': 'sha256-EbdgSsfmKVUWNxajHMHoQ45nuRVb6DBLUyYrbD/Gy6A=',
   'js/export/index.js': 'sha256-RP5ZhQ9WISvJI5NDaTcZnJAFhK0BwMVkelTB3Ve5hAY=',
