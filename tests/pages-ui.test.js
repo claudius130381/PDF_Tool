@@ -379,14 +379,29 @@ test('Während des Anhängens wieder geöffnet: Stand und Ergebnis in der Übers
 
 test('Anderes PDF während des Anhängens: dort kommt nichts an', async () => {
   await withPages(async (a) => {
+    // Nie ein blockierender Dialog; gefragt werden darf hier ohnehin nicht.
+    let asked = 0;
+    a.win.confirm = () => { asked += 1; return true; };
+    // Das Anhängen bleibt beim Lesen der Datei stehen, bis das andere PDF offen ist:
+    // so hängt der Test nicht davon ab, welches der beiden schneller ist.
+    let resume;
+    const opened = new Promise((resolve) => { resume = resolve; });
+    const read = a.win.File.prototype.arrayBuffer;
+    a.win.File.prototype.arrayBuffer = async function arrayBuffer() {
+      if (this.name === 'b.pdf') await opened;
+      return read.call(this);
+    };
     await a.append(await makeTextPdf(30));
+    assertEqual(a.status(), MSG.PREPARING);
     const transfer = new a.win.DataTransfer();
     transfer.items.add(new a.win.File([await makeTextPdf(2)], 'c.pdf', { type: 'application/pdf' }));
     a.$('#file').files = transfer.files;
     a.$('#file').dispatchEvent(new a.win.Event('change'));
     await until(() => a.$('#filename').textContent === 'c.pdf', 'geöffnet');
+    assertEqual([a.sheets().length, asked], [2, 0]);
+    resume(); // jetzt läuft das Anhängen weiter – ins Leere
     await wait(1000);
-    assertEqual([a.sheets().length, message(a)], [2, '']);
+    assertEqual([a.sheets().length, message(a), asked], [2, '', 0]);
   });
 });
 
