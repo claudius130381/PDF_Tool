@@ -3,7 +3,7 @@
 // hier nie vorbei, und fremde Adressen werden nie angefragt.
 //
 // VERSION und PRECACHE schreibt tools/release.py. Nicht von Hand ändern.
-const VERSION = 33;
+const VERSION = 34;
 const PRECACHE = {
   'css/app.css': 'sha256-+2XnAlRr6QpzI+rpvkmcbWEaKXjn99T0PeRo5afAjdk=',
   'icons/apple-touch-icon.png': 'sha256-IWXx5b786Ir80Gcc5tKubs9omaIkTvVOBYIsANGH3tE=',
@@ -48,6 +48,7 @@ const PRECACHE = {
   'js/photosheet.js': 'sha256-KmiGIeISyK2sTffQPJKsaWIcdZ7WKGcLEKUnkqJerdw=',
   'js/place.js': 'sha256-kWdHNLdLkPpgAOwTwAOW9FNlIbKR8GuOQ0IMkUCvvhM=',
   'js/planlines.js': 'sha256-Sip/joNhwo7s7SnunDuOz27q4tRYgJS/v8BJF5VXEXs=',
+  'js/pointpick.js': 'sha256-ERNRJwq68WPkZrS3fzvd7FaIcD28v986fdLEfmSOsDo=',
   'js/previews.js': 'sha256-NvOQsicyoekZvQV4yLiDpniF3ov3qHOox6GX18ER+MM=',
   'js/renderplan.js': 'sha256-fv8smUlkVLVSjYfJ4V2hqSVMaH20j/N1IGlh8ZKr9LI=',
   'js/save.js': 'sha256-WM5i3GlLQBiEdsWoxg4WMk+B0FUnzMO54HTg1Pcb2M0=',
