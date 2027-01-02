@@ -109,8 +109,12 @@ ELEMENTS.measure = {
   size: number,
 };
 
+// Die Strecke braucht genau zwei Punkte und ihren Massstab: ohne ihn liesse sie sich
+// nicht wählen, mit einem Punkt wäre sie unsichtbar und nicht zu löschen.
+const isWhole = (el) => el.type !== 'measure' || el.kind !== 'distance' || (el.points.length === 2 && isScale(el.scale));
+
 const isElement = (el) => shape({ id: string, pageId: string, type: string })(el)
-  && Object.hasOwn(ELEMENTS, el.type) && shape(ELEMENTS[el.type])(el)
+  && Object.hasOwn(ELEMENTS, el.type) && shape(ELEMENTS[el.type])(el) && isWhole(el)
   && (el.rotation === undefined || number(el.rotation));
 const isPage = shape({
   id: string, docId: string, srcIndex: (i) => Number.isInteger(i) && i >= 0, addRotation: (turn) => [0, 90, 180, 270].includes(turn),

@@ -122,6 +122,7 @@ export function createMeasureTool({
   let first = null; // der erste Punkt eines angefangenen Masses: { pageId, point }
   let live = null; // die Stelle, auf die gerade gezielt wird (auf der Seite von first)
   let pressed = null; // Seite, auf der die laufende Geste begann
+  let shown = null; // Seite, auf die zuletzt gezielt wurde (dort steht die Lupe)
   let preview = null; // was vom angefangenen Mass zu sehen ist
   let value = null; // der zuletzt gemeldete laufende Wert
   let asking = 0; // > 0: das Blatt «Massstab» ist für einen ersten Punkt offen
@@ -235,6 +236,7 @@ export function createMeasureTool({
       return null;
     }
     aimed.add(pageId);
+    shown = pageId;
     warnTooMany(pageId);
     const { point } = picker.track(pageId, pt, event, { extra: ownPoints(pageId), from: first?.point ?? null });
     aimAt(first ? point : null);
@@ -314,6 +316,11 @@ export function createMeasureTool({
   const unsubscribe = [
     // Seite oder Massstab können verschwinden (Rückgängig, Löschen); der Massstab kann wechseln.
     store.subscribe(() => {
+      // Die Lupe zeigt eine Seite, die es nicht mehr gibt: weg damit, nicht erst bei der nächsten Bewegung.
+      if (shown && !pageOf(shown)) {
+        shown = null;
+        picker.release();
+      }
       if (first && !scaleOf(first.pageId)) drop();
       else drawPreview();
     }),

@@ -1252,6 +1252,28 @@ test('Strecke: beide Punkte gehören auf dieselbe Seite', async () => {
   }, { zoom: 0.4 });
 });
 
+test('Strecke: wird die Seite unter dem Zeiger gelöscht, verschwinden Lupe und Angefangenes sofort', async () => {
+  await withMeasure(await makeTextPdf(3), async (a) => {
+    a.pageScale(100);
+    a.pageScale(100, 'p2');
+    // Nur gezielt, noch kein Punkt gesetzt.
+    a.hover(a.client([100, 700]));
+    assertEqual(a.loupes(), 1);
+    a.store.dispatch({ type: 'removePage', pageId: 'p1' });
+    assertEqual(a.loupes(), 0);
+    // Mit einem angefangenen Mass.
+    a.hand.tap(a.client([100, 700], 0, 0, 'p2'));
+    a.hover(a.client([300, 700], 0, 0, 'p2'));
+    assertEqual([a.loupes(), a.previews()], [1, 1]);
+    a.store.dispatch({ type: 'removePage', pageId: 'p2' });
+    assertEqual([a.loupes(), a.previews(), a.values.at(-1)], [0, 0, null]);
+    // Eine andere Änderung lässt die Lupe stehen.
+    a.hover(a.client([100, 700], 0, 0, 'p3'));
+    a.pageScale(50, 'p3');
+    assertEqual(a.loupes(), 1);
+  }, { zoom: 0.4 });
+});
+
 // --- Strecke in der echten App ---
 
 // Fensterkoordinaten eines PDF-Punkts auf dem Plan (A3 quer, nicht gedreht), auch
